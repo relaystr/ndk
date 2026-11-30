@@ -36,7 +36,7 @@ import '../fetched_ranges/fetched_ranges.dart';
 
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
-import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_pipeline_models.dart';
+import 'package:ndk_core/domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';

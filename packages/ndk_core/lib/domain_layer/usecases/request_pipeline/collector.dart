@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'request_pipeline_models.dart';
+import '../../entities/request_pipeline/request_pipeline_entities.dart';
 
 /// Hook executor abstraction. Hooks may be asynchronous; the collector awaits
 /// them while processing its input stream, preserving result ordering.

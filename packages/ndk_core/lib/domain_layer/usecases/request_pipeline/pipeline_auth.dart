@@ -11,8 +11,9 @@ import '../../entities/connection_source.dart';
 import '../../entities/nip_01_event.dart';
 import '../../entities/nostr_message_raw.dart';
 import '../../entities/relay_connection_key.dart';
+import '../../entities/request_pipeline/request_pipeline_entities.dart';
+import '../../repositories/request_pipeline/pipeline_frame_sink.dart';
 import '../nip42/auth_event.dart';
-import 'pipeline_connection_pool.dart';
 
 typedef PipelineOpenConnection = Future<bool> Function(
   RelayConnectionKey key, {
@@ -25,30 +26,6 @@ typedef PipelineSendAuthEvent = Future<void> Function(
 );
 
 typedef PipelineConnectionGeneration = int Function(RelayConnectionKey key);
-
-/// Observable auth transitions. The request coordinator consumes these to keep
-/// REQ retries aligned with the NIP-42 handshake.
-sealed class PipelineAuthEvent {
-  final RelayConnectionKey key;
-
-  const PipelineAuthEvent(this.key);
-}
-
-class PipelineAuthAccepted extends PipelineAuthEvent {
-  final String eventId;
-
-  const PipelineAuthAccepted(super.key, this.eventId);
-}
-
-class PipelineAuthFailed extends PipelineAuthEvent {
-  final String reason;
-
-  const PipelineAuthFailed(super.key, this.reason);
-}
-
-class PipelineAuthTransportChanged extends PipelineAuthEvent {
-  const PipelineAuthTransportChanged(super.key);
-}
 
 class _PendingAuth {
   final RelayConnectionKey key;

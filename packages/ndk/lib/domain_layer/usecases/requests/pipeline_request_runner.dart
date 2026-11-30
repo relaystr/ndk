@@ -16,7 +16,7 @@ import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_auth.da
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_coordinator.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_pipeline.dart';
-import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_pipeline_models.dart';
+import 'package:ndk_core/domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.dart';
 
 import '../../entities/event_filter.dart';

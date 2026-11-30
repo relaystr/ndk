@@ -1,5 +1,5 @@
 import '../../entities/nip_01_event.dart';
-import 'request_pipeline_models.dart';
+import '../../entities/request_pipeline/request_pipeline_entities.dart';
 
 /// Final delivery gate: suppress duplicates across cache/network sources.
 class RequestDedupCache {

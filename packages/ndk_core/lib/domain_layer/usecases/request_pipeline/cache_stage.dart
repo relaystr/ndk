@@ -1,13 +1,8 @@
 import 'dart:async';
 
-import '../../entities/filter.dart';
 import '../../entities/nip_01_event.dart';
-import 'request_pipeline_models.dart';
-
-/// Abstraction over local cache lookup to keep pipeline testable.
-abstract class RequestCacheReader {
-  Future<List<Nip01Event>> findMatching(Filter filter);
-}
+import '../../entities/request_pipeline/request_pipeline_entities.dart';
+import '../../repositories/request_pipeline/request_cache_reader.dart';
 
 /// Cache stage: streams local matches to dedup and reports a single
 /// [CacheLookupCompletedEvent] to routing (no network I/O).

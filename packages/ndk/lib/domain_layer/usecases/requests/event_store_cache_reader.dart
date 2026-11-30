@@ -1,6 +1,6 @@
 import 'package:ndk_core/domain_layer/entities/filter.dart';
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
-import 'package:ndk_core/domain_layer/usecases/request_pipeline/cache_stage.dart';
+import 'package:ndk_core/domain_layer/repositories/request_pipeline/request_cache_reader.dart';
 
 import '../../repositories/stores/event_store.dart';
 

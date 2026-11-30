@@ -1,10 +1,10 @@
 import 'dart:async';
 
+import '../../entities/request_pipeline/request_pipeline_entities.dart';
 import 'cache_stage.dart';
 import 'collector.dart';
 import 'dedup_cache.dart';
 import 'request_coordinator.dart';
-import 'request_pipeline_models.dart';
 import 'routing_policy.dart';
 
 /// Orchestrates the new request pipeline entirely with streams:
@@ -304,13 +304,6 @@ class RequestPipeline {
       isTerminal: () => collector.isTerminal,
     );
   }
-}
-
-/// Sinks exposed to coordinator factory. Coordinator results are immediately
-/// published to the pipeline's result stream by [RequestPipeline].
-class PipelineSinks {
-  final void Function(CoordinatorResult result) pushResult;
-  const PipelineSinks({required this.pushResult});
 }
 
 /// Handle returned to callers/integrators.

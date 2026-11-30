@@ -1,6 +1,6 @@
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/dedup_cache.dart';
-import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_pipeline_models.dart';
+import 'package:ndk_core/domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 import 'package:test/test.dart';
 
 void main() {

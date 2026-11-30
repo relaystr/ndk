@@ -6,6 +6,7 @@ export 'config/bootstrap_relays.dart';
 export 'config/request_defaults.dart';
 
 export 'data_layer/models/nip_01_event_model.dart';
+export 'data_layer/models/request_pipeline/request_pipeline_models.dart';
 export 'data_layer/repositories/nostr_transport/websocket_client_nostr_transport_factory.dart';
 export 'data_layer/repositories/nostr_transport/websocket_nostr_transport_factory.dart';
 export 'data_layer/repositories/relay_info_http_impl.dart';
@@ -39,6 +40,7 @@ export 'domain_layer/entities/relay_info.dart';
 export 'domain_layer/entities/relay_request_outcome.dart';
 export 'domain_layer/entities/relay_set.dart';
 export 'domain_layer/entities/relay_stats.dart';
+export 'domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 export 'domain_layer/entities/request_state.dart';
 export 'domain_layer/entities/tuple.dart';
 
@@ -46,6 +48,7 @@ export 'domain_layer/repositories/event_signer.dart';
 export 'domain_layer/repositories/event_verifier.dart';
 export 'domain_layer/repositories/nostr_transport.dart';
 export 'domain_layer/repositories/relay_info_repo.dart';
+export 'domain_layer/repositories/request_pipeline/request_pipeline_repositories.dart';
 
 export 'domain_layer/usecases/engines/explicit_relays_engine.dart';
 export 'domain_layer/usecases/engines/network_engine.dart';
@@ -61,7 +64,6 @@ export 'domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart';
 export 'domain_layer/usecases/request_pipeline/pipeline_coordinator.dart';
 export 'domain_layer/usecases/request_pipeline/request_coordinator.dart';
 export 'domain_layer/usecases/request_pipeline/request_pipeline.dart';
-export 'domain_layer/usecases/request_pipeline/request_pipeline_models.dart';
 export 'domain_layer/usecases/request_pipeline/routing_policy.dart';
 
 export 'shared/helpers/relay_helper.dart';

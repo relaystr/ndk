@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:ndk_core/domain_layer/entities/filter.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_coordinator.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_pipeline.dart';
-import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_pipeline_models.dart';
+import 'package:ndk_core/domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.dart';
 import 'package:test/test.dart';
 

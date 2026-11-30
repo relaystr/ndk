@@ -4,7 +4,7 @@ import '../../entities/filter.dart';
 import '../../entities/read_write.dart';
 import '../../entities/relay_connection_key.dart';
 import '../../entities/relay_set.dart';
-import 'request_pipeline_models.dart';
+import '../../entities/request_pipeline/request_pipeline_entities.dart';
 
 /// Produces execution plans and completion contracts. No network I/O.
 ///

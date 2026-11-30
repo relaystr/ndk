@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:ndk_core/domain_layer/entities/filter.dart';
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/collector.dart';
-import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_pipeline_models.dart';
+import 'package:ndk_core/domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 import 'package:test/test.dart';
 
 class _Harness {

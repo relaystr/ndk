@@ -5,9 +5,13 @@ architecture described in `packages/ndk_core/plan/`.
 
 ## Components
 
-- `request_pipeline_models.dart`: immutable request/plan/result/trace models,
-  completion contract (expected `N`, indexed `1..N`, per-hook-type done policies),
-  and the typed stream events exchanged between stages.
+- Pipeline domain entities live in `domain_layer/entities/request_pipeline/`:
+  request descriptors, event provenance, completion contracts, execution plans,
+  coordinator results, directives, planning/collector stream events and traces.
+  Repository ports (`PipelineFrameSink`, `RequestCacheReader`) live in
+  `domain_layer/repositories/request_pipeline/`, and transport-facing state
+  models (`PipelineRelayRequest`, `PipelineRelayConnection`) live in
+  `data_layer/models/request_pipeline/`.
 - `cache_stage.dart`: streams local cache hits plus one `CacheLookupCompletedEvent`
   to routing (no network I/O). `lookup()` is a convenience wrapper.
 - `routing_policy.dart`: asynchronous, stream-first planner. `route()` consumes a

@@ -1,4 +1,4 @@
-import 'request_pipeline_models.dart';
+import '../../entities/request_pipeline/request_pipeline_entities.dart';
 
 /// Executes plans and emits indexed coordinator results. No completion logic.
 abstract class RequestCoordinator {

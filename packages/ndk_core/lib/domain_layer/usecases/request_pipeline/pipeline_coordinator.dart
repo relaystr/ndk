@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../data_layer/models/request_pipeline/request_pipeline_models.dart';
 import '../../../shared/helpers/relay_helper.dart';
 import '../../../shared/nips/nip01/helpers.dart';
 import '../../entities/account.dart';
@@ -8,11 +9,10 @@ import '../../entities/filter.dart';
 import '../../entities/nip_01_event.dart';
 import '../../entities/relay_connection_key.dart';
 import '../../entities/relay_request_outcome.dart';
+import '../../entities/request_pipeline/request_pipeline_entities.dart';
 import 'pipeline_auth.dart';
 import 'pipeline_connection_pool.dart';
 import 'request_coordinator.dart';
-import 'request_pipeline.dart';
-import 'request_pipeline_models.dart';
 
 /// Reports how one wire REQ ended, for the public relay-outcomes API.
 typedef PipelineRelayOutcomeCallback = void Function(

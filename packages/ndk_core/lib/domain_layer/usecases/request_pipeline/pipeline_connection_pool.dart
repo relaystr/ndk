@@ -2,115 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../../../config/request_defaults.dart';
+import '../../../data_layer/models/request_pipeline/request_pipeline_models.dart';
 import '../../../shared/decode_nostr_msg/decode_nostr_msg.dart';
 import '../../../shared/logger/logger.dart';
 import '../../../shared/nips/nip01/client_msg.dart';
-import '../../entities/auth_policy.dart';
 import '../../entities/connection_source.dart';
-import '../../entities/filter.dart';
 import '../../entities/nip_01_event.dart';
 import '../../entities/nostr_message_raw.dart';
-import '../../entities/relay.dart';
 import '../../entities/relay_connection_key.dart';
-import '../../entities/relay_stats.dart';
 import '../../repositories/nostr_transport.dart';
-
-/// Inbound frames the standalone auth component handles before request routing.
-abstract interface class PipelineFrameSink {
-  /// Returns true when the frame belonged to auth and must not be routed as a
-  /// request frame.
-  bool handleFrame(RelayConnectionKey key, String raw);
-
-  /// Invalidates auth state tied to the previous transport generation.
-  void onTransportChanged(RelayConnectionKey key);
-}
-
-/// One REQ executed by the request pipeline.
-class PipelineRelayRequest {
-  final String requestId;
-  final String planVersion;
-  final int subrequestIndex;
-  final int subrequestTotal;
-  final String wireId;
-  final RelayConnectionKey key;
-  final List<Filter> filters;
-  final AuthPolicy? auth;
-
-  /// Queries are considered ended on EOSE; subscriptions are not.
-  final bool closeOnEose;
-
-  final void Function(Nip01Event event, String relayUrl) onEvent;
-  final void Function(String relayUrl) onEose;
-  final void Function(String? message, String relayUrl) onClosed;
-  final void Function(Object? error, String relayUrl) onError;
-
-  /// True once the relay ended this subscription, so local teardown must not
-  /// send a redundant CLOSE.
-  bool endedByRelay = false;
-
-  /// Number of auth-required CLOSED retries already attempted.
-  int authRetries;
-
-  PipelineRelayRequest({
-    required this.requestId,
-    required this.planVersion,
-    required this.subrequestIndex,
-    required this.subrequestTotal,
-    required this.wireId,
-    required this.key,
-    required this.filters,
-    required this.auth,
-    required this.closeOnEose,
-    required this.onEvent,
-    required this.onEose,
-    required this.onClosed,
-    required this.onError,
-    this.authRetries = 0,
-  });
-
-  String get relayUrl => key.url;
-}
-
-/// Pipeline-owned connection. It intentionally shares no state with the legacy
-/// relay manager: the request pipeline creates and owns its own transports.
-class PipelineRelayConnection {
-  final RelayConnectionKey key;
-  final Relay relay;
-  final RelayStats stats = RelayStats();
-
-  NostrTransport? transport;
-  StreamSubscription? subscription;
-
-  PipelineRelayConnection({
-    required this.key,
-    required ConnectionSource connectionSource,
-  }) : relay = Relay(url: key.url, connectionSource: connectionSource);
-
-  bool get isConnected => transport != null && transport!.isOpen();
-  bool get isConnecting => transport != null && transport!.isConnecting();
-
-  Future<void> close() async {
-    final subscription = this.subscription;
-    final transport = this.transport;
-    this.subscription = null;
-    this.transport = null;
-    stats.openRequestIds.clear();
-
-    if (subscription != null) {
-      await subscription.cancel();
-    }
-    if (transport != null) {
-      await transport.close().timeout(
-            const Duration(seconds: 3),
-            onTimeout: () {
-              Logger.log.w(
-                () => 'timeout while closing pipeline socket ${key.url}',
-              );
-            },
-          );
-    }
-  }
-}
+import '../../repositories/request_pipeline/pipeline_frame_sink.dart';
 
 /// Standalone relay pool for the request pipeline.
 ///
