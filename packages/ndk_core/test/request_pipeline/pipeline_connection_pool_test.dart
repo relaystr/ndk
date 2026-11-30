@@ -1,0 +1,213 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:ndk_core/ndk_core.dart';
+import 'package:test/test.dart';
+
+class _Transport implements NostrTransport {
+  final incoming = StreamController<dynamic>.broadcast();
+  final List<String> sent = [];
+  int listenCount = 0;
+  bool open = true;
+
+  @override
+  Future<void> ready = Future.value();
+
+  @override
+  bool isOpen() => open;
+
+  @override
+  bool isConnecting() => false;
+
+  @override
+  Future<void> close() async {
+    open = false;
+    await incoming.close();
+  }
+
+  @override
+  void send(dynamic data) => sent.add(data as String);
+
+  @override
+  StreamSubscription listen(
+    void Function(dynamic) onData, {
+    Function? onError,
+    void Function()? onDone,
+  }) {
+    listenCount++;
+    return incoming.stream.listen(onData, onError: onError, onDone: onDone);
+  }
+
+  @override
+  int? closeCode() => null;
+
+  @override
+  String? closeReason() => null;
+
+  void emit(String raw) => incoming.add(raw);
+}
+
+class _Factory implements NostrTransportFactory {
+  final List<_Transport> transports = [];
+  Function? onReconnect;
+  Function(int?, Object?, String?)? onDisconnect;
+
+  @override
+  NostrTransport call(
+    String url, {
+    Function? onReconnect,
+    Function(int?, Object?, String?)? onDisconnect,
+  }) {
+    this.onReconnect = onReconnect;
+    this.onDisconnect = onDisconnect;
+    final transport = _Transport();
+    transports.add(transport);
+    return transport;
+  }
+}
+
+const _url = 'wss://pool.test';
+
+void main() {
+  late _Factory factory;
+  late PipelineRelayPool pool;
+
+  Future<void> flush() =>
+      Future<void>.delayed(const Duration(milliseconds: 10));
+
+  setUp(() {
+    factory = _Factory();
+    pool = PipelineRelayPool(
+      transportFactory: factory,
+      reconnectGiveUpTimeout: const Duration(milliseconds: 30),
+    );
+  });
+
+  tearDown(() => pool.closeAll());
+
+  Nip01Event note(String content) => Nip01Event(
+        pubKey: 'a' * 64,
+        kind: 1,
+        tags: const [],
+        content: content,
+      );
+
+  PipelineRelayRequest binding({
+    required String wireId,
+    required List<Nip01Event> events,
+    required List<String> eoses,
+    required List<Object> errors,
+    bool closeOnEose = true,
+  }) =>
+      PipelineRelayRequest(
+        requestId: 'request',
+        planVersion: 'request:initial',
+        subrequestIndex: 1,
+        subrequestTotal: 1,
+        wireId: wireId,
+        key: RelayConnectionKey.anonymous(_url),
+        filters: [Filter(kinds: const [1])],
+        auth: null,
+        closeOnEose: closeOnEose,
+        onEvent: (event, url) => events.add(event),
+        onEose: eoses.add,
+        onClosed: (message, url) => errors.add(message ?? 'closed'),
+        onError: (error, url) => errors.add(error ?? StateError('error')),
+      );
+
+  test('sends REQ and routes EVENT/EOSE on one shared listener', () async {
+    final events = <Nip01Event>[];
+    final eoses = <String>[];
+    final errors = <Object>[];
+    final request = binding(
+      wireId: 'pool-1',
+      events: events,
+      eoses: eoses,
+      errors: errors,
+    );
+    pool.register(request);
+
+    expect(await pool.sendReq(request), isNull);
+    final transport = factory.transports.single;
+    final sent = jsonDecode(transport.sent.single) as List<dynamic>;
+    expect(sent[0], 'REQ');
+    expect(sent[1], request.wireId);
+    expect(transport.listenCount, 1);
+
+    transport.emit(jsonEncode([
+      'EVENT',
+      request.wireId,
+      Nip01EventModel.fromEntity(note('from relay')).toJson(),
+    ]));
+    transport.emit(jsonEncode(['EOSE', request.wireId]));
+    await flush();
+
+    expect(events.single.content, 'from relay');
+    expect(events.single.sources, contains(_url));
+    expect(eoses, [_url]);
+    expect(errors, isEmpty);
+    expect(request.endedByRelay, isTrue);
+  });
+
+  test('retired wire ids swallow late relay frames', () async {
+    final events = <Nip01Event>[];
+    final eoses = <String>[];
+    final errors = <Object>[];
+    final request = binding(
+      wireId: 'retired',
+      events: events,
+      eoses: eoses,
+      errors: errors,
+    );
+    pool.register(request);
+    await pool.sendReq(request);
+    pool.unregister(request.wireId);
+
+    factory.transports.single.emit(jsonEncode([
+      'EVENT',
+      request.wireId,
+      Nip01EventModel.fromEntity(note('late')).toJson(),
+    ]));
+    await flush();
+    expect(events, isEmpty);
+  });
+
+  test('NOTICE reaches listeners registered by the coordinator', () async {
+    final notices = <String>[];
+    pool.addNoticeListener((url, message) => notices.add('$url: $message'));
+    await pool.connect(RelayConnectionKey.anonymous(_url));
+
+    factory.transports.single.emit(jsonEncode(['NOTICE', 'busy']));
+    await flush();
+
+    expect(notices, ['$_url: busy']);
+  });
+
+  test('reconnect replays open REQs; failed reconnect ends them', () async {
+    final events = <Nip01Event>[];
+    final eoses = <String>[];
+    final errors = <Object>[];
+    final request = binding(
+      wireId: 'subscription',
+      events: events,
+      eoses: eoses,
+      errors: errors,
+      closeOnEose: false,
+    );
+    pool.register(request);
+    await pool.sendReq(request);
+    final transport = factory.transports.single;
+
+    factory.onReconnect?.call();
+    await flush();
+    expect(transport.sent.length, 2);
+    expect(jsonDecode(transport.sent.last)[1], request.wireId);
+
+    transport.open = false;
+    factory.onDisconnect?.call(null, null, 'gone');
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(errors, hasLength(1));
+    expect(errors.single, isA<StateError>());
+    expect(request.endedByRelay, isTrue);
+  });
+}

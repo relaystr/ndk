@@ -38,6 +38,9 @@ class NdkRequest {
   /// when specified only these relays are used and inbox/outbox get ignored
   Iterable<String>? explicitRelays;
 
+  /// relays hinted to routing policy (preferences/seeds), distinct from explicitRelays
+  Iterable<String>? hintedRelays;
+
   /// use cache for read?
   bool cacheRead;
 
@@ -59,6 +62,7 @@ class NdkRequest {
     this.closeOnEOSE = true,
     this.relaySet,
     this.explicitRelays,
+    this.hintedRelays,
     this.cacheRead = true,
     this.cacheWrite = true,
     AuthPolicy? auth,
@@ -77,6 +81,7 @@ class NdkRequest {
     this.closeOnEOSE = false,
     this.relaySet,
     this.explicitRelays,
+    this.hintedRelays,
     this.cacheRead = true,
     this.cacheWrite = true,
     AuthPolicy? auth,

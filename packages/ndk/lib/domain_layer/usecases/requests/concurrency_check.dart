@@ -52,6 +52,7 @@ class ConcurrencyCheck {
       'filters': _canonicalFilters(request.filters),
       'closeOnEOSE': request.closeOnEOSE,
       'explicitRelays': _sorted(request.explicitRelays),
+      'hintedRelays': _sorted(request.hintedRelays),
       'auth': request.auth?.canonical,
       'relaySet': request.relaySet == null
           ? null

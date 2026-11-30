@@ -162,6 +162,15 @@ class NdkConfig {
   /// Whether to run cache eviction once on startup before periodic runs.
   bool runCacheEvictionOnStartup;
 
+  /// Routes `query`/`subscription` through the event-driven request pipeline
+  /// and its real websocket coordinator instead of the legacy engines.
+  ///
+  /// Off by default while the two execution paths are being proven equivalent.
+  /// Turn it on to use explicit/hinted relay routing, indexed `i/N`
+  /// subrequests, collector-owned completion, and CLOSE on
+  /// [Requests.closeSubscription].
+  bool useRequestPipeline;
+
   /// Development aid, off by default. Flutter apps can pass `kDebugMode`.
   ///
   /// When enabled:
@@ -216,6 +225,7 @@ class NdkConfig {
     this.cacheEvictionStartupDelay = const Duration(minutes: 1),
     this.cacheEvictionInterval = const Duration(hours: 1),
     this.runCacheEvictionOnStartup = true,
+    this.useRequestPipeline = false,
     this.debugMode = false,
   });
 }

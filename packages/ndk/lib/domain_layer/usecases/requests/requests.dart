@@ -36,9 +36,11 @@ import '../fetched_ranges/fetched_ranges.dart';
 
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/request_pipeline_models.dart';
 
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
+import 'pipeline_request_runner.dart';
 import 'verify_event_stream.dart';
 
 /// Internal state for tracking pagination progress on a single relay
@@ -75,6 +77,7 @@ class Requests {
   final List<EventFilter> _eventOutFilters;
   final Duration _defaultQueryTimeout;
   final bool _debugMode;
+  PipelineRequestRunner? _pipelineRunner;
   FetchedRanges? _fetchedRanges;
 
   /// ids of events whose signature was already checked by this [Ndk]
@@ -98,6 +101,7 @@ class Requests {
     required List<EventFilter> eventOutFilters,
     required Duration defaultQueryTimeout,
     bool debugMode = false,
+    PipelineRequestRunner? pipelineRunner,
   }) : _engine = networkEngine,
        _relayManager = relayManager,
        _eventStore = eventStore,
@@ -106,7 +110,11 @@ class Requests {
        _eventVerifier = eventVerifier,
        _eventOutFilters = eventOutFilters,
        _defaultQueryTimeout = defaultQueryTimeout,
-       _debugMode = debugMode;
+       _debugMode = debugMode,
+       _pipelineRunner = pipelineRunner;
+
+  /// Signature-verification reuse state shared with the pipeline runner.
+  VerifiedEventMemCache get verifiedEventIds => _verifiedEventIds;
 
   /// Clears signature-verification reuse state owned by this NDK instance.
   void clearVerifiedEventCache() => _verifiedEventIds.clear();
@@ -188,9 +196,43 @@ class Requests {
     return visible.any((candidate) => candidate.id == event.id) ? event : null;
   }
 
+  /// Records fetched ranges from the pipeline path. The pipeline reports one
+  /// outcome per relay; the descriptor carries the filters that were routed.
+  void recordPipelineFetchedRanges(
+    RequestDescriptor descriptor,
+    Map<String, int> oldestByRelay,
+    Map<String, RelayRequestOutcome> outcomes,
+  ) {
+    if (_fetchedRanges == null) return;
+
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    for (final entry in outcomes.entries) {
+      if (entry.value.status != RelayRequestStatus.eose) continue;
+      final relayUrl = entry.key;
+      final oldestEvent = oldestByRelay[relayUrl];
+      for (final filter in descriptor.filters) {
+        int since = filter.since ?? 0;
+        final int until = filter.until ?? now;
+        if (oldestEvent != null) since = oldestEvent;
+        _fetchedRanges!.addRange(
+          filter: filter,
+          relayUrl: relayUrl,
+          since: since,
+          until: until,
+        );
+      }
+    }
+  }
+
+  /// Injects the optional websocket-coordinator-backed request runner.
+  set pipelineRunner(PipelineRequestRunner? runner) =>
+      _pipelineRunner = runner;
+
   /// Set the fetched ranges tracker for automatic range recording
-  set fetchedRanges(FetchedRanges? fetchedRanges) =>
-      _fetchedRanges = fetchedRanges;
+  set fetchedRanges(FetchedRanges? fetchedRanges) {
+    _fetchedRanges = fetchedRanges;
+    _pipelineRunner?.fetchedRanges = fetchedRanges;
+  }
 
   /// Performs a low-level Nostr query
   ///
@@ -203,6 +245,7 @@ class Requests {
   /// [cacheWrite] Whether to write results to cache \
   /// [timeout] An optional timeout in seconds for the query if not set ndk default will be used \
   /// [explicitRelays] A list of specific relays to use, bypassing inbox/outbox \
+  /// [hintedRelays] Relays hinted to routing policy (preferences/seeds), distinct from explicitRelays \
   /// [desiredCoverage] The number of relays per pubkey to query, default: 2 \
   /// [timeoutCallbackUserFacing] A user facing timeout callback, this callback should be given to the lib user \
   /// [timeoutCallback] An internal timeout callback, this callback should be used for internal error handling \
@@ -226,6 +269,7 @@ class Requests {
     Function()? timeoutCallbackUserFacing,
     Function()? timeoutCallback,
     Iterable<String>? explicitRelays,
+    Iterable<String>? hintedRelays,
     int? desiredCoverage,
     AuthPolicy? auth,
     @Deprecated(
@@ -258,6 +302,7 @@ class Requests {
         timeoutCallbackUserFacing: timeoutCallbackUserFacing,
         timeoutCallback: timeoutCallback,
         explicitRelays: explicitRelays,
+        hintedRelays: hintedRelays,
         desiredCoverage: desiredCoverage,
         auth: effectiveAuth,
       );
@@ -275,6 +320,7 @@ class Requests {
         timeoutCallbackUserFacing: timeoutCallbackUserFacing,
         timeoutCallback: timeoutCallback,
         explicitRelays: explicitRelays,
+        hintedRelays: hintedRelays,
         desiredCoverage:
             desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
         auth: effectiveAuth,
@@ -292,6 +338,7 @@ class Requests {
   /// [cacheRead] Whether to read from cache \
   /// [cacheWrite] Whether to write results to cache \
   /// [explicitRelays] A list of specific relays to use, bypassing inbox/outbox \
+  /// [hintedRelays] Relays hinted to routing policy (preferences/seeds), distinct from explicitRelays \
   /// [desiredCoverage] The number of relays per pubkey to subscribe to, default: 2 \
   /// [auth] which identity this subscription may be attributed to on relays (NIP-42), see [AuthPolicy] \
   /// [authenticateAs] @deprecated use [auth] instead; [auth] wins when both are given \
@@ -309,6 +356,7 @@ class Requests {
     bool cacheRead = false,
     bool cacheWrite = false,
     Iterable<String>? explicitRelays,
+    Iterable<String>? hintedRelays,
     int? desiredCoverage,
     AuthPolicy? auth,
     @Deprecated(
@@ -332,6 +380,7 @@ class Requests {
         cacheRead: cacheRead,
         cacheWrite: cacheWrite,
         explicitRelays: explicitRelays,
+        hintedRelays: hintedRelays,
         desiredCoverage:
             desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
         auth: effectiveAuth,
@@ -341,6 +390,11 @@ class Requests {
 
   /// Closes a Nostr network subscription
   Future<void> closeSubscription(String subId, {String debugLabel = ""}) async {
+    if (_pipelineRunner != null &&
+        await _pipelineRunner!.close(subId, reason: debugLabel)) {
+      return;
+    }
+
     final state = _globalState.inFlightRequests[subId];
 
     if (state == null) {
@@ -374,6 +428,9 @@ class Requests {
 
   /// Close all subscriptions
   Future<void> closeAllSubscription() async {
+    if (_pipelineRunner != null) {
+      await _pipelineRunner!.closeAll();
+    }
     await Future.wait(
       _globalState.inFlightRequests.values.map(
         (state) => closeSubscription(state.id),
@@ -390,6 +447,15 @@ class Requests {
   ///
   /// Returns an [NdkResponse] containing the request results
   NdkResponse requestNostrEvent(NdkRequest request) {
+    // A required identity nobody can sign for has no connection to go out on;
+    // the legacy path already short-circuits that case without opening sockets.
+    final auth = request.auth;
+    final canUsePipeline = _pipelineRunner != null &&
+        !(auth is AuthPolicyRequire && !auth.account.signer.canSign());
+    if (canUsePipeline) {
+      return _pipelineRunner!.run(request);
+    }
+
     final state = RequestState(request);
 
     final response = NdkResponse(
@@ -530,6 +596,7 @@ class Requests {
     Function()? timeoutCallbackUserFacing,
     Function()? timeoutCallback,
     Iterable<String>? explicitRelays,
+    Iterable<String>? hintedRelays,
     int? desiredCoverage,
     AuthPolicy? auth,
   }) {
@@ -580,6 +647,7 @@ class Requests {
           timeoutCallbackUserFacing: timeoutCallbackUserFacing,
           timeoutCallback: timeoutCallback,
           explicitRelays: explicitRelays,
+          hintedRelays: hintedRelays,
           desiredCoverage:
               desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
           auth: auth,
@@ -658,6 +726,7 @@ class Requests {
               timeoutCallbackUserFacing: timeoutCallbackUserFacing,
               timeoutCallback: timeoutCallback,
               explicitRelays: [relay],
+              hintedRelays: hintedRelays,
               desiredCoverage: 1,
               auth: auth,
             ),

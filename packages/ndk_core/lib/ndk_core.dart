@@ -52,6 +52,18 @@ export 'domain_layer/usecases/engines/network_engine.dart';
 export 'domain_layer/usecases/nip42/auth_event.dart';
 export 'domain_layer/usecases/relay_manager.dart';
 
+// request pipeline (new architecture)
+export 'domain_layer/usecases/request_pipeline/cache_stage.dart';
+export 'domain_layer/usecases/request_pipeline/collector.dart';
+export 'domain_layer/usecases/request_pipeline/dedup_cache.dart';
+export 'domain_layer/usecases/request_pipeline/pipeline_auth.dart';
+export 'domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart';
+export 'domain_layer/usecases/request_pipeline/pipeline_coordinator.dart';
+export 'domain_layer/usecases/request_pipeline/request_coordinator.dart';
+export 'domain_layer/usecases/request_pipeline/request_pipeline.dart';
+export 'domain_layer/usecases/request_pipeline/request_pipeline_models.dart';
+export 'domain_layer/usecases/request_pipeline/routing_policy.dart';
+
 export 'shared/helpers/relay_helper.dart';
 export 'shared/logger/console_output.dart';
 export 'shared/logger/log_level.dart';

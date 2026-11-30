@@ -18,6 +18,8 @@ import 'package:ndk_core/data_layer/repositories/relay_info_http_impl.dart';
 import 'package:ndk_core/data_layer/repositories/nostr_transport/websocket_client_nostr_transport_factory.dart';
 import 'package:ndk_core/domain_layer/entities/global_state.dart';
 import 'package:ndk_core/domain_layer/entities/connection_source.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_auth.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart';
 
 import '../domain_layer/entities/jit_engine_relay_connectivity_data.dart';
 
@@ -67,6 +69,7 @@ import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
 
 import '../domain_layer/usecases/relay_sets/relay_sets.dart';
 import '../domain_layer/usecases/relay_sets_engine.dart';
+import '../domain_layer/usecases/requests/pipeline_request_runner.dart';
 import '../domain_layer/usecases/requests/requests.dart';
 import '../domain_layer/usecases/search/search.dart';
 import '../domain_layer/usecases/software/software.dart';
@@ -93,6 +96,11 @@ class Initialization {
 
   late final WebSocketClientNostrTransportFactory
   _webSocketNostrTransportFactory;
+
+  /// Standalone transport/auth stack for the request pipeline. These are null
+  /// on the legacy path and never share state with [relayManager].
+  PipelineRelayPool? _pipelineRelayPool;
+  PipelineAuth? _pipelineAuth;
 
   /// state obj
 
@@ -156,6 +164,29 @@ class Initialization {
     );
 
     accounts = Accounts(_ndkConfig.eventSignerFactory);
+
+    if (_ndkConfig.useRequestPipeline) {
+      // The pipeline owns its own connections and auth state. RelayManager is
+      // not used by this path at all, not even as a transport bridge.
+      final pool = PipelineRelayPool(
+        transportFactory: _webSocketNostrTransportFactory,
+        blockedRelays: _globalState.blockedRelays,
+      );
+      final auth = PipelineAuth(
+        accounts: accounts,
+        authHandler: _ndkConfig.authHandler,
+        authCallbackTimeout: _ndkConfig.authCallbackTimeout,
+        openConnection: (
+          key, {
+          source = ConnectionSource.explicit,
+        }) => pool.connect(key, connectionSource: source),
+        sendAuthEvent: pool.sendAuth,
+        generationOf: pool.generationOf,
+      );
+      pool.attachAuth(auth);
+      _pipelineRelayPool = pool;
+      _pipelineAuth = auth;
+    }
 
     switch (_ndkConfig.engine) {
       case NdkEngine.RELAY_SETS:
@@ -227,6 +258,21 @@ class Initialization {
       eventOutFilters: _ndkConfig.eventOutFilters,
       debugMode: _ndkConfig.debugMode,
     );
+
+    if (_ndkConfig.useRequestPipeline) {
+      requests.pipelineRunner = PipelineRequestRunner(
+        globalState: _globalState,
+        pool: _pipelineRelayPool!,
+        auth: _pipelineAuth!,
+        eventStore: _ndkConfig.cache,
+        eventVerifier: _ndkConfig.eventVerifier,
+        eventOutFilters: _ndkConfig.eventOutFilters,
+        verifiedEventIds: requests.verifiedEventIds,
+        fetchedRanges: null,
+        bootstrapRelays: _ndkConfig.bootstrapRelays,
+        recordFetchedRanges: requests.recordPipelineFetchedRanges,
+      );
+    }
 
     final broadcastSender = BroadcastSender(
       globalState: _globalState,
@@ -456,6 +502,8 @@ class Initialization {
     await cacheEvictionScheduler?.stop();
     await pendingBroadcastDelivery.stop();
     await _relayConnectivitySubscription?.cancel();
+    await _pipelineAuth?.dispose();
+    await _pipelineRelayPool?.closeAll();
     _httpRequestDS.abortPending();
   }
 
