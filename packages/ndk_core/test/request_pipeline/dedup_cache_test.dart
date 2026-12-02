@@ -26,4 +26,21 @@ void main() {
     expect(out2, hasLength(1));
     expect(out3, isEmpty);
   });
+
+  test('a forged copy with the same id but a different signature is not '
+      'suppressed', () {
+    final dedup = RequestDedupCache();
+    final genuine = ev('x');
+    final forged = genuine.copyWith(sig: 'f' * 128);
+    final out1 = dedup.accept(
+      forged,
+      const EventProvenance(source: 'wss://forged'),
+    );
+    final out2 = dedup.accept(
+      genuine,
+      const EventProvenance(source: 'wss://genuine'),
+    );
+    expect(out1, hasLength(1));
+    expect(out2, hasLength(1));
+  });
 }

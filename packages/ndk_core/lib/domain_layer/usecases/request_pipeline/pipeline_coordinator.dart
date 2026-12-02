@@ -37,6 +37,7 @@ class PipelineCoordinator implements RequestCoordinator {
   final Map<String, Map<int, PipelineRelayRequest>> _active = {};
   final Map<String, Set<String>> _plansByRequest = {};
   final Set<String> _cancelledRequests = {};
+  final Map<String, int> _retriesInFlight = {};
   final Map<String, RequestDescriptor> _requests = {};
 
   late final void Function(String relayUrl, String message) _noticeListener;
@@ -61,7 +62,9 @@ class PipelineCoordinator implements RequestCoordinator {
 
   void _forgetRequest(String requestId) {
     _requests.remove(requestId);
-    _cancelledRequests.remove(requestId);
+    if ((_retriesInFlight[requestId] ?? 0) == 0) {
+      _cancelledRequests.remove(requestId);
+    }
   }
 
   AuthPolicy? _authForPlan(ExecutionPlan plan) =>
@@ -79,7 +82,17 @@ class PipelineCoordinator implements RequestCoordinator {
       () => <int, PipelineRelayRequest>{},
     );
 
-    for (final sub in plan.subrequests) {
+    await Future.wait([
+      for (final sub in plan.subrequests) _executeSubrequest(plan, sub, slots),
+    ]);
+  }
+
+  Future<void> _executeSubrequest(
+    ExecutionPlan plan,
+    PlannedSubrequest sub,
+    Map<int, PipelineRelayRequest> slots,
+  ) async {
+    try {
       if (_cancelledRequests.contains(plan.requestId)) return;
       final existing = slots[sub.index];
       if (existing != null) {
@@ -112,7 +125,7 @@ class PipelineCoordinator implements RequestCoordinator {
           kind: CoordinatorResultKind.notSent,
           message: 'authentication was not allowed',
         );
-        continue;
+        return;
       }
       if (_cancelledRequests.contains(plan.requestId)) return;
 
@@ -125,14 +138,27 @@ class PipelineCoordinator implements RequestCoordinator {
         // Outcomes are published before the collector can tear the plan down.
         _reportOutcome(binding, RelayRequestStatus.notSent, message: failure);
         _emit(binding, CoordinatorResultKind.notSent, message: failure);
-        continue;
+        return;
       }
       _emit(binding, CoordinatorResultKind.dispatched);
+    } catch (e) {
+      _emitResult(
+        requestId: plan.requestId,
+        planVersion: plan.planVersion,
+        index: sub.index,
+        total: sub.total,
+        wireId: _wireId(plan.requestId, plan.planVersion, sub.index, sub.total),
+        relayUrl: cleanRelayUrl(sub.targetRelay) ?? sub.targetRelay,
+        kind: CoordinatorResultKind.error,
+        message: '$e',
+        error: e,
+      );
     }
   }
 
   @override
   Future<void> teardown(String requestId, {String? reason}) async {
+    _cancelledRequests.add(requestId);
     final versions = _plansByRequest.remove(requestId) ?? const <String>{};
     for (final version in versions) {
       final slots = _active.remove(version);
@@ -145,6 +171,7 @@ class PipelineCoordinator implements RequestCoordinator {
     _forgetRequest(requestId);
   }
 
+  @override
   void dispose() => pool.removeNoticeListener(_noticeListener);
 
   void _onNotice(String relayUrl, String message) {
@@ -243,8 +270,23 @@ class PipelineCoordinator implements RequestCoordinator {
       final account = auth.accountForAuth(binding.auth);
       if (account != null && account.signer.canSign()) {
         _emit(binding, CoordinatorResultKind.auth, message: message);
+        _retriesInFlight.update(
+          plan.requestId,
+          (inFlight) => inFlight + 1,
+          ifAbsent: () => 1,
+        );
         unawaited(
-          _retryAuthenticated(plan, sub, binding, url, account),
+          _retryAuthenticated(plan, sub, binding, url, account).whenComplete(() {
+            final remaining = (_retriesInFlight[plan.requestId] ?? 1) - 1;
+            if (remaining <= 0) {
+              _retriesInFlight.remove(plan.requestId);
+              if (!_requests.containsKey(plan.requestId)) {
+                _cancelledRequests.remove(plan.requestId);
+              }
+            } else {
+              _retriesInFlight[plan.requestId] = remaining;
+            }
+          }),
         );
         return;
       }
@@ -278,7 +320,7 @@ class PipelineCoordinator implements RequestCoordinator {
     final target = binding.key.isAnonymous
         ? await auth.openBound(url, account)
         : binding.key;
-    if (target == null || _cancelledRequests.contains(plan.requestId)) {
+    if (target == null) {
       _emitResult(
         requestId: plan.requestId,
         planVersion: plan.planVersion,
@@ -291,6 +333,7 @@ class PipelineCoordinator implements RequestCoordinator {
       );
       return;
     }
+    if (_cancelledRequests.contains(plan.requestId)) return;
 
     final retry = PipelineRelayRequest(
       requestId: binding.requestId,
@@ -327,6 +370,7 @@ class PipelineCoordinator implements RequestCoordinator {
       );
       return;
     }
+    if (_cancelledRequests.contains(plan.requestId)) return;
 
     if (!target.isAnonymous && !auth.isAuthenticated(target)) {
       final accepted = await auth.authenticateConnection(target);

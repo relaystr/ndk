@@ -98,9 +98,10 @@ class RequestPipeline {
       // idempotent in the coordinator.
       final c = coordinator;
       if (c != null) {
-        runCommand(
-          () => c.teardown(request.requestId, reason: terminal.kind.name),
-        );
+        runCommand(() async {
+          await c.teardown(request.requestId, reason: terminal.kind.name);
+          c.dispose();
+        });
       }
 
       await cacheSubscription?.cancel();
@@ -200,6 +201,7 @@ class RequestPipeline {
             'reason': output.request.reason,
             'fromPlanVersion': output.request.fromPlanVersion,
           });
+          collector.onReplanNotProduced(output.request);
         }
       },
       onError: (Object error, StackTrace stack) {

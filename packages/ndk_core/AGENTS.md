@@ -75,6 +75,7 @@ ndk_core.dart (public barrel)
 
 - **No comments in code.** If a comment is needed, the code is not good enough
   or the architecture needs to change — fix that instead.
+- comments are only allowed as public API
 - **No hotfix/TODO/FIXME/dated comments** — they go stale immediately. Open an
   issue and delete the comment.
 - The only permitted comments are `///` dartdoc on public API (required by

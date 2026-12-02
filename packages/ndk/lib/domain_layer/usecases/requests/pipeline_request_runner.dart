@@ -140,6 +140,10 @@ class PipelineRequestRunner {
         onRelayOutcome: (requestId, key, filters, status, {message}) =>
             _outcomes[requestId]?.update(key.url, status, message: message),
       ),
+      // Re-emit a repeated event when a new relay reports it. The public stream
+      // deduplicates by id (StreamResponseCleaner), so the caller still sees one
+      // event, while persistence records every relay that carried it.
+      reEmitOnAdditionalSource: true,
     );
   }
 

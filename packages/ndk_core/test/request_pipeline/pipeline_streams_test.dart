@@ -71,6 +71,7 @@ class _RecordingCoordinator implements RequestCoordinator {
   final PipelineSinks sinks;
   final plans = <ExecutionPlan>[];
   final tornDown = <String>[];
+  var disposeCount = 0;
 
   _RecordingCoordinator(this.sinks);
 
@@ -93,6 +94,11 @@ class _RecordingCoordinator implements RequestCoordinator {
   @override
   Future<void> teardown(String requestId, {String? reason}) async {
     tornDown.add(requestId);
+  }
+
+  @override
+  void dispose() {
+    disposeCount++;
   }
 }
 
@@ -157,7 +163,7 @@ void main() {
     expect(handle.isTerminal(), isTrue);
   });
 
-  test('PlanNotProduced replan stays observable and cancel tears down',
+  test('PlanNotProduced replan resolves the obligation and completes',
       () async {
     _RecordingCoordinator? coordinator;
     final pipeline = RequestPipeline(
@@ -177,12 +183,7 @@ void main() {
       const Duration(seconds: 3),
     );
     expect(firstReplan.fromPlanVersion, 'r1:v1:initial');
-    // A SimpleRoutingPolicy replan yields PlanNotProduced, so no follow-up plan
-    // reaches the collector; the obligation stays open until cancel.
-    await Future<void>.delayed(Duration.zero);
-    expect(handle.isTerminal(), isFalse);
 
-    await handle.cancel();
     final terminals = await terminalEvents.timeout(const Duration(seconds: 3));
     final plans = await planEvents;
     final replans = await replanEvents;
@@ -191,10 +192,14 @@ void main() {
     expect(plans, hasLength(1));
     expect(plans.single.planVersion, 'r1:v1:initial');
     expect(terminals, hasLength(1));
-    expect(terminals.single.kind, TerminalKind.cancelled);
+    expect(terminals.single.kind, TerminalKind.completed);
+    expect(handle.isTerminal(), isTrue);
     // Teardown is emitted by the collector and defensively repeated by the
     // pipeline; coordinators treat it as idempotent.
     expect(coordinator!.tornDown, isNotEmpty);
     expect(coordinator!.tornDown, everyElement(equals('r1')));
+    // The pipeline must release coordinator-lifetime resources (e.g. pool
+    // listeners) once the request terminates.
+    expect(coordinator!.disposeCount, 1);
   });
 }

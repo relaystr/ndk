@@ -10,12 +10,12 @@ class RequestDedupCache {
 
   RequestDedupCache({this.reEmitOnAdditionalSource = false});
 
-  /// Returns deliverable event(s) if it should be emitted now, else empty.
   List<DeliverableEvent> accept(Nip01Event event, EventProvenance provenance) {
     if (_closed) return const [];
-    final sources = _provenanceById.putIfAbsent(event.id, () => <String>{});
+    final identity = '${event.id}:${event.sig ?? ''}';
+    final sources = _provenanceById.putIfAbsent(identity, () => <String>{});
     final isNewSource = sources.add(provenance.source);
-    final first = _seen.add(event.id);
+    final first = _seen.add(identity);
 
     if (first) {
       return [DeliverableEvent(event: event, provenance: provenance)];

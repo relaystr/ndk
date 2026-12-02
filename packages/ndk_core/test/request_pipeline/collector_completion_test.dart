@@ -183,6 +183,51 @@ void main() {
     expect(h.terminals.single.kind, TerminalKind.timedOut);
   });
 
+  test('informational NOTICE does not block completion', () async {
+    final h = _Harness(_query('r1'));
+    addTearDown(h.close);
+
+    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 1));
+    await h.flush();
+    h.collector.onCoordinatorResult(
+      const CoordinatorResult(
+        requestId: 'r1',
+        planVersion: 'v1',
+        subrequestIndex: 1,
+        subrequestTotal: 1,
+        relayUrl: 'wss://r1',
+        kind: CoordinatorResultKind.notice,
+        message: 'welcome',
+      ),
+    );
+    await h.flush();
+    h.collector.onCoordinatorResult(_eose('r1', 'v1', 1, 1));
+    await h.flush();
+
+    expect(h.replans, isEmpty);
+    expect(h.terminals, hasLength(1));
+    expect(h.terminals.single.kind, TerminalKind.completed);
+  });
+
+  test('ReplanNotProduced resolves a fully accounted non-complete obligation',
+      () async {
+    final h = _Harness(_query('r1'));
+    addTearDown(h.close);
+
+    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 1));
+    await h.flush();
+    h.collector.onCoordinatorResult(_err('r1', 'v1', 1, 1, 'CLOSED'));
+    await h.flush();
+    expect(h.terminals, isEmpty);
+    expect(h.replans, hasLength(1));
+
+    h.collector.onReplanNotProduced(h.replans.single);
+    await h.flush();
+
+    expect(h.terminals, hasLength(1));
+    expect(h.terminals.single.kind, TerminalKind.completed);
+  });
+
   test('collector is sole terminal authority (single terminal emission)',
       () async {
     final h = _Harness(_query('r1'));

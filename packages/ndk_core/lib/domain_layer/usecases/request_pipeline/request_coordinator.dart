@@ -8,6 +8,10 @@ abstract class RequestCoordinator {
 
   Future<void> execute(ExecutionPlan plan);
   Future<void> teardown(String requestId, {String? reason});
+
+  /// Releases request-lifetime resources (for example listeners registered with
+  /// a shared pool). Called once after teardown; must be idempotent.
+  void dispose() {}
 }
 
 /// Simple in-memory coordinator for tests/integration scaffolding.
@@ -27,4 +31,7 @@ class NoopRequestCoordinator implements RequestCoordinator {
 
   @override
   Future<void> teardown(String requestId, {String? reason}) async {}
+
+  @override
+  void dispose() {}
 }

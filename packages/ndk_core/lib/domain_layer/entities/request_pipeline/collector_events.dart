@@ -22,6 +22,12 @@ class CoordinatorResultInput extends CollectorInput {
   const CoordinatorResultInput(this.result);
 }
 
+class ReplanNotProducedInput extends CollectorInput {
+  final ReplanRequest request;
+
+  const ReplanNotProducedInput(this.request);
+}
+
 class CancelInput extends CollectorInput {
   final String reason;
 

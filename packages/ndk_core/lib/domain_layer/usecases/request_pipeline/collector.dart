@@ -16,7 +16,6 @@ class HookRunner {
         // EOSE without data can be treated as empty observation for the subrequest.
         return const HookOutcome.complete(HookType.onEmpty);
       case CoordinatorResultKind.closed:
-      case CoordinatorResultKind.notice:
       case CoordinatorResultKind.error:
       case CoordinatorResultKind.timeout:
       case CoordinatorResultKind.notSent:
@@ -26,6 +25,8 @@ class HookRunner {
           reason: result.message ?? result.kind.name,
           control: HookControlDecision.replan,
         );
+      case CoordinatorResultKind.notice:
+        return const HookOutcome.complete(HookType.onData);
       case CoordinatorResultKind.dispatched:
       case CoordinatorResultKind.auth:
         return const HookOutcome.complete(HookType.onData);
@@ -124,6 +125,11 @@ class Collector {
     _inputs.add(CoordinatorResultInput(result));
   }
 
+  void onReplanNotProduced(ReplanRequest request) {
+    if (_terminalEmitted || _inputs.isClosed) return;
+    _inputs.add(ReplanNotProducedInput(request));
+  }
+
   void cancel({String reason = 'user_cancel'}) {
     if (_terminalEmitted || _cancelRequested || _inputs.isClosed) return;
     _cancelRequested = true;
@@ -156,6 +162,10 @@ class Collector {
     }
     if (input is CoordinatorResultInput) {
       yield* _handleResult(input.result);
+      return;
+    }
+    if (input is ReplanNotProducedInput) {
+      yield* _stream(_handleReplanNotProduced(input.request));
       return;
     }
     if (input is CancelInput) {
@@ -275,6 +285,22 @@ class Collector {
     yield* _stream(_evaluateTop());
   }
 
+  List<CollectorOutput> _handleReplanNotProduced(ReplanRequest request) {
+    final fromPlanVersion = request.fromPlanVersion;
+    final obligation = fromPlanVersion == null
+        ? null
+        : _findObligation(fromPlanVersion);
+    if (obligation == null || !obligation.followUpRequested) {
+      return const [];
+    }
+    obligation.hasNonComplete = false;
+    trace.add('collector', 'FollowUpNotProduced', {
+      'planVersion': obligation.plan.planVersion,
+      'reason': request.reason,
+    });
+    return _evaluateTop();
+  }
+
   Stream<CollectorOutput> _stream(List<CollectorOutput> outputs) async* {
     for (final output in outputs) {
       yield output;
@@ -367,7 +393,8 @@ class Collector {
       if (allAccounted && !top.hasNonComplete) {
         trace.add('collector', 'ObligationSatisfied', {
           'planVersion': top.plan.planVersion,
-          'accounted': '${top.accountedCount}/${top.plan.expectedSubrequestCount}',
+          'accounted':
+              '${top.accountedCount}/${top.plan.expectedSubrequestCount}',
         });
         _stack.removeLast();
         // A successfully completed follow-up obligation resolves the pending
@@ -390,7 +417,8 @@ class Collector {
       // close the user stream from here.
       trace.add('collector', 'ObligationPendingFollowUp', {
         'planVersion': top.plan.planVersion,
-        'accounted': '${top.accountedCount}/${top.plan.expectedSubrequestCount}',
+        'accounted':
+            '${top.accountedCount}/${top.plan.expectedSubrequestCount}',
       });
       break;
     }
