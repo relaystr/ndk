@@ -510,12 +510,24 @@ class PendingBroadcastDelivery {
           event = signedEvent;
         }
 
-        final policy = DeliveryPolicy.forEvent(event);
-        if (!policy.shouldRetryState(target.state)) {
+        // The awaits above may have let a parallel broadcast settle this
+        // target and drop its live auth policy. Acting on the snapshot read at
+        // the start of the pass would then resend an acked event, or park it
+        // as authRequired over the ack. Read it again before deciding.
+        final current = await _reloadTarget(target);
+        if (current == null ||
+            current.state == RelayDeliveryState.acked ||
+            current.state == RelayDeliveryState.permanentFailure ||
+            _sender.isEventInFlight(current.eventId)) {
           continue;
         }
 
-        if (target.state == RelayDeliveryState.attempting &&
+        final policy = DeliveryPolicy.forEvent(event);
+        if (!policy.shouldRetryState(current.state)) {
+          continue;
+        }
+
+        if (current.state == RelayDeliveryState.attempting &&
             policy.retainsOnlyLatest) {
           Logger.log.d(
             () =>
@@ -524,9 +536,9 @@ class PendingBroadcastDelivery {
           continue;
         }
 
-        final auth = _authForTarget(target);
+        final auth = _authForTarget(current);
         if (!auth.available) {
-          await _parkUnattributableDelivery(target, deliveryRecord);
+          await _parkUnattributableDelivery(current, deliveryRecord);
           continue;
         }
 
@@ -603,6 +615,19 @@ class PendingBroadcastDelivery {
       'require' => _AuthResolution(AuthPolicy.require(account)),
       _ => const _AuthResolution(null),
     };
+  }
+
+  /// The stored state of [target] now, or null when it is gone.
+  Future<RelayDeliveryTarget?> _reloadTarget(RelayDeliveryTarget target) async {
+    final targets = await _cacheManager.loadRelayDeliveryTargets(
+      eventId: target.eventId,
+    );
+    for (final candidate in targets) {
+      if (candidate.key == target.key) {
+        return candidate;
+      }
+    }
+    return null;
   }
 
   /// Holds a delivery whose identity is gone until the app supplies it again,
