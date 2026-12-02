@@ -11,29 +11,71 @@ class VerifyEventStream {
   final EventVerifier eventVerifier;
   final int maxConcurrent;
 
+  /// When it completes, verification stops: events not verified yet are
+  /// dropped instead of being verified for nobody.
+  final Future<void>? cancelSignal;
+
   /// ids already checked. Defaults to a stream-local cache so duplicates
   /// delivered within this stream are deduped even without a shared one.
   final VerifiedEventMemCache _cache;
+
+  bool _cancelled = false;
+
+  /// How long verification may hold the thread before letting timers (the
+  /// request timeout), UI frames and socket reads run.
+  static const Duration _maxBusy = Duration(milliseconds: 10);
+  final Stopwatch _sinceYield = Stopwatch()..start();
+  Future<void> _turn = Future<void>.value();
 
   VerifyEventStream({
     required this.unverifiedStreamInput,
     required this.eventVerifier,
     this.maxConcurrent = 100,
+    this.cancelSignal,
     VerifiedEventMemCache? verifiedEventCache,
   }) : _cache = verifiedEventCache ?? VerifiedEventMemCache();
 
   Stream<Nip01Event> call() {
-    return unverifiedStreamInput
-        .flatMap(
-          (event) => Stream.fromFuture(_verifyEventDeduped(event)),
-          maxConcurrent: maxConcurrent,
-        )
+    var verified = unverifiedStreamInput.flatMap(
+      (event) => Stream.fromFuture(_verifyEventDeduped(event)),
+      maxConcurrent: maxConcurrent,
+    );
+    // cancelling flatMap clears the events it queued past maxConcurrent
+    final cancel = cancelSignal;
+    if (cancel != null) {
+      cancel.then((_) => _cancelled = true);
+      verified = verified.takeUntil(cancel.asStream());
+    }
+    return verified
         .where((event) => event?.validSig == true)
         .whereType<Nip01Event>() // filter nulls
         .shareReplay(maxSize: 1);
   }
 
+  /// Hashing and verifying run on this thread on web, where there are no
+  /// isolates. Buffered events arrive as a chain of microtasks, so without a
+  /// break the request timeout, UI frames and socket reads could not run until
+  /// every received event was verified.
+  ///
+  /// Events take turns one at a time, and a turn yields to the event loop
+  /// once [_maxBusy] has passed since the last yield. Yielding on every event
+  /// instead would cost each one a timer, which browsers clamp to 4ms.
+  Future<void> _takeTurn() {
+    final turn = _turn.then((_) async {
+      if (_sinceYield.elapsed >= _maxBusy) {
+        await Future<void>.delayed(Duration.zero);
+        _sinceYield.reset();
+      }
+    });
+    _turn = turn;
+    return turn;
+  }
+
   Future<Nip01Event?> _verifyEventDeduped(Nip01Event data) async {
+    await _takeTurn();
+    // events already handed out before the request was cancelled
+    if (_cancelled) return null;
+
     // Never reuse verification state for an id that does not match the
     // incoming payload. This is intentionally done before signature lookup.
     if (!Nip01Utils.isIdValid(data)) {

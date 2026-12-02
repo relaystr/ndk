@@ -276,6 +276,14 @@ class _HomePageState extends State<HomePage> {
             title: 'NIP-77 Sync',
             onTap: () => context.push('/nip77'),
           ),
+          // debug page for https://github.com/relaystr/ndk/issues/391,
+          // still reachable at /verification-timeout
+          // const SizedBox(height: 8),
+          // _NavCard(
+          //   icon: Icons.timer_off,
+          //   title: 'Verification after timeout',
+          //   onTap: () => context.push('/verification-timeout'),
+          // ),
         ],
       ),
     );

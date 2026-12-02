@@ -408,6 +408,8 @@ class Requests {
       unverifiedStreamInput: state.networkController.stream,
       eventVerifier: _eventVerifier,
       verifiedEventCache: _verifiedEventIds,
+      // stop verifying once the request timed out or was closed
+      cancelSignal: state.aborted,
     )();
 
     final preparedNetworkStream = _prepareNetworkStream(
