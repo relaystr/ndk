@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796318362425,
+  "lastUpdate": 1796319175366,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3152,6 +3152,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1538776,
             "range": "1530538-1552128",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "distinct": true,
+          "id": "d850bb929ac069925cc991f2afa2a0903422e406",
+          "message": "chore(fix): generated localizations",
+          "timestamp": "2026-12-03T18:30:57+01:00",
+          "tree_id": "5483c6421945d42554988b39270599a7c2967e86",
+          "url": "https://github.com/relaystr/ndk/commit/d850bb929ac069925cc991f2afa2a0903422e406"
+        },
+        "date": 1796319173154,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 49033.2,
+            "range": "48804-52018",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1516714,
+            "range": "1508232-1563766",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
