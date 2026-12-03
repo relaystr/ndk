@@ -26,8 +26,7 @@ class DecryptedEventPayloads {
   final CacheManager _cacheManager;
   final Map<String, MutexSimple> _recordMutexes = {};
 
-  DecryptedEventPayloads({required CacheManager cacheManager})
-    : _cacheManager = cacheManager;
+  DecryptedEventPayloads({required this._cacheManager});
 
   /// Returns cached plaintext if a ready sidecar already exists.
   Future<String?> loadCachedPlaintext({

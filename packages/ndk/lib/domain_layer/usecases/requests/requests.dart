@@ -72,30 +72,22 @@ class Requests {
 
   /// Creates a new [Requests] instance
   ///
-  /// [globalState] The global state of the application \
-  /// [cacheRead] The cache reader for retrieving cached events \
-  /// [cacheManager] The cache used to persist network-delivered events \
+  /// [_globalState] The global state of the application \
+  /// [_cacheRead] The cache reader for retrieving cached events \
+  /// [_cacheManager] The cache used to persist network-delivered events \
   /// [networkEngine] The engine for handling network requests \
-  /// [eventVerifier] The verifier for validating Nostr events
+  /// [_eventVerifier] The verifier for validating Nostr events
   Requests({
-    required GlobalState globalState,
-    required CacheRead cacheRead,
-    required CacheManager cacheManager,
+    required this._globalState,
+    required this._cacheRead,
+    required this._cacheManager,
     required NetworkEngine networkEngine,
-    required RelayManager relayManager,
-    required EventVerifier eventVerifier,
-    required List<EventFilter> eventOutFilters,
-    required Duration defaultQueryTimeout,
-    bool debugMode = false,
-  }) : _engine = networkEngine,
-       _relayManager = relayManager,
-       _cacheManager = cacheManager,
-       _cacheRead = cacheRead,
-       _globalState = globalState,
-       _eventVerifier = eventVerifier,
-       _eventOutFilters = eventOutFilters,
-       _defaultQueryTimeout = defaultQueryTimeout,
-       _debugMode = debugMode;
+    required this._relayManager,
+    required this._eventVerifier,
+    required this._eventOutFilters,
+    required this._defaultQueryTimeout,
+    this._debugMode = false,
+  }) : _engine = networkEngine;
 
   /// Clears signature-verification reuse state owned by this NDK instance.
   void clearVerifiedEventCache() => _verifiedEventIds.clear();

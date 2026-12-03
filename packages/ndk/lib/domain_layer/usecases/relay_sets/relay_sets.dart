@@ -19,14 +19,11 @@ class RelaySets {
   final Set<String> _blockedRelays;
 
   RelaySets({
-    required CacheManager cacheManager,
-    required RelayManager relayManager,
-    required UserRelayLists userRelayLists,
-    required Set<String> blockedRelays,
-  }) : _userRelayLists = userRelayLists,
-       _relayManager = relayManager,
-       _cacheManager = cacheManager,
-       _blockedRelays = blockedRelays;
+    required this._cacheManager,
+    required this._relayManager,
+    required this._userRelayLists,
+    required this._blockedRelays,
+  });
 
   /// relay -> list of pubKey mappings
   Future<RelaySet> calculateRelaySet({

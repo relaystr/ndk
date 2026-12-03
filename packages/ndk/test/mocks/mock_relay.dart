@@ -242,7 +242,7 @@ class MockRelay {
 
   MockRelay({
     required this.name,
-    Map<KeyPair, Nip65>? nip65s,
+    this._nip65s,
     this.signEvents = true,
     this.requireAuthForRequests = false,
     this.requireAuthForEvents = false,
@@ -262,8 +262,7 @@ class MockRelay {
     this.silenceFirstAuths = 0,
     this.ignoreRequests = false,
     int? explicitPort,
-  }) : _nip65s = nip65s,
-       _explicitPort = explicitPort,
+  }) : _explicitPort = explicitPort,
        _port = explicitPort ?? _pickRandomPort();
 
   Future<void> startServer({

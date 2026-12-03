@@ -28,18 +28,13 @@ class Lists {
 
   /// Creates a Lists usecase instance.
   Lists({
-    required Requests requests,
-    required CacheManager cacheManager,
-    required Broadcast broadcast,
-    required Accounts accounts,
-    required LocalEventSignerFactory eventSignerFactory,
-    required DecryptedEventPayloads decryptedEventPayloads,
-  }) : _cacheManager = cacheManager,
-       _requests = requests,
-       _broadcast = broadcast,
-       _accounts = accounts,
-       _eventSignerFactory = eventSignerFactory,
-       _decryptedEventPayloads = decryptedEventPayloads;
+    required this._requests,
+    required this._cacheManager,
+    required this._broadcast,
+    required this._accounts,
+    required this._eventSignerFactory,
+    required this._decryptedEventPayloads,
+  });
 
   EventSigner? get _eventSigner {
     return _accounts.getLoggedAccount()?.signer;

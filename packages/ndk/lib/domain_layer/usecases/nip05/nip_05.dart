@@ -16,11 +16,7 @@ class Nip05Usecase {
   /// creates a new [Nip05Usecase] instance
   /// [_database] the cache manager
   /// [_nip05Repository] the nip05 repository
-  Nip05Usecase({
-    required CacheManager database,
-    required Nip05Repository nip05Repository,
-  }) : _database = database,
-       _nip05Repository = nip05Repository;
+  Nip05Usecase({required this._database, required this._nip05Repository});
 
   /// checks the nip05 object for validity
   /// it checks the cache first, if not found it fetches from the network

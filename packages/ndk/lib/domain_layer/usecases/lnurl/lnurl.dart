@@ -8,7 +8,7 @@ class Lnurl {
   final LnurlTransport _transport;
 
   ///
-  Lnurl({required LnurlTransport transport}) : _transport = transport;
+  Lnurl({required this._transport});
 
   /// transform a lud16 of format name@domain.com to https://domain.com/.well-known/lnurlp/name
   static String? getLud16LinkFromLud16(String lud16) {

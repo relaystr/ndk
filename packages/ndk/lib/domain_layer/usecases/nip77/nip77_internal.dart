@@ -9,12 +9,10 @@ class _Nip77Internal {
   final CacheManager _cacheManager;
 
   _Nip77Internal({
-    required GlobalState globalState,
-    required RelayManager relayManager,
-    required CacheManager cacheManager,
-  }) : _globalState = globalState,
-       _relayManager = relayManager,
-       _cacheManager = cacheManager;
+    required this._globalState,
+    required this._relayManager,
+    required this._cacheManager,
+  });
 
   Nip77Response reconcile({
     required String relayUrl,

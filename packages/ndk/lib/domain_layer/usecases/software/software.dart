@@ -8,7 +8,7 @@ import '../requests/requests.dart';
 class Software {
   final Requests _requests;
 
-  Software({required Requests requests}) : _requests = requests;
+  Software({required this._requests});
 
   Future<SoftwareApp?> getApp({
     required SoftwareAppRef app,

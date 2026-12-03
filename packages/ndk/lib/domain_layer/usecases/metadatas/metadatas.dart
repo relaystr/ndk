@@ -22,14 +22,11 @@ class Metadatas {
 
   /// create a new instance of Metadatas
   Metadatas({
-    required Requests requests,
-    required CacheManager cacheManager,
-    required Broadcast broadcast,
-    required Accounts accounts,
-  }) : _cacheManager = cacheManager,
-       _requests = requests,
-       _accounts = accounts,
-       _broadcast = broadcast;
+    required this._requests,
+    required this._cacheManager,
+    required this._broadcast,
+    required this._accounts,
+  });
 
   void _checkSigner() {
     if (!_accounts.canSign) {

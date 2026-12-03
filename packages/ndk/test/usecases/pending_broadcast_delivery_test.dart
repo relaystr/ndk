@@ -1507,11 +1507,10 @@ class _RemoteTestSigner implements EventSigner {
   _RemoteTestSigner({
     required this.pubKey,
     required this.onSign,
-    bool requiresSignerNetwork = false,
+    this._requiresSignerNetwork = false,
     List<String>? transportRelayUrls,
     List<PendingSignerRequest>? pendingRequests,
   }) : _pendingRequests = pendingRequests ?? [],
-       _requiresSignerNetwork = requiresSignerNetwork,
        _transportRelayUrls = transportRelayUrls ?? const [];
 
   @override

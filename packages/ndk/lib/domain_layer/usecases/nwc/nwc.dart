@@ -49,18 +49,14 @@ class Nwc {
   final Future<void> Function(String requestId, Duration timeout)?
   _waitForRequestSent;
 
-  /// Creates the NWC client. [waitForRequestSent] waits for the response REQ
+  /// Creates the NWC client. [_waitForRequestSent] waits for the response REQ
   /// to be sent on a connected transport. NDK supplies this hook automatically.
   Nwc({
-    required Requests requests,
-    required Broadcast broadcast,
-    required LocalEventSignerFactory eventSignerFactory,
-    Future<void> Function(String requestId, Duration timeout)?
-    waitForRequestSent,
-  }) : _requests = requests,
-       _broadcast = broadcast,
-       _eventSignerFactory = eventSignerFactory,
-       _waitForRequestSent = waitForRequestSent;
+    required this._requests,
+    required this._broadcast,
+    required this._eventSignerFactory,
+    this._waitForRequestSent,
+  });
 
   final Map<String, Completer<NwcResponse>> _inflighRequests = {};
   final Map<String, Timer> _inflighRequestTimers = {};

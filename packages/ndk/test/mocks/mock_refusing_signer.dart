@@ -11,8 +11,7 @@ class MockRefusingSigner implements EventSigner {
   /// how many times something asked this signer to sign
   int signAttempts = 0;
 
-  MockRefusingSigner({required EventSigner innerSigner})
-    : _innerSigner = innerSigner;
+  MockRefusingSigner({required this._innerSigner});
 
   @override
   bool get requiresInteractiveSigning => true;
