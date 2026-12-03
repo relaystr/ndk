@@ -787,9 +787,8 @@ class _ReleaseSummaryTileState extends State<_ReleaseSummaryTile> {
         final commentCount = awaitingResults
             ? '—'
             : '${social.comments.length}';
-        final secondaryStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        );
+        final secondaryStyle = Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
         return ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(

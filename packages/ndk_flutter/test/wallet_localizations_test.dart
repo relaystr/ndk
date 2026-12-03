@@ -68,12 +68,14 @@ void main() {
   };
 
   test('every locale defines wallet messages with matching placeholders', () {
-    final template =
-        jsonDecode(File('lib/l10n/app_en.arb').readAsStringSync())
-            as Map<String, dynamic>;
-    Set<String> placeholders(String value) => RegExp(
-      r'\{(\w+)\}',
-    ).allMatches(value).map((match) => match.group(1)!).toSet();
+    final template = jsonDecode(
+      File('lib/l10n/app_en.arb').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    Set<String> placeholders(String value) =>
+        RegExp(r'\{(\w+)\}')
+            .allMatches(value)
+            .map((match) => match.group(1)!)
+            .toSet();
 
     for (final file in Directory('lib/l10n').listSync().whereType<File>()) {
       if (!file.path.endsWith('.arb')) continue;

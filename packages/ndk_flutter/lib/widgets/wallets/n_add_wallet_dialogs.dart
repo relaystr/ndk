@@ -165,19 +165,17 @@ class CashuMintReview {
 ///
 /// Scanner should explain [WalletInputScannerConfiguration.supportedInputDescription]
 /// and render its wallet connection choices alongside camera and paste controls.
-typedef WalletInputScanner =
-    Future<WalletInputScanResult?> Function(
-      BuildContext context,
-      WalletInputScannerConfiguration configuration,
-    );
+typedef WalletInputScanner = Future<WalletInputScanResult?> Function(
+  BuildContext context,
+  WalletInputScannerConfiguration configuration,
+);
 
 /// Launches a wallet-assisted NWC connection flow.
-typedef NwcConnectionLauncher =
-    Future<void> Function(
-      BuildContext context,
-      NdkFlutter ndkFlutter,
-      NwcWalletAuthCoordinator coordinator,
-    );
+typedef NwcConnectionLauncher = Future<void> Function(
+  BuildContext context,
+  NdkFlutter ndkFlutter,
+  NwcWalletAuthCoordinator coordinator,
+);
 
 /// Host-provided wallet app or web service that can authorize an NWC connection.
 class NwcConnectionOption {
@@ -220,8 +218,8 @@ List<NwcConnectionOption> defaultNwcConnectionOptions({
   NwcConnectionOption(
     id: 'coinos',
     label: 'Coinos',
-    connect: (context, ndkFlutter, coordinator) =>
-        coordinator.connectWebWalletAuth(
+    connect:
+        (context, ndkFlutter, coordinator) => coordinator.connectWebWalletAuth(
           context,
           authorizationEndpoint: Uri.parse('https://coinos.io/apps/new'),
           appName: config.appName,
@@ -231,8 +229,7 @@ List<NwcConnectionOption> defaultNwcConnectionOptions({
           providerId: 'coinos',
           waitForDiscoveryNdkFlutter: ndkFlutter,
           allowUntaggedInfoEvent: true,
-          walletServicePubkey:
-              'ba80990666ef0b6f4ba5059347beb13242921e54669e680064ca755256a1e3a6',
+          walletServicePubkey: 'ba80990666ef0b6f4ba5059347beb13242921e54669e680064ca755256a1e3a6',
         ),
   ),
 ];
@@ -2261,15 +2258,13 @@ class _AddBolt12WalletDialogState extends State<_AddBolt12WalletDialog> {
       final name = requestedName.isNotEmpty
           ? requestedName
           : resolved.bip353Address ?? description ?? l10n.bolt12Wallet;
-      final wallet =
-          widget.ndkFlutter.ndk.wallets.createWallet(
-                id: 'bolt12-${DateTime.now().microsecondsSinceEpoch}',
-                name: name,
-                type: WalletType.BOLT12,
-                supportedUnits: {'sat'},
-                metadata: resolved.toMetadata(),
-              )
-              as Bolt12Wallet;
+      final wallet = widget.ndkFlutter.ndk.wallets.createWallet(
+        id: 'bolt12-${DateTime.now().microsecondsSinceEpoch}',
+        name: name,
+        type: WalletType.BOLT12,
+        supportedUnits: {'sat'},
+        metadata: resolved.toMetadata(),
+      ) as Bolt12Wallet;
       await widget.ndkFlutter.ndk.wallets.addWallet(wallet);
 
       if (!mounted) return;
@@ -3247,15 +3242,13 @@ class _AddWalletFlowState extends State<_AddWalletFlow> {
     Bolt12ResolvedOffer resolved, {
     required String walletName,
   }) async {
-    final wallet =
-        widget.ndkFlutter.ndk.wallets.createWallet(
-              id: 'bolt12-${DateTime.now().microsecondsSinceEpoch}',
-              name: walletName,
-              type: WalletType.BOLT12,
-              supportedUnits: const {'sat'},
-              metadata: resolved.toMetadata(),
-            )
-            as Bolt12Wallet;
+    final wallet = widget.ndkFlutter.ndk.wallets.createWallet(
+      id: 'bolt12-${DateTime.now().microsecondsSinceEpoch}',
+      name: walletName,
+      type: WalletType.BOLT12,
+      supportedUnits: const {'sat'},
+      metadata: resolved.toMetadata(),
+    ) as Bolt12Wallet;
     await widget.ndkFlutter.ndk.wallets.addWallet(wallet);
     return wallet;
   }
@@ -3657,9 +3650,8 @@ Future<bool> showNwcConnectionOptionsDialog(
                 const SizedBox(height: 8),
                 Text(
                   l10n.chooseNwcMethod,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: Colors.grey),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
