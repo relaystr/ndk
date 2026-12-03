@@ -112,12 +112,11 @@ class BlossomAuthorizationOnRefusal extends BlossomAuthorization {
 
   final Set<String> _refusedBy = {};
 
-  /// signs with [sign] the first time a server [consent] agrees to refuses
+  /// signs with [sign] the first time a server [_consent] agrees to refuses
   BlossomAuthorizationOnRefusal(
     BlossomAuthorizationSigner sign, {
-    BlossomAuthorizationConsent? consent,
-  }) : _sign = sign,
-       _consent = consent;
+    this._consent,
+  }) : _sign = sign;
 
   @override
   Nip01Event? get upfront => null;

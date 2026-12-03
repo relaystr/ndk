@@ -36,8 +36,7 @@ class QsRustEventSigner implements EventSigner {
   /// Creates a [QsRustEventSigner] from an existing [QsKeypair].
   ///
   /// Use [QsRustEventSigner.generate] to create a new keypair first.
-  QsRustEventSigner({required QsKeypair keypair, this.level = 87})
-    : _keypair = keypair;
+  QsRustEventSigner({required this._keypair, this.level = 87});
 
   @override
   bool get requiresInteractiveSigning => false;

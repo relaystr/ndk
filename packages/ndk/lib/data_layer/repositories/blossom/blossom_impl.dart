@@ -815,9 +815,8 @@ class BlossomRepositoryImpl implements BlossomRepository {
           authorization,
           url,
           (authEvent) => client.get(
-            url: Uri.parse(
-              '$url/list/$pubkey',
-            ).replace(queryParameters: queryParams),
+            url: Uri.parse('$url/list/$pubkey')
+                .replace(queryParameters: queryParams),
             headers: <String, String>{
               if (authEvent != null) 'Authorization': _authHeader(authEvent),
             },

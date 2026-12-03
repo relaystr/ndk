@@ -21,10 +21,7 @@ class Zaps {
   final Lnurl _lnurl;
 
   /// .
-  Zaps({required Requests requests, required Nwc nwc, required Lnurl lnurl})
-    : _requests = requests,
-      _nwc = nwc,
-      _lnurl = lnurl;
+  Zaps({required this._requests, required this._nwc, required this._lnurl});
 
   /// creates an invoice with an optional zap request encoded if signer, pubKey & relays are non empty
   Future<InvoiceResponse?> fetchInvoice({

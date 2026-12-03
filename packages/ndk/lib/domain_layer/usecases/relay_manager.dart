@@ -128,16 +128,15 @@ class RelayManager<T> {
   RelayManager({
     required this.globalState,
     required this.nostrTransportFactory,
-    Accounts? accounts,
+    this._accounts,
     this.engineAdditionalDataFactory,
     List<String>? bootstrapRelays,
     allowReconnect = true,
     this.authCallbackTimeout = RequestDefaults.DEFAULT_AUTH_CALLBACK_TIMEOUT,
     this.authChallengeTimeout = RequestDefaults.DEFAULT_AUTH_CHALLENGE_TIMEOUT,
     this.authHandler,
-    RelayInfoRepo? relayInfoRepo,
-  }) : _accounts = accounts,
-       _relayInfoRepo = relayInfoRepo {
+    this._relayInfoRepo,
+  }) {
     allowReconnectRelays = allowReconnect;
     _connectSeedRelays(urls: bootstrapRelays ?? DEFAULT_BOOTSTRAP_RELAYS);
   }

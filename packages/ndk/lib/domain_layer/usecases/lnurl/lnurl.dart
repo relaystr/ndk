@@ -8,7 +8,7 @@ class Lnurl {
   final LnurlTransport _transport;
 
   ///
-  Lnurl({required LnurlTransport transport}) : _transport = transport;
+  Lnurl({required this._transport});
 
   /// transform a lud16 of format name@domain.com to https://domain.com/.well-known/lnurlp/name
   static String? getLud16LinkFromLud16(String lud16) {
@@ -73,9 +73,8 @@ class Lnurl {
         zapRequest != null &&
         zapRequest.sig != null &&
         zapRequest.sig!.isNotEmpty) {
-      final zapRequstString = Nip01EventModel.fromEntity(
-        zapRequest,
-      ).toJsonString();
+      final zapRequstString = Nip01EventModel.fromEntity(zapRequest)
+          .toJsonString();
       final eventStr = Uri.encodeQueryComponent(zapRequstString);
       callback += "&nostr=$eventStr";
     }

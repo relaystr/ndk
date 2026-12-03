@@ -13,12 +13,10 @@ class BlossomUserServerList {
   final Accounts _accounts;
 
   BlossomUserServerList({
-    required Requests requests,
-    required Broadcast broadcast,
-    required Accounts accounts,
-  }) : _accounts = accounts,
-       _broadcast = broadcast,
-       _requests = requests;
+    required this._requests,
+    required this._broadcast,
+    required this._accounts,
+  });
 
   /// Get user server list \
   /// returns list of server urls \

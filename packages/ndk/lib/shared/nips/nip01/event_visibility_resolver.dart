@@ -8,17 +8,16 @@ import 'event_kind_classification.dart';
 ///
 /// Implementations must apply the given filters and nothing else: no visibility
 /// rules, no implicit limit.
-typedef RawEventLoader =
-    Future<List<Nip01Event>> Function({
-      List<String>? ids,
-      List<String>? pubKeys,
-      List<int>? kinds,
-      Map<String, List<String>>? tags,
-      int? since,
-      int? until,
-      String? search,
-      int? limit,
-    });
+typedef RawEventLoader = Future<List<Nip01Event>> Function({
+  List<String>? ids,
+  List<String>? pubKeys,
+  List<int>? kinds,
+  Map<String, List<String>>? tags,
+  int? since,
+  int? until,
+  String? search,
+  int? limit,
+});
 
 /// Decides which cached events are visible, and why the others are not.
 ///

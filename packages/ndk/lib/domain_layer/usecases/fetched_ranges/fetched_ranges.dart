@@ -6,8 +6,7 @@ import '../../repositories/cache_manager.dart';
 class FetchedRanges {
   final CacheManager _cacheManager;
 
-  FetchedRanges({required CacheManager cacheManager})
-    : _cacheManager = cacheManager;
+  FetchedRanges({required this._cacheManager});
 
   /// Get fetched ranges for a filter across all relays
   Future<Map<String, RelayFetchedRanges>> getForFilter(Filter filter) async {

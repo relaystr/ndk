@@ -19,14 +19,11 @@ class RelaySets {
   final Set<String> _blockedRelays;
 
   RelaySets({
-    required CacheManager cacheManager,
-    required RelayManager relayManager,
-    required UserRelayLists userRelayLists,
-    required Set<String> blockedRelays,
-  }) : _userRelayLists = userRelayLists,
-       _relayManager = relayManager,
-       _cacheManager = cacheManager,
-       _blockedRelays = blockedRelays;
+    required this._cacheManager,
+    required this._relayManager,
+    required this._userRelayLists,
+    required this._blockedRelays,
+  });
 
   /// relay -> list of pubKey mappings
   Future<RelaySet> calculateRelaySet({
@@ -221,22 +218,22 @@ class RelaySets {
     );
 
     /// sort by pubKeys count for each relay descending
-    List<MapEntry<String, Set<PubkeyMapping>>>
-    sortedEntries = pubKeysByRelayUrl.entries.toList()
-      /// todo: use more stuff to improve sorting
-      ..sort((a, b) {
-        int rr = b.value.length.compareTo(a.value.length);
-        if (rr == 0) {
-          // if amount of pubKeys is equal check for webSocket connected, and prioritize connected
-          bool aC = _relayManager.isRelayConnected(a.key);
-          bool bC = _relayManager.isRelayConnected(b.key);
-          if (aC != bC) {
-            return aC ? -1 : 1;
-          }
-          return 0;
-        }
-        return rr;
-      });
+    List<MapEntry<String, Set<PubkeyMapping>>> sortedEntries =
+        pubKeysByRelayUrl.entries.toList()
+          /// todo: use more stuff to improve sorting
+          ..sort((a, b) {
+            int rr = b.value.length.compareTo(a.value.length);
+            if (rr == 0) {
+              // if amount of pubKeys is equal check for webSocket connected, and prioritize connected
+              bool aC = _relayManager.isRelayConnected(a.key);
+              bool bC = _relayManager.isRelayConnected(b.key);
+              if (aC != bC) {
+                return aC ? -1 : 1;
+              }
+              return 0;
+            }
+            return rr;
+          });
 
     return Map<String, Set<PubkeyMapping>>.fromEntries(sortedEntries);
   }

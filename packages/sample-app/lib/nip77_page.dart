@@ -2,7 +2,7 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
 
 import 'main.dart';
@@ -119,12 +119,12 @@ class _Nip77PageState extends State<Nip77Page> {
   }
 
   String _describe(Object error) => switch (error) {
-        Nip77NotSupportedException(:final relayUrl) =>
-          '$relayUrl does not support NIP-77',
-        Nip77TimeoutException(:final timeout) =>
-          'Reconciliation timed out after ${timeout.inSeconds}s',
-        _ => '$error',
-      };
+    Nip77NotSupportedException(:final relayUrl) =>
+      '$relayUrl does not support NIP-77',
+    Nip77TimeoutException(:final timeout) =>
+      'Reconciliation timed out after ${timeout.inSeconds}s',
+    _ => '$error',
+  };
 
   Future<void> _fetchMissing() async {
     final needIds = _result!.needIds;
@@ -139,7 +139,11 @@ class _Nip77PageState extends State<Nip77Page> {
       var fetched = 0;
       for (final ids in _chunks(needIds, 250)) {
         final events = await ndk.requests
-            .query(filter: Filter(ids: ids), explicitRelays: [relayUrl]).future;
+            .query(
+              filter: Filter(ids: ids),
+              explicitRelays: [relayUrl],
+            )
+            .future;
         fetched += events.length;
       }
       status = 'Fetched $fetched of ${needIds.length} events into the cache';

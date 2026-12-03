@@ -41,13 +41,11 @@ class RelaySetsEngine implements NetworkEngine {
 
   /// engine that pre-calculates relay sets for gossip
   RelaySetsEngine({
-    required RelayManager relayManager,
-    required CacheManager cacheManager,
+    required this._relayManager,
+    required this._cacheManager,
     required List<String>? bootstrapRelays,
     GlobalState? globalState,
-  }) : _cacheManager = cacheManager,
-       _relayManager = relayManager,
-       _bootstrapRelays = bootstrapRelays ?? DEFAULT_BOOTSTRAP_RELAYS {
+  }) : _bootstrapRelays = bootstrapRelays ?? DEFAULT_BOOTSTRAP_RELAYS {
     _globalState = globalState ?? GlobalState();
   }
 
@@ -412,8 +410,7 @@ class RelaySetsEngine implements NetworkEngine {
               .toList();
         } else {
           Logger.log.w(
-            () =>
-                "could not find user relay list from nip65, using default bootstrap relays",
+            () => "could not find user relay list from nip65, using default bootstrap relays",
           );
         }
 

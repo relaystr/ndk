@@ -16,14 +16,11 @@ class Follows {
   final Accounts _accounts;
 
   Follows({
-    required Requests requests,
-    required Broadcast broadcast,
-    required CacheManager cacheManager,
-    required Accounts accounts,
-  }) : _cacheManager = cacheManager,
-       _requests = requests,
-       _accounts = accounts,
-       _broadcast = broadcast;
+    required this._requests,
+    required this._broadcast,
+    required this._cacheManager,
+    required this._accounts,
+  });
 
   void _checkSigner() {
     if (_accounts.cannotSign) {

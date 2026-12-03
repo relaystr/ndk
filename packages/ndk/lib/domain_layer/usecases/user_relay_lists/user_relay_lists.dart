@@ -27,14 +27,11 @@ class UserRelayLists {
 
   /// user relay lists usecase
   UserRelayLists({
-    required Requests requests,
-    required CacheManager cacheManager,
-    required Broadcast broadcast,
-    required Accounts accounts,
-  }) : _cacheManager = cacheManager,
-       _requests = requests,
-       _broadcast = broadcast,
-       _accounts = accounts;
+    required this._requests,
+    required this._cacheManager,
+    required this._broadcast,
+    required this._accounts,
+  });
 
   EventSigner get _signer {
     if (_accounts.isNotLoggedIn) {

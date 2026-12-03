@@ -51,14 +51,11 @@ class PendingBroadcastDelivery {
   final Set<Future<void>> _inFlightOperations = {};
 
   PendingBroadcastDelivery({
-    required CacheManager cacheManager,
+    required this._cacheManager,
     required BroadcastSender broadcastSender,
-    required Accounts accounts,
-    Duration signAttemptTimeout = defaultSignAttemptTimeout,
-  }) : _cacheManager = cacheManager,
-       _sender = broadcastSender,
-       _accounts = accounts,
-       _signAttemptTimeout = signAttemptTimeout;
+    required this._accounts,
+    this._signAttemptTimeout = defaultSignAttemptTimeout,
+  }) : _sender = broadcastSender;
 
   /// Starts periodic due-retry processing.
   ///

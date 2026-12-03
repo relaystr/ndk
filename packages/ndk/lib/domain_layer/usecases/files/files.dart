@@ -12,7 +12,7 @@ class Files {
   /// Regular expression to match SHA256 in URLs
   static final sha256Regex = RegExp(r'/([a-fA-F0-9]{64})(?:/|$)');
 
-  Files({required Blossom blossom}) : _blossom = blossom;
+  Files({required this._blossom});
 
   /// upload a file to the server(s) \
   /// if [serverUrls] is null, the userServerList is fetched from nostr. \

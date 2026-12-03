@@ -3,3 +3,7 @@ template-arb-file: app_en.arb
 output-dir: lib/l10n/generated
 output-localization-file: sample_app_localizations.dart
 output-class: SampleAppLocalizations
+# gen_l10n still emits the deprecated flutter_localizations delegates.
+# See https://docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui
+header: |
+  // ignore_for_file: deprecated_member_use

@@ -50,20 +50,14 @@ class Dms {
 
   /// Creates the direct-messages usecase.
   Dms({
-    required Accounts accounts,
-    required Requests requests,
-    required Broadcast broadcast,
-    required GiftWrap giftWrap,
-    required UserRelayLists userRelayLists,
-    required CacheManager cacheManager,
-    required EventVerifier eventVerifier,
-  }) : _accounts = accounts,
-       _requests = requests,
-       _broadcast = broadcast,
-       _giftWrap = giftWrap,
-       _userRelayLists = userRelayLists,
-       _cacheManager = cacheManager,
-       _eventVerifier = eventVerifier;
+    required this._accounts,
+    required this._requests,
+    required this._broadcast,
+    required this._giftWrap,
+    required this._userRelayLists,
+    required this._cacheManager,
+    required this._eventVerifier,
+  });
 
   /// Sends a direct message to [recipientPubKey].
   ///
