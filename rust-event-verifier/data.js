@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795172223989,
+  "lastUpdate": 1796318362425,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3114,6 +3114,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1556464,
             "range": "1553048-1567714",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a3d9893a388e637e8ec1c3bb04ec83780bf59b16",
+          "message": "Merge pull request #968 from relaystr/chore/formatting\n\nchore(fix): formatting issues",
+          "timestamp": "2026-12-03T18:17:02+01:00",
+          "tree_id": "2c646749ff52a50a7bb2b33caf7466afc49bc09b",
+          "url": "https://github.com/relaystr/ndk/commit/a3d9893a388e637e8ec1c3bb04ec83780bf59b16"
+        },
+        "date": 1796318358913,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 48242.2,
+            "range": "48014-54457",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1538776,
+            "range": "1530538-1552128",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
