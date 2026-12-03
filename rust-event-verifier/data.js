@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796319175366,
+  "lastUpdate": 1796319477216,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3190,6 +3190,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1516714,
             "range": "1508232-1563766",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e3ad0c033c6e4235e7ec964238ffd37196a609f",
+          "message": "Merge pull request #969 from relaystr/release-47163322249\n\nchore(prerelease): publish ndk_drift 0.2.1-dev.2, ndk 0.11.0-dev.3, ndk_flutter 0.10.3-dev.3, ndk_objectbox 0.3.1-dev.2, ndk_sembast 0.2.0-dev.0, ndk_sqlite3 0.1.1-dev.1",
+          "timestamp": "2026-12-03T18:35:42+01:00",
+          "tree_id": "e4c48e6105281d141fae6813cc15a9a5a6b49b9c",
+          "url": "https://github.com/relaystr/ndk/commit/2e3ad0c033c6e4235e7ec964238ffd37196a609f"
+        },
+        "date": 1796319474714,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 49768.4,
+            "range": "49405-52533",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1584208,
+            "range": "1551454-1598508",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
