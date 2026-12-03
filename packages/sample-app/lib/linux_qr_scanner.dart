@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:flutter_webrtc_zxing/flutter_webrtc_zxing.dart' as zxing;
 import 'package:image/image.dart' as image;
@@ -130,9 +130,11 @@ class _FullFrameQrScannerState extends State<FullFrameQrScanner>
         // Chrome's WebRTC renderer does not reliably invoke
         // onFirstFrameRendered. Wait for dimensions, but let captureFrame
         // proceed even when they remain unavailable.
-        for (var attempt = 0;
-            attempt < 20 && renderer.videoWidth == 0 && _isCurrent(generation);
-            attempt++) {
+        for (
+          var attempt = 0;
+          attempt < 20 && renderer.videoWidth == 0 && _isCurrent(generation);
+          attempt++
+        ) {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         }
       } else {
@@ -140,8 +142,10 @@ class _FullFrameQrScannerState extends State<FullFrameQrScanner>
       }
       if (!_isCurrent(generation)) return;
       if (kDebugMode) {
-        debugPrint('QR camera: ${renderer.videoWidth}x'
-            '${renderer.videoHeight}; full-frame decoding');
+        debugPrint(
+          'QR camera: ${renderer.videoWidth}x'
+          '${renderer.videoHeight}; full-frame decoding',
+        );
       }
 
       while (_isCurrent(generation)) {
@@ -150,8 +154,10 @@ class _FullFrameQrScannerState extends State<FullFrameQrScanner>
         final bytes = frame.asUint8List();
         _decodeAttempts++;
         if (kDebugMode && (_decodeAttempts == 1 || _decodeAttempts % 10 == 0)) {
-          debugPrint('[${kIsWeb ? 'web' : 'linux'}-qr] decode attempt '
-              '$_decodeAttempts; frame=${bytes.length} bytes');
+          debugPrint(
+            '[${kIsWeb ? 'web' : 'linux'}-qr] decode attempt '
+            '$_decodeAttempts; frame=${bytes.length} bytes',
+          );
         }
         final value = kIsWeb
             ? await decodeWebQrFrame(bytes)
@@ -160,8 +166,10 @@ class _FullFrameQrScannerState extends State<FullFrameQrScanner>
         if (value != null && value.trim().isNotEmpty) {
           if (kDebugMode) {
             // QR payloads can contain wallet credentials; never log contents.
-            debugPrint('[qr] decoded ${value.length} characters; '
-                'returning scan result');
+            debugPrint(
+              '[qr] decoded ${value.length} characters; '
+              'returning scan result',
+            );
           }
           widget.onScan(value);
           break;

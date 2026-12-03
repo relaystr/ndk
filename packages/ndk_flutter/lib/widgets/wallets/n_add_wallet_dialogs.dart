@@ -4,7 +4,7 @@ import 'dart:io' show Platform;
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:ndk/entities.dart';
@@ -17,7 +17,6 @@ import 'package:ndk_flutter/ndk_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../qr_code_view.dart';
 
 const String _defaultMintUrl = 'https://mint.minibits.cash/Bitcoin';
 const String _dialogBackResult = '__back__';
