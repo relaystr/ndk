@@ -827,7 +827,7 @@ packages:
       path: "../ndk"
       relative: true
     source: path
-    version: "0.11.0-dev.2"
+    version: "0.11.0-dev.3"
   ndk_core:
     dependency: "direct main"
     description:
@@ -841,14 +841,14 @@ packages:
       path: "../drift"
       relative: true
     source: path
-    version: "0.2.1-dev.1"
+    version: "0.2.1-dev.2"
   ndk_flutter:
     dependency: "direct main"
     description:
       path: "../ndk_flutter"
       relative: true
     source: path
-    version: "0.10.3-dev.2"
+    version: "0.10.3-dev.3"
   nested:
     dependency: transitive
     description:
