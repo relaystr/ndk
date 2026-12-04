@@ -2,11 +2,11 @@
 
 import 'package:test/test.dart';
 import 'package:ndk/domain_layer/entities/nip_65.dart';
-import 'package:ndk/domain_layer/entities/read_write_marker.dart';
+import 'package:ndk_core/domain_layer/entities/read_write_marker.dart';
 import 'package:ndk/ndk.dart';
-import 'package:ndk/shared/nips/nip01/bip340.dart';
-import 'package:ndk/shared/nips/nip01/helpers.dart';
-import 'package:ndk/shared/nips/nip01/key_pair.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip01/helpers.dart';
+import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
@@ -206,6 +206,7 @@ void main() async {
       );
 
       await for (final event in query.stream.take(4)) {
+        // ignore: deprecated_member_use
         await expectLater(event.sources, [relay4.url]);
         await expectLater(event, key4TextNotes[key4]);
         // print(event);
@@ -308,6 +309,7 @@ void main() async {
 
         await for (final event in query.stream) {
           print(event);
+          // ignore: deprecated_member_use
           if (event.sources.contains(relay3.url)) {
             fail("should not use relay 3 (${relay3.url}) in gossip model");
           }

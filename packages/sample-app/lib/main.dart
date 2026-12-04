@@ -61,6 +61,7 @@ Future<void> main() async {
   final eventVerifier = kIsWeb ? WebEventVerifier() : RustEventVerifier();
   ndk = Ndk(
     NdkConfig(
+      useRequestPipeline: true,
       eventVerifier: eventVerifier,
       cache: cacheManager,
       walletsRepo: FlutterSecureStorageWalletsRepo(storage: secureStorage),

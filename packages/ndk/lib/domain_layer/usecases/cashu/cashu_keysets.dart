@@ -1,12 +1,12 @@
 import '../../entities/cashu/cashu_keyset.dart';
-import '../../repositories/cache_manager.dart';
+import '../../repositories/stores/cashu_store.dart';
 import '../../repositories/cashu_repo.dart';
 
 class CashuKeysets {
   final CashuRepo _cashuRepo;
-  final CacheManager _cacheManager;
+  final CashuStore _cashuStore;
 
-  CashuKeysets({required this._cashuRepo, required this._cacheManager});
+  CashuKeysets({required this._cashuRepo, required this._cashuStore});
 
   /// Fetches keysets from the cache or network. \
   /// If the cache is stale or empty, it fetches from the network. \
@@ -65,12 +65,12 @@ class CashuKeysets {
   }
 
   Future<void> saveKeyset(CahsuKeyset keyset) async {
-    await _cacheManager.saveKeyset(keyset);
+    await _cashuStore.saveKeyset(keyset);
   }
 
   Future<List<CahsuKeyset>?> getKeysetFromCache(String mintUrl) async {
     try {
-      return await _cacheManager.getKeysets(mintUrl: mintUrl);
+      return await _cashuStore.getKeysets(mintUrl: mintUrl);
     } catch (e) {
       return null;
     }

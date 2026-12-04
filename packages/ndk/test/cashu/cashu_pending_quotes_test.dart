@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
-import 'package:ndk/data_layer/data_sources/http_request.dart';
+import 'package:ndk_core/data_layer/data_sources/http_request.dart';
 import 'package:ndk/data_layer/repositories/cashu/cashu_repo_impl.dart';
 import 'package:ndk/data_layer/repositories/cashu_seed_secret_generator/dart_cashu_key_derivation.dart';
 import 'package:ndk/data_layer/repositories/wallets/mem_wallets_repo.dart';
@@ -61,7 +61,7 @@ Cashu _cashu({
   return Cashu(
     cashuRepo: repo,
     walletsRepo: wallets,
-    cacheManager: cache,
+    cashuStore: cache,
     cashuKeyDerivation: DartCashuKeyDerivation(),
     cashuUserSeedphrase: seedPhrase,
     autoVerifyMintCounters: autoVerifyMintCounters,
@@ -83,7 +83,7 @@ Cashu _realCashu({
   return Cashu(
     cashuRepo: CashuRepoImpl(client: HttpRequestDS(client)),
     walletsRepo: wallets,
-    cacheManager: cache,
+    cashuStore: cache,
     cashuKeyDerivation: DartCashuKeyDerivation(),
     cashuUserSeedphrase: seedPhrase,
   );
