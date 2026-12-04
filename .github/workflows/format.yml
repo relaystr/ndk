@@ -29,5 +29,13 @@ jobs:
           cache: true
       - name: Resolve workspace packages
         run: flutter pub get
+      # `packages/sample-app` and `packages/bc_ur` are not workspace members.
+      # Without their own package config, `dart format` cannot infer their
+      # language versions (3.13 and 3.0) and falls back to the SDK default,
+      # producing different output than a local dev environment.
+      - name: Resolve packages outside the workspace
+        run: |
+          flutter pub get --directory packages/sample-app
+          dart pub get --directory packages/bc_ur
       - name: Check Dart formatting
         run: dart format --set-exit-if-changed --output=none .
