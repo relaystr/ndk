@@ -351,8 +351,9 @@ class PipelineAuth implements PipelineFrameSink {
     }
     _pendingAuths.clear();
     for (final waiter in _challengeWaiters.values) {
-      if (!waiter.isCompleted)
+      if (!waiter.isCompleted) {
         waiter.completeError(StateError('auth disposed'));
+      }
     }
     _challengeWaiters.clear();
     await _events.close();
