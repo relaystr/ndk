@@ -8,9 +8,7 @@ class MockSlowSigner implements EventSigner {
   final EventSigner _innerSigner;
   final Duration _delay;
 
-  MockSlowSigner({required EventSigner innerSigner, required Duration delay})
-    : _innerSigner = innerSigner,
-      _delay = delay;
+  MockSlowSigner({required this._innerSigner, required this._delay});
 
   @override
   bool get requiresInteractiveSigning =>

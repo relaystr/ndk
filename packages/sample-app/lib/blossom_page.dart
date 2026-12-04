@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:ndk/ndk.dart';
 import 'package:file_picker/file_picker.dart';
@@ -221,8 +221,9 @@ class _BlossomMediaPageState extends State<BlossomMediaPage> {
       );
 
       setState(() {
-        _downloadedFilePath =
-            kIsWeb ? context.l10n.blossomDownloadedToBrowser : outputPath;
+        _downloadedFilePath = kIsWeb
+            ? context.l10n.blossomDownloadedToBrowser
+            : outputPath;
       });
     } catch (e) {
       setState(() {
@@ -373,8 +374,9 @@ class _BlossomMediaPageState extends State<BlossomMediaPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
                           ElevatedButton(
-                            onPressed:
-                                _isLoadingVideo ? null : _checkAndInitVideo,
+                            onPressed: _isLoadingVideo
+                                ? null
+                                : _checkAndInitVideo,
                             child: Text(l10n.blossomLoadVideo),
                           ),
                           ElevatedButton(

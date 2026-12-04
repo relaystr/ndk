@@ -90,7 +90,7 @@ class Requests {
   /// [cacheRead] The cache reader for retrieving cached events \
   /// [eventStore] The store used to persist network-delivered events \
   /// [networkEngine] The engine for handling network requests \
-  /// [eventVerifier] The verifier for validating Nostr events
+  /// [_eventVerifier] The verifier for validating Nostr events
   Requests({
     required GlobalState globalState,
     required CacheRead cacheRead,
@@ -225,8 +225,7 @@ class Requests {
   }
 
   /// Injects the optional websocket-coordinator-backed request runner.
-  set pipelineRunner(PipelineRequestRunner? runner) =>
-      _pipelineRunner = runner;
+  set pipelineRunner(PipelineRequestRunner? runner) => _pipelineRunner = runner;
 
   /// Set the fetched ranges tracker for automatic range recording
   set fetchedRanges(FetchedRanges? fetchedRanges) {
@@ -450,7 +449,8 @@ class Requests {
     // A required identity nobody can sign for has no connection to go out on;
     // the legacy path already short-circuits that case without opening sockets.
     final auth = request.auth;
-    final canUsePipeline = _pipelineRunner != null &&
+    final canUsePipeline =
+        _pipelineRunner != null &&
         !(auth is AuthPolicyRequire && !auth.account.signer.canSign());
     if (canUsePipeline) {
       return _pipelineRunner!.run(request);

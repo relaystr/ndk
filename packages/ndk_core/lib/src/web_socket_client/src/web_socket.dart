@@ -25,26 +25,21 @@ const _defaultTimeout = Duration(seconds: 60);
 class WebSocket {
   /// {@macro web_socket}
   ///
-  /// [compressionEnabled] controls native per-message compression negotiation.
+  /// [_compressionEnabled] controls native per-message compression negotiation.
   /// Defaults to true. Browser WebSocket APIs cannot control compression;
   /// this option has no effect on web.
   WebSocket(
     Uri uri, {
-    Iterable<String>? protocols,
-    Duration? pingInterval,
-    Map<String, dynamic>? headers,
+    this._protocols,
+    this._pingInterval,
+    this._headers,
     Backoff? backoff,
     Duration? timeout,
-    String? binaryType,
-    bool compressionEnabled = true,
+    this._binaryType,
+    this._compressionEnabled = true,
   }) : _uri = uri,
-       _protocols = protocols,
-       _pingInterval = pingInterval,
-       _headers = headers,
        _backoff = backoff ?? _defaultBackoff,
-       _timeout = timeout ?? _defaultTimeout,
-       _binaryType = binaryType,
-       _compressionEnabled = compressionEnabled {
+       _timeout = timeout ?? _defaultTimeout {
     _connect();
   }
 

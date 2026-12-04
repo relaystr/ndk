@@ -2,7 +2,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ndk/data_layer/repositories/signers/qs_rust_event_signer.dart';
 import 'package:ndk/data_layer/repositories/verifiers/qs_rust_event_verifier.dart';
 import 'package:ndk/ndk.dart';
@@ -237,9 +237,7 @@ class _QuantumSecurePageState extends State<QuantumSecurePage> {
                         child: Text(
                           'This is an experiment to test the feasibility of Dilithium in Nostr.\n\n'
                           'Please note that the ID is still generated the conventional way.',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
+                          style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(color: Colors.grey[700], height: 1.5),
                         ),
                       ),

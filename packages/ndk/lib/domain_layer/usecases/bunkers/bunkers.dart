@@ -26,12 +26,10 @@ class Bunkers {
   static const int kMaxWaitingTimeForConnectionSeconds = 600;
 
   Bunkers({
-    required Broadcast broadcast,
-    required Requests requests,
-    required LocalEventSignerFactory eventSignerFactory,
-  }) : _broadcast = broadcast,
-       _requests = requests,
-       _eventSignerFactory = eventSignerFactory;
+    required this._broadcast,
+    required this._requests,
+    required this._eventSignerFactory,
+  });
 
   /// Connects to a bunker using a bunker URL (bunker://)
   /// authCallback is called with the auth URL if the bunker requires authentication

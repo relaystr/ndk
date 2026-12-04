@@ -14,11 +14,7 @@ class TrustedAssertions {
   final Requests _requests;
   final List<Nip85TrustedProvider> _defaultProviders;
 
-  TrustedAssertions({
-    required Requests requests,
-    required List<Nip85TrustedProvider> defaultProviders,
-  }) : _requests = requests,
-       _defaultProviders = defaultProviders;
+  TrustedAssertions({required this._requests, required this._defaultProviders});
 
   /// Filter providers by kind and optionally by metrics
   List<Nip85TrustedProvider> _filterProviders(

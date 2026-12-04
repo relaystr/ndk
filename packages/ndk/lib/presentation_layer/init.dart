@@ -146,11 +146,8 @@ class Initialization {
 
   /// [NdkConfig] is user defined
   /// [GlobalState] global state object that schuld stay in memory
-  Initialization({
-    required NdkConfig ndkConfig,
-    required GlobalState globalState,
-  }) : _globalState = globalState,
-       _ndkConfig = ndkConfig {
+  Initialization({required NdkConfig ndkConfig, required this._globalState})
+    : _ndkConfig = ndkConfig {
     // first, so what the use cases log while they are built respects it
     Logger.setLogLevel(_ndkConfig.logLevel);
 

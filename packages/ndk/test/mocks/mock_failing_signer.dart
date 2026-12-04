@@ -9,7 +9,7 @@ import 'package:rxdart/rxdart.dart';
 class MockFailingSigner implements EventSigner {
   final String _publicKey;
 
-  MockFailingSigner({required String publicKey}) : _publicKey = publicKey;
+  MockFailingSigner({required this._publicKey});
 
   @override
   bool get requiresInteractiveSigning => true;

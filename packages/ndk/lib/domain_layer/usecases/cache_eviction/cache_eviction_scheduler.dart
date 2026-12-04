@@ -22,18 +22,13 @@ class CacheEvictionScheduler {
   Future<void>? _runInFlight;
 
   CacheEvictionScheduler({
-    required CacheManager cacheManager,
-    required EvictionPolicy policy,
-    required Duration startupDelay,
-    required Duration interval,
-    required bool runOnStartup,
-    void Function(EvictionResult result)? onRunCompleted,
-  }) : _cacheManager = cacheManager,
-       _policy = policy,
-       _startupDelay = startupDelay,
-       _interval = interval,
-       _runOnStartup = runOnStartup,
-       _onRunCompleted = onRunCompleted;
+    required this._cacheManager,
+    required this._policy,
+    required this._startupDelay,
+    required this._interval,
+    required this._runOnStartup,
+    this._onRunCompleted,
+  });
 
   /// Starts startup and periodic timers.
   void start() {

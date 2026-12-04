@@ -23,9 +23,9 @@ class CashuMintRecommendations {
   Future<List<CashuMintRecommendation>>? _inFlight;
 
   CashuMintRecommendations({
-    required Requests requests,
+    required this._requests,
     this.cacheDuration = const Duration(minutes: 15),
-  }) : _requests = requests;
+  });
 
   /// Returns recommendations ordered by review count, then average rating.
   ///

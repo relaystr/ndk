@@ -61,14 +61,11 @@ class Blossom {
   Blossom({
     required BlossomUserServerList blossomUserServerList,
     required BlossomRepository blossomRepository,
-    required Accounts accounts,
-    required LocalEventSignerFactory eventSignerFactory,
-    AuthHandler? authHandler,
-  }) : _accounts = accounts,
-       _userServerList = blossomUserServerList,
-       _blossomImpl = blossomRepository,
-       _eventSignerFactory = eventSignerFactory,
-       _authHandler = authHandler;
+    required this._accounts,
+    required this._eventSignerFactory,
+    this._authHandler,
+  }) : _userServerList = blossomUserServerList,
+       _blossomImpl = blossomRepository;
 
   /// The kind 24242 event an operation authorises itself with. Built when it
   /// is needed rather than when the call is made, so an event signed after a

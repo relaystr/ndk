@@ -39,12 +39,10 @@ class CashuStateExportImport {
   final CashuSeed _cashuSeed;
 
   CashuStateExportImport({
-    required CashuCacheDecorator cacheManagerCashu,
-    required WalletsRepo walletsRepo,
-    required CashuSeed cashuSeed,
-  }) : _cacheManagerCashu = cacheManagerCashu,
-       _walletsRepo = walletsRepo,
-       _cashuSeed = cashuSeed;
+    required this._cacheManagerCashu,
+    required this._walletsRepo,
+    required this._cashuSeed,
+  });
 
   /// Export all cashu state as a JSON-serializable map.
   ///

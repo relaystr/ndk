@@ -65,10 +65,9 @@ class Wallets {
 
   Wallets({
     required List<WalletProvider> providers,
-    required WalletsRepo repository,
+    required this._repository,
     this.latestTransactionCount = 10,
-  }) : _providers = {for (final p in providers) p.type: p},
-       _repository = repository {
+  }) : _providers = {for (final p in providers) p.type: p} {
     _initializationFuture = _initialize();
   }
 

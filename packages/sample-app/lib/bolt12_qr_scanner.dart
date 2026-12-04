@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:ndk/entities.dart';
@@ -95,10 +95,7 @@ class _Bolt12QrScannerDialogState extends State<_Bolt12QrScannerDialog> {
                     child: Text(
                       l10n.scanBolt12QrCodeTitle,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                      ),
+                      style: const TextStyle(color: Colors.white, fontSize: 18),
                     ),
                   ),
                   IconButton(
