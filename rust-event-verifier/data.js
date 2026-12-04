@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796319477216,
+  "lastUpdate": 1796381974712,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3228,6 +3228,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1584208,
             "range": "1551454-1598508",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fa08144d893432dea8f3526de4d5e25a3580f5df",
+          "message": "Merge pull request #956 from relaystr/refactor/extract-ndk-core\n\nRefactor/extract ndk core",
+          "timestamp": "2026-12-04T11:57:39+01:00",
+          "tree_id": "bd676fde8c766c7fa0796c3b22cc86049814ab06",
+          "url": "https://github.com/relaystr/ndk/commit/fa08144d893432dea8f3526de4d5e25a3580f5df"
+        },
+        "date": 1796381972133,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 43552.8,
+            "range": "43363-45830",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1631780,
+            "range": "1620876-1640684",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
