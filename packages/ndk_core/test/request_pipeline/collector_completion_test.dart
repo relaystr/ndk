@@ -18,25 +18,17 @@ class _Harness {
 
   RequestTrace get trace => collector.trace;
 
-  List<TerminalEvent> get terminals => outputs
-      .whereType<TerminalOutput>()
-      .map((o) => o.terminal)
-      .toList();
+  List<TerminalEvent> get terminals =>
+      outputs.whereType<TerminalOutput>().map((o) => o.terminal).toList();
 
-  List<CoordinatorDirective> get directives => outputs
-      .whereType<DirectiveOutput>()
-      .map((o) => o.directive)
-      .toList();
+  List<CoordinatorDirective> get directives =>
+      outputs.whereType<DirectiveOutput>().map((o) => o.directive).toList();
 
-  List<ReplanRequest> get replans => outputs
-      .whereType<ReplanRequestedOutput>()
-      .map((o) => o.request)
-      .toList();
+  List<ReplanRequest> get replans =>
+      outputs.whereType<ReplanRequestedOutput>().map((o) => o.request).toList();
 
-  List<DeliverableEvent> get delivered => outputs
-      .whereType<DeliverOutput>()
-      .map((o) => o.event)
-      .toList();
+  List<DeliverableEvent> get delivered =>
+      outputs.whereType<DeliverOutput>().map((o) => o.event).toList();
 
   Future<void> flush() async {
     await Future<void>.delayed(Duration.zero);
@@ -53,7 +45,9 @@ RequestDescriptor _query(String id) => RequestDescriptor(
   requestId: id,
   name: null,
   kind: RequestKind.query,
-  filters: [Filter(kinds: const [1])],
+  filters: [
+    Filter(kinds: const [1]),
+  ],
   explicitRelays: const ['wss://a'],
   hintedRelays: null,
   cacheRead: false,
@@ -76,7 +70,9 @@ ExecutionPlan _plan({
       index: i + 1,
       total: n,
       targetRelay: 'wss://r${i + 1}',
-      filters: [Filter(kinds: const [1])],
+      filters: [
+        Filter(kinds: const [1]),
+      ],
     ),
   );
   return ExecutionPlan(
@@ -110,22 +106,25 @@ CoordinatorResult _err(String req, String ver, int i, int n, [String? msg]) =>
     );
 
 void main() {
-  test('completes when all 1..N accounted and hook outcomes complete', () async {
-    final h = _Harness(_query('r1'));
-    addTearDown(h.close);
+  test(
+    'completes when all 1..N accounted and hook outcomes complete',
+    () async {
+      final h = _Harness(_query('r1'));
+      addTearDown(h.close);
 
-    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 2));
-    await h.flush();
-    h.collector.onCoordinatorResult(_eose('r1', 'v1', 2, 2)); // out of order
-    await h.flush();
-    expect(h.terminals, isEmpty);
-    h.collector.onCoordinatorResult(_eose('r1', 'v1', 1, 2));
-    await h.flush();
+      h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 2));
+      await h.flush();
+      h.collector.onCoordinatorResult(_eose('r1', 'v1', 2, 2)); // out of order
+      await h.flush();
+      expect(h.terminals, isEmpty);
+      h.collector.onCoordinatorResult(_eose('r1', 'v1', 1, 2));
+      await h.flush();
 
-    expect(h.terminals, hasLength(1));
-    expect(h.terminals.single.kind, TerminalKind.completed);
-    expect(h.directives.whereType<TeardownDirective>(), hasLength(1));
-  });
+      expect(h.terminals, hasLength(1));
+      expect(h.terminals.single.kind, TerminalKind.completed);
+      expect(h.directives.whereType<TeardownDirective>(), hasLength(1));
+    },
+  );
 
   test('5/5 accounted but onErr non-complete emits a replan request', () async {
     final h = _Harness(_query('r1'));
@@ -140,9 +139,7 @@ void main() {
     }
     expect(h.terminals, isEmpty);
 
-    h.collector.onCoordinatorResult(
-      _err('r1', 'v1', 5, 5, 'relay error'),
-    );
+    h.collector.onCoordinatorResult(_err('r1', 'v1', 5, 5, 'relay error'));
     await h.flush();
 
     expect(
@@ -163,25 +160,32 @@ void main() {
     expect(h.terminals.single.kind, TerminalKind.completed);
   });
 
-  test('5/5 accounted with no follow-up plan stays open until timeout', () async {
-    final h = _Harness(_query('r1'));
-    addTearDown(h.close);
+  test(
+    '5/5 accounted with no follow-up plan stays open until timeout',
+    () async {
+      final h = _Harness(_query('r1'));
+      addTearDown(h.close);
 
-    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 2));
-    await h.flush();
-    h.collector.onCoordinatorResult(_eose('r1', 'v1', 1, 2));
-    await h.flush();
-    h.collector.onCoordinatorResult(_err('r1', 'v1', 2, 2));
-    await h.flush();
+      h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 2));
+      await h.flush();
+      h.collector.onCoordinatorResult(_eose('r1', 'v1', 1, 2));
+      await h.flush();
+      h.collector.onCoordinatorResult(_err('r1', 'v1', 2, 2));
+      await h.flush();
 
-    expect(h.terminals, isEmpty, reason: 'non-complete obligation stays pending');
-    expect(h.replans, hasLength(1));
+      expect(
+        h.terminals,
+        isEmpty,
+        reason: 'non-complete obligation stays pending',
+      );
+      expect(h.replans, hasLength(1));
 
-    h.collector.timeout();
-    await h.flush();
-    expect(h.terminals, hasLength(1));
-    expect(h.terminals.single.kind, TerminalKind.timedOut);
-  });
+      h.collector.timeout();
+      await h.flush();
+      expect(h.terminals, hasLength(1));
+      expect(h.terminals.single.kind, TerminalKind.timedOut);
+    },
+  );
 
   test('informational NOTICE does not block completion', () async {
     final h = _Harness(_query('r1'));
@@ -209,48 +213,53 @@ void main() {
     expect(h.terminals.single.kind, TerminalKind.completed);
   });
 
-  test('ReplanNotProduced resolves a fully accounted non-complete obligation',
-      () async {
-    final h = _Harness(_query('r1'));
-    addTearDown(h.close);
+  test(
+    'ReplanNotProduced resolves a fully accounted non-complete obligation',
+    () async {
+      final h = _Harness(_query('r1'));
+      addTearDown(h.close);
 
-    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 1));
-    await h.flush();
-    h.collector.onCoordinatorResult(_err('r1', 'v1', 1, 1, 'CLOSED'));
-    await h.flush();
-    expect(h.terminals, isEmpty);
-    expect(h.replans, hasLength(1));
+      h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 1));
+      await h.flush();
+      h.collector.onCoordinatorResult(_err('r1', 'v1', 1, 1, 'CLOSED'));
+      await h.flush();
+      expect(h.terminals, isEmpty);
+      expect(h.replans, hasLength(1));
 
-    h.collector.onReplanNotProduced(h.replans.single);
-    await h.flush();
+      h.collector.onReplanNotProduced(h.replans.single);
+      await h.flush();
 
-    expect(h.terminals, hasLength(1));
-    expect(h.terminals.single.kind, TerminalKind.completed);
-  });
+      expect(h.terminals, hasLength(1));
+      expect(h.terminals.single.kind, TerminalKind.completed);
+    },
+  );
 
-  test('collector is sole terminal authority (single terminal emission)',
-      () async {
-    final h = _Harness(_query('r1'));
-    addTearDown(h.close);
+  test(
+    'collector is sole terminal authority (single terminal emission)',
+    () async {
+      final h = _Harness(_query('r1'));
+      addTearDown(h.close);
 
-    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 1));
-    await h.flush();
-    h.collector.onCoordinatorResult(_eose('r1', 'v1', 1, 1));
-    await h.flush();
-    h.collector.cancel(reason: 'late'); // should be ignored after terminal
-    await h.flush();
+      h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 1));
+      await h.flush();
+      h.collector.onCoordinatorResult(_eose('r1', 'v1', 1, 1));
+      await h.flush();
+      h.collector.cancel(reason: 'late'); // should be ignored after terminal
+      await h.flush();
 
-    expect(h.terminals, hasLength(1));
-    expect(h.terminals.single.kind, TerminalKind.completed);
-  });
+      expect(h.terminals, hasLength(1));
+      expect(h.terminals.single.kind, TerminalKind.completed);
+    },
+  );
 
-  test('subscription with explicitTerminalOnly does not complete on accounted plan',
-      () async {
+  test('subscription with explicitTerminalOnly does not complete on accounted plan', () async {
     final subReq = RequestDescriptor(
       requestId: 's1',
       name: null,
       kind: RequestKind.subscription,
-      filters: [Filter(kinds: const [1])],
+      filters: [
+        Filter(kinds: const [1]),
+      ],
       explicitRelays: const ['wss://a'],
       hintedRelays: null,
       cacheRead: false,

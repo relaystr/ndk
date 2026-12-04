@@ -85,12 +85,8 @@ void main() {
 
   tearDown(() => pool.closeAll());
 
-  Nip01Event note(String content) => Nip01Event(
-        pubKey: 'a' * 64,
-        kind: 1,
-        tags: const [],
-        content: content,
-      );
+  Nip01Event note(String content) =>
+      Nip01Event(pubKey: 'a' * 64, kind: 1, tags: const [], content: content);
 
   PipelineRelayRequest binding({
     required String wireId,
@@ -98,22 +94,23 @@ void main() {
     required List<String> eoses,
     required List<Object> errors,
     bool closeOnEose = true,
-  }) =>
-      PipelineRelayRequest(
-        requestId: 'request',
-        planVersion: 'request:initial',
-        subrequestIndex: 1,
-        subrequestTotal: 1,
-        wireId: wireId,
-        key: RelayConnectionKey.anonymous(_url),
-        filters: [Filter(kinds: const [1])],
-        auth: null,
-        closeOnEose: closeOnEose,
-        onEvent: (event, url) => events.add(event),
-        onEose: eoses.add,
-        onClosed: (message, url) => errors.add(message ?? 'closed'),
-        onError: (error, url) => errors.add(error ?? StateError('error')),
-      );
+  }) => PipelineRelayRequest(
+    requestId: 'request',
+    planVersion: 'request:initial',
+    subrequestIndex: 1,
+    subrequestTotal: 1,
+    wireId: wireId,
+    key: RelayConnectionKey.anonymous(_url),
+    filters: [
+      Filter(kinds: const [1]),
+    ],
+    auth: null,
+    closeOnEose: closeOnEose,
+    onEvent: (event, url) => events.add(event),
+    onEose: eoses.add,
+    onClosed: (message, url) => errors.add(message ?? 'closed'),
+    onError: (error, url) => errors.add(error ?? StateError('error')),
+  );
 
   test('sends REQ and routes EVENT/EOSE on one shared listener', () async {
     final events = <Nip01Event>[];
@@ -134,11 +131,13 @@ void main() {
     expect(sent[1], request.wireId);
     expect(transport.listenCount, 1);
 
-    transport.emit(jsonEncode([
-      'EVENT',
-      request.wireId,
-      Nip01EventModel.fromEntity(note('from relay')).toJson(),
-    ]));
+    transport.emit(
+      jsonEncode([
+        'EVENT',
+        request.wireId,
+        Nip01EventModel.fromEntity(note('from relay')).toJson(),
+      ]),
+    );
     transport.emit(jsonEncode(['EOSE', request.wireId]));
     await flush();
 
@@ -163,11 +162,13 @@ void main() {
     await pool.sendReq(request);
     pool.unregister(request.wireId);
 
-    factory.transports.single.emit(jsonEncode([
-      'EVENT',
-      request.wireId,
-      Nip01EventModel.fromEntity(note('late')).toJson(),
-    ]));
+    factory.transports.single.emit(
+      jsonEncode([
+        'EVENT',
+        request.wireId,
+        Nip01EventModel.fromEntity(note('late')).toJson(),
+      ]),
+    );
     await flush();
     expect(events, isEmpty);
   });

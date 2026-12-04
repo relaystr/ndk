@@ -10,21 +10,22 @@ void main() {
     Iterable<String>? explicit,
     Iterable<String>? hinted,
     RequestKind kind = RequestKind.query,
-  }) =>
-      RequestDescriptor(
-        requestId: 'r1',
-        name: null,
-        kind: kind,
-        filters: [Filter(kinds: const [1])],
-        explicitRelays: explicit,
-        hintedRelays: hinted,
-        cacheRead: false,
-        cacheWrite: false,
-        closeOnEOSE: true,
-        timeoutDuration: const Duration(seconds: 5),
-        desiredCoverage: 1,
-        auth: null,
-      );
+  }) => RequestDescriptor(
+    requestId: 'r1',
+    name: null,
+    kind: kind,
+    filters: [
+      Filter(kinds: const [1]),
+    ],
+    explicitRelays: explicit,
+    hintedRelays: hinted,
+    cacheRead: false,
+    cacheWrite: false,
+    closeOnEOSE: true,
+    timeoutDuration: const Duration(seconds: 5),
+    desiredCoverage: 1,
+    auth: null,
+  );
 
   test('explicit relays take precedence and are indexed 1..N', () async {
     final policy = SimpleRoutingPolicy(defaultRelays: const ['wss://d']);
@@ -38,10 +39,10 @@ void main() {
     );
 
     expect(plan.expectedSubrequestCount, 2);
-    expect(
-      plan.subrequests.map((s) => s.targetRelay).toList(),
-      ['wss://a', 'wss://b'],
-    );
+    expect(plan.subrequests.map((s) => s.targetRelay).toList(), [
+      'wss://a',
+      'wss://b',
+    ]);
     expect(plan.subrequests[0].index, 1);
     expect(plan.subrequests[0].total, 2);
     expect(plan.subrequests[1].index, 2);
@@ -54,10 +55,10 @@ void main() {
       cache: const CacheLookupResult(hits: []),
       trace: RequestTrace(),
     );
-    expect(
-      plan.subrequests.map((s) => s.targetRelay).toList(),
-      ['wss://h1', 'wss://h2'],
-    );
+    expect(plan.subrequests.map((s) => s.targetRelay).toList(), [
+      'wss://h1',
+      'wss://h2',
+    ]);
   });
 
   test('falls back to defaults when no explicit or hinted', () async {
@@ -69,10 +70,10 @@ void main() {
       cache: const CacheLookupResult(hits: []),
       trace: RequestTrace(),
     );
-    expect(
-      plan.subrequests.map((s) => s.targetRelay).toList(),
-      ['wss://d1', 'wss://d2'],
-    );
+    expect(plan.subrequests.map((s) => s.targetRelay).toList(), [
+      'wss://d1',
+      'wss://d2',
+    ]);
   });
 
   test('attaches per-hook done policies and overall criteria', () async {
@@ -87,35 +88,37 @@ void main() {
     expect(c.overall, OverallDoneCriteria.allAccountedAndNoPendingFollowUp);
   });
 
-  test('route stream handles replan triggers without a follow-up plan',
-      () async {
-    final trace = RequestTrace();
-    final policy = SimpleRoutingPolicy(defaultRelays: const ['wss://d']);
-    final controller = StreamController<PlanningInput>();
-    final outputs = policy.route(controller.stream).take(2).toList();
+  test(
+    'route stream handles replan triggers without a follow-up plan',
+    () async {
+      final trace = RequestTrace();
+      final policy = SimpleRoutingPolicy(defaultRelays: const ['wss://d']);
+      final controller = StreamController<PlanningInput>();
+      final outputs = policy.route(controller.stream).take(2).toList();
 
-    controller.add(
-      InitialPlanningInput(
-        request: req(),
-        cache: const CacheLookupResult(hits: []),
-        trace: trace,
-      ),
-    );
-    controller.add(
-      ReplanPlanningInput(
-        request: req(),
-        replan: const ReplanRequest(
-          requestId: 'r1',
-          fromPlanVersion: 'r1:v1:initial',
-          reason: 'relay error',
+      controller.add(
+        InitialPlanningInput(
+          request: req(),
+          cache: const CacheLookupResult(hits: []),
+          trace: trace,
         ),
-        trace: trace,
-      ),
-    );
-    await controller.close();
+      );
+      controller.add(
+        ReplanPlanningInput(
+          request: req(),
+          replan: const ReplanRequest(
+            requestId: 'r1',
+            fromPlanVersion: 'r1:v1:initial',
+            reason: 'relay error',
+          ),
+          trace: trace,
+        ),
+      );
+      await controller.close();
 
-    final emitted = await outputs;
-    expect(emitted[0], isA<PlanProduced>());
-    expect(emitted[1], isA<PlanNotProduced>());
-  });
+      final emitted = await outputs;
+      expect(emitted[0], isA<PlanProduced>());
+      expect(emitted[1], isA<PlanNotProduced>());
+    },
+  );
 }

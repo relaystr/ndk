@@ -5,10 +5,7 @@ class CacheLookupResult {
   final List<Nip01Event> hits;
   final bool satisfiedByCache;
 
-  const CacheLookupResult({
-    required this.hits,
-    this.satisfiedByCache = false,
-  });
+  const CacheLookupResult({required this.hits, this.satisfiedByCache = false});
 
   int get hitCount => hits.length;
   bool get hasHits => hits.isNotEmpty;

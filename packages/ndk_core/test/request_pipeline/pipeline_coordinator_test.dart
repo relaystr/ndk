@@ -104,11 +104,11 @@ void main() {
   );
 
   Nip01Event note(String content) => Nip01Event(
-        pubKey: keyPair.publicKey,
-        kind: 1,
-        tags: const [],
-        content: content,
-      );
+    pubKey: keyPair.publicKey,
+    kind: 1,
+    tags: const [],
+    content: content,
+  );
 
   late _Relays relays;
   late PipelineRelayPool pool;
@@ -119,15 +119,15 @@ void main() {
 
   void start({bool refusesAuth = false}) {
     relays = _Relays(
-      stored: {_a: [note('from relay')]},
+      stored: {
+        _a: [note('from relay')],
+      },
       firstRefusesAuth: refusesAuth,
     );
     pool = PipelineRelayPool(transportFactory: relays);
     auth = PipelineAuth(
-      openConnection: (
-        key, {
-        source = ConnectionSource.explicit,
-      }) => pool.connect(key, connectionSource: source),
+      openConnection: (key, {source = ConnectionSource.explicit}) =>
+          pool.connect(key, connectionSource: source),
       sendAuthEvent: pool.sendAuth,
       generationOf: pool.generationOf,
     );
@@ -150,33 +150,37 @@ void main() {
   });
 
   RequestDescriptor descriptor({AuthPolicy? authPolicy}) => RequestDescriptor(
-        requestId: 'req-1',
-        name: null,
-        kind: RequestKind.query,
-        filters: [Filter(kinds: const [1])],
-        explicitRelays: [_a],
-        hintedRelays: null,
-        cacheRead: false,
-        cacheWrite: false,
-        closeOnEOSE: true,
-        timeoutDuration: null,
-        desiredCoverage: 1,
-        auth: authPolicy,
-      );
+    requestId: 'req-1',
+    name: null,
+    kind: RequestKind.query,
+    filters: [
+      Filter(kinds: const [1]),
+    ],
+    explicitRelays: [_a],
+    hintedRelays: null,
+    cacheRead: false,
+    cacheWrite: false,
+    closeOnEOSE: true,
+    timeoutDuration: null,
+    desiredCoverage: 1,
+    auth: authPolicy,
+  );
 
   ExecutionPlan plan() => ExecutionPlan(
-        planVersion: 'req-1:initial',
-        requestId: 'req-1',
-        subrequests: [
-          PlannedSubrequest(
-            index: 1,
-            total: 1,
-            targetRelay: _a,
-            filters: [Filter(kinds: const [1])],
-          ),
+    planVersion: 'req-1:initial',
+    requestId: 'req-1',
+    subrequests: [
+      PlannedSubrequest(
+        index: 1,
+        total: 1,
+        targetRelay: _a,
+        filters: [
+          Filter(kinds: const [1]),
         ],
-        completionContract: CompletionContract.queryDefault(),
-      );
+      ),
+    ],
+    completionContract: CompletionContract.queryDefault(),
+  );
 
   Future<void> flush() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
@@ -187,30 +191,55 @@ void main() {
     await coordinator.execute(plan());
     await flush();
 
-    expect(results.map((r) => r.kind), containsAll([
-      CoordinatorResultKind.dispatched,
-      CoordinatorResultKind.event,
-      CoordinatorResultKind.eose,
-    ]));
-    expect(results.where((r) => r.kind == CoordinatorResultKind.event).single.event?.content,
-        'from relay');
-    expect(results.every((r) => r.subrequestIndex == 1 && r.subrequestTotal == 1),
-        isTrue);
+    expect(
+      results.map((r) => r.kind),
+      containsAll([
+        CoordinatorResultKind.dispatched,
+        CoordinatorResultKind.event,
+        CoordinatorResultKind.eose,
+      ]),
+    );
+    expect(
+      results
+          .where((r) => r.kind == CoordinatorResultKind.event)
+          .single
+          .event
+          ?.content,
+      'from relay',
+    );
+    expect(
+      results.every((r) => r.subrequestIndex == 1 && r.subrequestTotal == 1),
+      isTrue,
+    );
     expect(statuses, contains(RelayRequestStatus.eose));
   });
 
-  test('retries auth-required CLOSED using the standalone auth component',
-      () async {
-    start(refusesAuth: true);
-    coordinator.registerRequest(descriptor(authPolicy: AuthPolicy.allow(account)));
-    await coordinator.execute(plan());
-    await flush();
+  test(
+    'retries auth-required CLOSED using the standalone auth component',
+    () async {
+      start(refusesAuth: true);
+      coordinator.registerRequest(
+        descriptor(authPolicy: AuthPolicy.allow(account)),
+      );
+      await coordinator.execute(plan());
+      await flush();
 
-    expect(relays.opened, hasLength(2));
-    expect(results.map((r) => r.kind), contains(CoordinatorResultKind.auth));
-    expect(results.where((r) => r.kind == CoordinatorResultKind.event).single.event?.content,
-        'from relay');
-    expect(auth.isAuthenticated(RelayConnectionKey.authenticated(_a, account.pubkey)),
-        isTrue);
-  });
+      expect(relays.opened, hasLength(2));
+      expect(results.map((r) => r.kind), contains(CoordinatorResultKind.auth));
+      expect(
+        results
+            .where((r) => r.kind == CoordinatorResultKind.event)
+            .single
+            .event
+            ?.content,
+        'from relay',
+      );
+      expect(
+        auth.isAuthenticated(
+          RelayConnectionKey.authenticated(_a, account.pubkey),
+        ),
+        isTrue,
+      );
+    },
+  );
 }

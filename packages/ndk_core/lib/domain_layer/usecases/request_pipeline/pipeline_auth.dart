@@ -32,7 +32,11 @@ class _PendingAuth {
   final Completer<bool> completer;
   final Timer timer;
 
-  _PendingAuth({required this.key, required this.completer, required this.timer});
+  _PendingAuth({
+    required this.key,
+    required this.completer,
+    required this.timer,
+  });
 }
 
 /// Standalone NIP-42 component for the request pipeline.
@@ -65,10 +69,8 @@ class PipelineAuth implements PipelineFrameSink {
   PipelineAuth({
     this.accounts,
     this.authHandler,
-    this.authCallbackTimeout =
-        RequestDefaults.DEFAULT_AUTH_CALLBACK_TIMEOUT,
-    this.authChallengeTimeout =
-        RequestDefaults.DEFAULT_AUTH_CHALLENGE_TIMEOUT,
+    this.authCallbackTimeout = RequestDefaults.DEFAULT_AUTH_CALLBACK_TIMEOUT,
+    this.authChallengeTimeout = RequestDefaults.DEFAULT_AUTH_CHALLENGE_TIMEOUT,
     required this.openConnection,
     required this.sendAuthEvent,
     required this.generationOf,
@@ -152,7 +154,8 @@ class PipelineAuth implements PipelineFrameSink {
     }
   }
 
-  bool isAuthenticated(RelayConnectionKey key) => _authenticated.contains(key) &&
+  bool isAuthenticated(RelayConnectionKey key) =>
+      _authenticated.contains(key) &&
       isCurrentGeneration(key, generationOf(key));
 
   bool hasChallenge(RelayConnectionKey key) => _challenges.containsKey(key);
@@ -348,7 +351,8 @@ class PipelineAuth implements PipelineFrameSink {
     }
     _pendingAuths.clear();
     for (final waiter in _challengeWaiters.values) {
-      if (!waiter.isCompleted) waiter.completeError(StateError('auth disposed'));
+      if (!waiter.isCompleted)
+        waiter.completeError(StateError('auth disposed'));
     }
     _challengeWaiters.clear();
     await _events.close();

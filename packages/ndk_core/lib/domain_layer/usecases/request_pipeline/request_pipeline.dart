@@ -18,7 +18,10 @@ import 'routing_policy.dart';
 class RequestPipeline {
   final CacheStage cacheStage;
   final RoutingPolicy routingPolicy;
-  final RequestCoordinator Function(PipelineSinks sinks, RequestDescriptor request)
+  final RequestCoordinator Function(
+    PipelineSinks sinks,
+    RequestDescriptor request,
+  )
   coordinatorFactory;
   final bool reEmitOnAdditionalSource;
 
@@ -119,17 +122,16 @@ class RequestPipeline {
       if (!terminals.isClosed) await terminals.close();
     }
 
-    collector = Collector(
-      request: request,
-      trace: trace,
-    );
+    collector = Collector(request: request, trace: trace);
 
     coordinator = coordinatorFactory(
-      PipelineSinks(pushResult: (result) {
-        if (terminated) return;
-        if (!coordinatorResults.isClosed) coordinatorResults.add(result);
-        collector.onCoordinatorResult(result);
-      }),
+      PipelineSinks(
+        pushResult: (result) {
+          if (terminated) return;
+          if (!coordinatorResults.isClosed) coordinatorResults.add(result);
+          collector.onCoordinatorResult(result);
+        },
+      ),
       request,
     );
     coordinator.registerRequest(request);
@@ -188,40 +190,42 @@ class RequestPipeline {
       },
     );
 
-    routeSubscription = routingPolicy.route(routingInputs.stream).listen(
-      (output) {
-        if (terminated) return;
-        if (output is PlanProduced) {
-          if (!plans.isClosed) plans.add(output.plan);
-          collector.addPlan(output.plan);
-          return;
-        }
-        if (output is PlanNotProduced) {
-          trace.add('pipeline', 'PlanNotProduced', {
-            'reason': output.request.reason,
-            'fromPlanVersion': output.request.fromPlanVersion,
-          });
-          collector.onReplanNotProduced(output.request);
-        }
-      },
-      onError: (Object error, StackTrace stack) {
-        trace.add('pipeline', 'RoutingStreamError', {
-          'error': error.toString(),
-          'stack': stack.toString(),
-        });
-        if (!terminated) {
-          unawaited(
-            finish(
-              TerminalEvent(
-                TerminalKind.failed,
-                message: 'routing stream error: $error',
-                error: error,
-              ),
-            ),
-          );
-        }
-      },
-    );
+    routeSubscription = routingPolicy
+        .route(routingInputs.stream)
+        .listen(
+          (output) {
+            if (terminated) return;
+            if (output is PlanProduced) {
+              if (!plans.isClosed) plans.add(output.plan);
+              collector.addPlan(output.plan);
+              return;
+            }
+            if (output is PlanNotProduced) {
+              trace.add('pipeline', 'PlanNotProduced', {
+                'reason': output.request.reason,
+                'fromPlanVersion': output.request.fromPlanVersion,
+              });
+              collector.onReplanNotProduced(output.request);
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            trace.add('pipeline', 'RoutingStreamError', {
+              'error': error.toString(),
+              'stack': stack.toString(),
+            });
+            if (!terminated) {
+              unawaited(
+                finish(
+                  TerminalEvent(
+                    TerminalKind.failed,
+                    message: 'routing stream error: $error',
+                    error: error,
+                  ),
+                ),
+              );
+            }
+          },
+        );
 
     cacheSubscription = cacheStage
         .watch(request: request, trace: trace)

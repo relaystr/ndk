@@ -216,14 +216,13 @@ class PipelineRelayPool {
     final connection = _connections[request.key];
     if (connection == null) return;
 
-    _send(
-      connection,
-      ClientMsg(ClientMsgType.kClose, id: request.wireId),
-    ).then((_) {
-      connection.stats.openRequestIds.remove(request.wireId);
-    }).catchError((Object _) {
-      connection.stats.openRequestIds.remove(request.wireId);
-    });
+    _send(connection, ClientMsg(ClientMsgType.kClose, id: request.wireId))
+        .then((_) {
+          connection.stats.openRequestIds.remove(request.wireId);
+        })
+        .catchError((Object _) {
+          connection.stats.openRequestIds.remove(request.wireId);
+        });
   }
 
   /// Sends a signed NIP-42 AUTH event. Called only by the auth component.
@@ -311,10 +310,7 @@ class PipelineRelayPool {
         request.onEose(key.url);
       } else {
         request.endedByRelay = true;
-        request.onClosed(
-          data.length > 2 ? data[2] as String? : null,
-          key.url,
-        );
+        request.onClosed(data.length > 2 ? data[2] as String? : null, key.url);
       }
     }
   }
@@ -337,8 +333,9 @@ class PipelineRelayPool {
     connection.stats.connections++;
     replayOpenRequests(key);
     Logger.log.d(
-      () => 'pipeline connection reconnected as ${key.canonical} '
-      '(generation $generation)',
+      () =>
+          'pipeline connection reconnected as ${key.canonical} '
+          '(generation $generation)',
     );
   }
 
@@ -375,15 +372,17 @@ class PipelineRelayPool {
       if (request.key != key || request.endedByRelay) continue;
       unawaited(
         _send(
-          connection,
-          ClientMsg(
-            ClientMsgType.kReq,
-            id: request.wireId,
-            filters: request.filters,
-          ),
-        ).then((_) {
-          connection.stats.openRequestIds.add(request.wireId);
-        }).catchError((Object _) {}),
+              connection,
+              ClientMsg(
+                ClientMsgType.kReq,
+                id: request.wireId,
+                filters: request.filters,
+              ),
+            )
+            .then((_) {
+              connection.stats.openRequestIds.add(request.wireId);
+            })
+            .catchError((Object _) {}),
       );
     }
   }

@@ -47,8 +47,7 @@ class CacheStage {
   Future<CacheLookupResult> lookup({
     required RequestDescriptor request,
     required RequestTrace trace,
-    required void Function(Nip01Event event, EventProvenance provenance)
-    onHit,
+    required void Function(Nip01Event event, EventProvenance provenance) onHit,
   }) async {
     CacheLookupResult? result;
     await for (final event in watch(request: request, trace: trace)) {

@@ -208,19 +208,18 @@ class PipelineCoordinator implements RequestCoordinator {
       Nip01Event? event,
       String? message,
       Object? error,
-    }) =>
-        _emitResult(
-          requestId: plan.requestId,
-          planVersion: plan.planVersion,
-          index: sub.index,
-          total: sub.total,
-          wireId: wireId,
-          relayUrl: url,
-          kind: kind,
-          event: event,
-          message: message,
-          error: error,
-        );
+    }) => _emitResult(
+      requestId: plan.requestId,
+      planVersion: plan.planVersion,
+      index: sub.index,
+      total: sub.total,
+      wireId: wireId,
+      relayUrl: url,
+      kind: kind,
+      event: event,
+      message: message,
+      error: error,
+    );
 
     return PipelineRelayRequest(
       requestId: plan.requestId,
@@ -276,17 +275,19 @@ class PipelineCoordinator implements RequestCoordinator {
           ifAbsent: () => 1,
         );
         unawaited(
-          _retryAuthenticated(plan, sub, binding, url, account).whenComplete(() {
-            final remaining = (_retriesInFlight[plan.requestId] ?? 1) - 1;
-            if (remaining <= 0) {
-              _retriesInFlight.remove(plan.requestId);
-              if (!_requests.containsKey(plan.requestId)) {
-                _cancelledRequests.remove(plan.requestId);
+          _retryAuthenticated(plan, sub, binding, url, account).whenComplete(
+            () {
+              final remaining = (_retriesInFlight[plan.requestId] ?? 1) - 1;
+              if (remaining <= 0) {
+                _retriesInFlight.remove(plan.requestId);
+                if (!_requests.containsKey(plan.requestId)) {
+                  _cancelledRequests.remove(plan.requestId);
+                }
+              } else {
+                _retriesInFlight[plan.requestId] = remaining;
               }
-            } else {
-              _retriesInFlight[plan.requestId] = remaining;
-            }
-          }),
+            },
+          ),
         );
         return;
       }
@@ -397,19 +398,18 @@ class PipelineCoordinator implements RequestCoordinator {
     Nip01Event? event,
     String? message,
     Object? error,
-  }) =>
-      _emitResult(
-        requestId: binding.requestId,
-        planVersion: binding.planVersion,
-        index: binding.subrequestIndex,
-        total: binding.subrequestTotal,
-        wireId: binding.wireId,
-        relayUrl: binding.relayUrl,
-        kind: kind,
-        event: event,
-        message: message,
-        error: error,
-      );
+  }) => _emitResult(
+    requestId: binding.requestId,
+    planVersion: binding.planVersion,
+    index: binding.subrequestIndex,
+    total: binding.subrequestTotal,
+    wireId: binding.wireId,
+    relayUrl: binding.relayUrl,
+    kind: kind,
+    event: event,
+    message: message,
+    error: error,
+  );
 
   void _emitResult({
     required String requestId,
@@ -443,14 +443,13 @@ class PipelineCoordinator implements RequestCoordinator {
     PipelineRelayRequest binding,
     RelayRequestStatus status, {
     String? message,
-  }) =>
-      _reportOutcomeFor(
-        binding.requestId,
-        binding.key,
-        binding.filters,
-        status,
-        message: message,
-      );
+  }) => _reportOutcomeFor(
+    binding.requestId,
+    binding.key,
+    binding.filters,
+    status,
+    message: message,
+  );
 
   void _reportOutcomeFor(
     String requestId,
@@ -459,13 +458,7 @@ class PipelineCoordinator implements RequestCoordinator {
     RelayRequestStatus status, {
     String? message,
   }) {
-    onRelayOutcome?.call(
-      requestId,
-      key,
-      filters,
-      status,
-      message: message,
-    );
+    onRelayOutcome?.call(requestId, key, filters, status, message: message);
   }
 
   void _reportStatus(

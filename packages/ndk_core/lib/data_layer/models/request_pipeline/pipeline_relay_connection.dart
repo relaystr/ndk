@@ -37,13 +37,13 @@ class PipelineRelayConnection {
     }
     if (transport != null) {
       await transport.close().timeout(
-            const Duration(seconds: 3),
-            onTimeout: () {
-              Logger.log.w(
-                () => 'timeout while closing pipeline socket ${key.url}',
-              );
-            },
+        const Duration(seconds: 3),
+        onTimeout: () {
+          Logger.log.w(
+            () => 'timeout while closing pipeline socket ${key.url}',
           );
+        },
+      );
     }
   }
 }

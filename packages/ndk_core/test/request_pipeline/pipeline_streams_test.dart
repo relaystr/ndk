@@ -11,7 +11,9 @@ RequestDescriptor _request() => RequestDescriptor(
   requestId: 'r1',
   name: null,
   kind: RequestKind.query,
-  filters: [Filter(kinds: const [1])],
+  filters: [
+    Filter(kinds: const [1]),
+  ],
   explicitRelays: const ['wss://a'],
   hintedRelays: null,
   cacheRead: false,
@@ -30,7 +32,9 @@ ExecutionPlan _plan(String version, {required bool followUp}) => ExecutionPlan(
       index: 1,
       total: 1,
       targetRelay: 'wss://a',
-      filters: [Filter(kinds: const [1])],
+      filters: [
+        Filter(kinds: const [1]),
+      ],
     ),
   ],
   completionContract: CompletionContract.queryDefault(expectedSubrequests: 1),
@@ -103,103 +107,113 @@ class _RecordingCoordinator implements RequestCoordinator {
 }
 
 void main() {
-  test('collector replan flows back through routing and produces a follow-up plan',
-      () async {
-    _RecordingCoordinator? coordinator;
-    final pipeline = RequestPipeline(
-      routingPolicy: _FollowUpPolicy(),
-      coordinatorFactory: (sinks, request) {
-        coordinator = _RecordingCoordinator(sinks);
-        return coordinator!;
-      },
-    );
+  test(
+    'collector replan flows back through routing and produces a follow-up plan',
+    () async {
+      _RecordingCoordinator? coordinator;
+      final pipeline = RequestPipeline(
+        routingPolicy: _FollowUpPolicy(),
+        coordinatorFactory: (sinks, request) {
+          coordinator = _RecordingCoordinator(sinks);
+          return coordinator!;
+        },
+      );
 
-    final handle = pipeline.start(_request());
-    final planEvents = handle.plans.toList();
-    final resultEvents = handle.coordinatorResults.toList();
-    final directiveEvents = handle.directives.toList();
-    final replanEvents = handle.replanRequests.toList();
-    final terminalEvents = handle.terminals.toList();
-    final userEvents = handle.stream.toList();
+      final handle = pipeline.start(_request());
+      final planEvents = handle.plans.toList();
+      final resultEvents = handle.coordinatorResults.toList();
+      final directiveEvents = handle.directives.toList();
+      final replanEvents = handle.replanRequests.toList();
+      final terminalEvents = handle.terminals.toList();
+      final userEvents = handle.stream.toList();
 
-    final terminals = await terminalEvents.timeout(const Duration(seconds: 3));
-    final plans = await planEvents;
-    final results = await resultEvents;
-    final directives = await directiveEvents;
-    final replans = await replanEvents;
-    final delivered = await userEvents;
+      final terminals = await terminalEvents.timeout(
+        const Duration(seconds: 3),
+      );
+      final plans = await planEvents;
+      final results = await resultEvents;
+      final directives = await directiveEvents;
+      final replans = await replanEvents;
+      final delivered = await userEvents;
 
-    expect(terminals, hasLength(1));
-    expect(terminals.single.kind, TerminalKind.completed);
-    expect(plans.map((p) => p.planVersion), [
-      'r1:v1:initial',
-      'r1:v2:followup',
-    ]);
-    expect(results.map((r) => r.kind), [
-      CoordinatorResultKind.error,
-      CoordinatorResultKind.eose,
-    ]);
-    expect(replans, hasLength(1));
-    expect(replans.single.fromPlanVersion, 'r1:v1:initial');
-    expect(replans.single.reason, 'relay died');
-    expect(
-      directives.whereType<ApplyPlanDirective>().map((d) => d.plan.planVersion),
-      ['r1:v1:initial', 'r1:v2:followup'],
-    );
-    expect(directives.last, isA<TeardownDirective>());
-    expect(delivered, isEmpty);
-    expect(coordinator!.plans.map((p) => p.planVersion), [
-      'r1:v1:initial',
-      'r1:v2:followup',
-    ]);
-    // Teardown is emitted by the collector and defensively repeated by the
-    // pipeline; coordinators treat it as idempotent.
-    expect(coordinator!.tornDown, isNotEmpty);
-    expect(coordinator!.tornDown, everyElement(equals('r1')));
-    expect(
-      handle.trace.entries.map((e) => e.type),
-      contains('FollowUpResolvedNonComplete'),
-    );
-    expect(handle.isTerminal(), isTrue);
-  });
+      expect(terminals, hasLength(1));
+      expect(terminals.single.kind, TerminalKind.completed);
+      expect(plans.map((p) => p.planVersion), [
+        'r1:v1:initial',
+        'r1:v2:followup',
+      ]);
+      expect(results.map((r) => r.kind), [
+        CoordinatorResultKind.error,
+        CoordinatorResultKind.eose,
+      ]);
+      expect(replans, hasLength(1));
+      expect(replans.single.fromPlanVersion, 'r1:v1:initial');
+      expect(replans.single.reason, 'relay died');
+      expect(
+        directives.whereType<ApplyPlanDirective>().map(
+          (d) => d.plan.planVersion,
+        ),
+        ['r1:v1:initial', 'r1:v2:followup'],
+      );
+      expect(directives.last, isA<TeardownDirective>());
+      expect(delivered, isEmpty);
+      expect(coordinator!.plans.map((p) => p.planVersion), [
+        'r1:v1:initial',
+        'r1:v2:followup',
+      ]);
+      // Teardown is emitted by the collector and defensively repeated by the
+      // pipeline; coordinators treat it as idempotent.
+      expect(coordinator!.tornDown, isNotEmpty);
+      expect(coordinator!.tornDown, everyElement(equals('r1')));
+      expect(
+        handle.trace.entries.map((e) => e.type),
+        contains('FollowUpResolvedNonComplete'),
+      );
+      expect(handle.isTerminal(), isTrue);
+    },
+  );
 
-  test('PlanNotProduced replan resolves the obligation and completes',
-      () async {
-    _RecordingCoordinator? coordinator;
-    final pipeline = RequestPipeline(
-      routingPolicy: SimpleRoutingPolicy(defaultRelays: const ['wss://a']),
-      coordinatorFactory: (sinks, request) {
-        coordinator = _RecordingCoordinator(sinks);
-        return coordinator!;
-      },
-    );
+  test(
+    'PlanNotProduced replan resolves the obligation and completes',
+    () async {
+      _RecordingCoordinator? coordinator;
+      final pipeline = RequestPipeline(
+        routingPolicy: SimpleRoutingPolicy(defaultRelays: const ['wss://a']),
+        coordinatorFactory: (sinks, request) {
+          coordinator = _RecordingCoordinator(sinks);
+          return coordinator!;
+        },
+      );
 
-    final handle = pipeline.start(_request());
-    final planEvents = handle.plans.toList();
-    final replanEvents = handle.replanRequests.toList();
-    final terminalEvents = handle.terminals.toList();
+      final handle = pipeline.start(_request());
+      final planEvents = handle.plans.toList();
+      final replanEvents = handle.replanRequests.toList();
+      final terminalEvents = handle.terminals.toList();
 
-    final firstReplan = await handle.replanRequests.first.timeout(
-      const Duration(seconds: 3),
-    );
-    expect(firstReplan.fromPlanVersion, 'r1:v1:initial');
+      final firstReplan = await handle.replanRequests.first.timeout(
+        const Duration(seconds: 3),
+      );
+      expect(firstReplan.fromPlanVersion, 'r1:v1:initial');
 
-    final terminals = await terminalEvents.timeout(const Duration(seconds: 3));
-    final plans = await planEvents;
-    final replans = await replanEvents;
+      final terminals = await terminalEvents.timeout(
+        const Duration(seconds: 3),
+      );
+      final plans = await planEvents;
+      final replans = await replanEvents;
 
-    expect(replans, hasLength(1));
-    expect(plans, hasLength(1));
-    expect(plans.single.planVersion, 'r1:v1:initial');
-    expect(terminals, hasLength(1));
-    expect(terminals.single.kind, TerminalKind.completed);
-    expect(handle.isTerminal(), isTrue);
-    // Teardown is emitted by the collector and defensively repeated by the
-    // pipeline; coordinators treat it as idempotent.
-    expect(coordinator!.tornDown, isNotEmpty);
-    expect(coordinator!.tornDown, everyElement(equals('r1')));
-    // The pipeline must release coordinator-lifetime resources (e.g. pool
-    // listeners) once the request terminates.
-    expect(coordinator!.disposeCount, 1);
-  });
+      expect(replans, hasLength(1));
+      expect(plans, hasLength(1));
+      expect(plans.single.planVersion, 'r1:v1:initial');
+      expect(terminals, hasLength(1));
+      expect(terminals.single.kind, TerminalKind.completed);
+      expect(handle.isTerminal(), isTrue);
+      // Teardown is emitted by the collector and defensively repeated by the
+      // pipeline; coordinators treat it as idempotent.
+      expect(coordinator!.tornDown, isNotEmpty);
+      expect(coordinator!.tornDown, everyElement(equals('r1')));
+      // The pipeline must release coordinator-lifetime resources (e.g. pool
+      // listeners) once the request terminates.
+      expect(coordinator!.disposeCount, 1);
+    },
+  );
 }

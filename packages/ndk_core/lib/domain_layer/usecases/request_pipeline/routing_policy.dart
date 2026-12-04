@@ -64,12 +64,11 @@ class SimpleRoutingPolicy extends RoutingPolicy {
 
   SimpleRoutingPolicy({required this.defaultRelays});
 
-  List<String> _clean(Iterable<String>? urls) =>
-      (urls ?? const <String>[])
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toSet()
-          .toList();
+  List<String> _clean(Iterable<String>? urls) => (urls ?? const <String>[])
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .toSet()
+      .toList();
 
   List<String> _targets(RequestDescriptor request) {
     final explicit = _clean(request.explicitRelays);
@@ -117,9 +116,7 @@ class SimpleRoutingPolicy extends RoutingPolicy {
           if (selected.isNotEmpty) {
             add(
               url,
-              RelaySet.sliceFilterAuthors(
-                filter.cloneWithAuthors(selected),
-              ),
+              RelaySet.sliceFilterAuthors(filter.cloneWithAuthors(selected)),
             );
           }
           continue;

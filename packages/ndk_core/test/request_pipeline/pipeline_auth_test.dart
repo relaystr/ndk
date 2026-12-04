@@ -38,17 +38,11 @@ void main() {
     generation = 1;
     auth = PipelineAuth(
       accounts: _Accounts(account),
-      openConnection: (
-        key, {
-        source = ConnectionSource.explicit,
-      }) async => true,
+      openConnection: (key, {source = ConnectionSource.explicit}) async => true,
       sendAuthEvent: (connectionKey, event) async {
         sentAuths.add(event);
         // The relay accepts the AUTH asynchronously, as a real socket would.
-        auth.handleFrame(
-          connectionKey,
-          jsonEncode(['OK', event.id, true, '']),
-        );
+        auth.handleFrame(connectionKey, jsonEncode(['OK', event.id, true, '']));
       },
       generationOf: (_) => generation,
     );
@@ -57,10 +51,7 @@ void main() {
   tearDown(() => auth.dispose());
 
   test('stores a challenge, signs AUTH and waits for OK', () async {
-    expect(
-      auth.handleFrame(key, jsonEncode(['AUTH', 'challenge-1'])),
-      isTrue,
-    );
+    expect(auth.handleFrame(key, jsonEncode(['AUTH', 'challenge-1'])), isTrue);
 
     final accepted = await auth.authenticateConnection(key);
 
@@ -103,10 +94,7 @@ void main() {
     final denied = PipelineAuth(
       accounts: null,
       authHandler: (url, pubkey) async => false,
-      openConnection: (
-        key, {
-        source = ConnectionSource.explicit,
-      }) async {
+      openConnection: (key, {source = ConnectionSource.explicit}) async {
         fail('a denied identity must not open a connection');
       },
       sendAuthEvent: (key, event) async {},

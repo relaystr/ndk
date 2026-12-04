@@ -7,12 +7,8 @@ import 'package:ndk_core/domain_layer/usecases/request_pipeline/cache_stage.dart
 import 'package:ndk_core/domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 import 'package:test/test.dart';
 
-Nip01Event _event(String content) => Nip01Event(
-  pubKey: 'a' * 64,
-  kind: 1,
-  tags: const [],
-  content: content,
-);
+Nip01Event _event(String content) =>
+    Nip01Event(pubKey: 'a' * 64, kind: 1, tags: const [], content: content);
 
 class _FakeReader implements RequestCacheReader {
   final Map<int, List<Nip01Event>> _byKind;
@@ -60,7 +56,10 @@ void main() {
         .watch(
           request: _request(
             cacheRead: true,
-            filters: [Filter(kinds: const [1]), Filter(kinds: const [2])],
+            filters: [
+              Filter(kinds: const [1]),
+              Filter(kinds: const [2]),
+            ],
           ),
           trace: trace,
         )
@@ -86,7 +85,12 @@ void main() {
 
     final events = await stage
         .watch(
-          request: _request(cacheRead: false, filters: [Filter(kinds: const [1])]),
+          request: _request(
+            cacheRead: false,
+            filters: [
+              Filter(kinds: const [1]),
+            ],
+          ),
           trace: trace,
         )
         .toList();
@@ -97,22 +101,33 @@ void main() {
     expect(trace.entries.single.type, 'CacheLookupSkipped');
   });
 
-  test('lookup compatibility wrapper forwards hits and returns result',
-      () async {
-    final hit = _event('cached');
-    final stage = CacheStage(reader: _FakeReader({1: [hit]}));
-    final delivered = <Nip01Event>[];
+  test(
+    'lookup compatibility wrapper forwards hits and returns result',
+    () async {
+      final hit = _event('cached');
+      final stage = CacheStage(
+        reader: _FakeReader({
+          1: [hit],
+        }),
+      );
+      final delivered = <Nip01Event>[];
 
-    final result = await stage.lookup(
-      request: _request(cacheRead: true, filters: [Filter(kinds: const [1])]),
-      trace: RequestTrace(),
-      onHit: (event, provenance) {
-        expect(provenance.source, 'cache');
-        delivered.add(event);
-      },
-    );
+      final result = await stage.lookup(
+        request: _request(
+          cacheRead: true,
+          filters: [
+            Filter(kinds: const [1]),
+          ],
+        ),
+        trace: RequestTrace(),
+        onHit: (event, provenance) {
+          expect(provenance.source, 'cache');
+          delivered.add(event);
+        },
+      );
 
-    expect(delivered.map((e) => e.id), [hit.id]);
-    expect(result.hits.map((e) => e.id), [hit.id]);
-  });
+      expect(delivered.map((e) => e.id), [hit.id]);
+      expect(result.hits.map((e) => e.id), [hit.id]);
+    },
+  );
 }

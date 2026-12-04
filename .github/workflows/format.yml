@@ -20,10 +20,7 @@ jobs:
       - name: Setup Dart
         uses: dart-lang/setup-dart@v1
         with:
-          # Pin to the Dart version bundled with Flutter stable so CI
-          # formatting matches local dev. Unpinned "latest" breaks CI
-          # whenever a new Dart stable changes formatter output.
-          sdk: 3.13.4
+          sdk: 3.14.0
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:

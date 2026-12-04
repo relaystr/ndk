@@ -75,10 +75,7 @@ class CompletionContract {
   final Map<HookType, HookDonePolicy> hookPolicies;
   final OverallDoneCriteria overall;
 
-  const CompletionContract({
-    required this.hookPolicies,
-    required this.overall,
-  });
+  const CompletionContract({required this.hookPolicies, required this.overall});
 
   HookDonePolicy policyFor(HookType type) =>
       hookPolicies[type] ?? const HookDonePolicy();

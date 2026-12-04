@@ -21,7 +21,10 @@ void main() {
     final e = ev('x');
     final out1 = dedup.accept(e, const EventProvenance(source: 'cache'));
     final out2 = dedup.accept(e, const EventProvenance(source: 'wss://r1'));
-    final out3 = dedup.accept(e, const EventProvenance(source: 'wss://r1')); // same source again
+    final out3 = dedup.accept(
+      e,
+      const EventProvenance(source: 'wss://r1'),
+    ); // same source again
     expect(out1, hasLength(1));
     expect(out2, hasLength(1));
     expect(out3, isEmpty);
