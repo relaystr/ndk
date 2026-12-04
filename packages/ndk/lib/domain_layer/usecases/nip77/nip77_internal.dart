@@ -9,12 +9,10 @@ class _Nip77Internal {
   final EventStore _eventStore;
 
   _Nip77Internal({
-    required GlobalState globalState,
-    required RelayManager relayManager,
-    required EventStore eventStore,
-  }) : _globalState = globalState,
-       _relayManager = relayManager,
-       _eventStore = eventStore;
+    required this._globalState,
+    required this._relayManager,
+    required this._eventStore,
+  });
 
   Nip77Response reconcile({
     required String relayUrl,

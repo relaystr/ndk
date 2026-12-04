@@ -85,19 +85,14 @@ class Cashu {
   void _releaseQuoteOp() => _quoteOpInProgress = false;
 
   Cashu({
-    required CashuRepo cashuRepo,
-    required WalletsRepo walletsRepo,
-    required CashuStore cashuStore,
-    required CashuKeyDerivation cashuKeyDerivation,
-    CashuMintRecommendations? mintRecommendations,
+    required this._cashuRepo,
+    required this._walletsRepo,
+    required this._cashuStore,
+    required this._cashuKeyDerivation,
+    this._mintRecommendations,
     CashuUserSeedphrase? cashuUserSeedphrase,
-    bool autoVerifyMintCounters = false,
-  }) : _cashuRepo = cashuRepo,
-       _walletsRepo = walletsRepo,
-       _cashuStore = cashuStore,
-       _cashuKeyDerivation = cashuKeyDerivation,
-       _mintRecommendations = mintRecommendations,
-       _autoVerifyMintCounters = autoVerifyMintCounters {
+    this._autoVerifyMintCounters = false,
+  }) {
     _cashuKeysets = CashuKeysets(
       cashuRepo: _cashuRepo,
       cashuStore: _cashuStore,

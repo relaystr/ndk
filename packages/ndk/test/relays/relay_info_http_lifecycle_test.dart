@@ -137,7 +137,7 @@ void main() {
     final client = _LoopbackClient();
     addTearDown(() async => server.close(force: true));
     final info = await http.runWithClient(
-      // ignore: deprecated_member_use_from_same_package
+      // ignore: deprecated_member_use
       () => RelayInfo.get('wss://127.0.0.1:${server.port}'),
       () => client,
     );

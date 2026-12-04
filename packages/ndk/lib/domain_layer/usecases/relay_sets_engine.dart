@@ -34,11 +34,10 @@ class RelaySetsEngine extends ExplicitRelaysEngine {
   /// engine that pre-calculates relay sets for gossip
   RelaySetsEngine({
     required super.relayManager,
-    required EventStore eventStore,
-    required UserRelayListStore userRelayListStore,
+    required this._eventStore,
+    required this._userRelayListStore,
     super.bootstrapRelays,
-  }) : _eventStore = eventStore,
-       _userRelayListStore = userRelayListStore;
+  });
 
   @override
   Future<String?> broadcastSkipReason(Nip01Event event) async {

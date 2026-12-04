@@ -206,6 +206,7 @@ void main() async {
       );
 
       await for (final event in query.stream.take(4)) {
+        // ignore: deprecated_member_use
         await expectLater(event.sources, [relay4.url]);
         await expectLater(event, key4TextNotes[key4]);
         // print(event);
@@ -308,6 +309,7 @@ void main() async {
 
         await for (final event in query.stream) {
           print(event);
+          // ignore: deprecated_member_use
           if (event.sources.contains(relay3.url)) {
             fail("should not use relay 3 (${relay3.url}) in gossip model");
           }

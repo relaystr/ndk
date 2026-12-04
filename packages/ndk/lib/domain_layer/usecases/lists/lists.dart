@@ -33,18 +33,13 @@ class Lists {
 
   /// Creates a Lists usecase instance.
   Lists({
-    required Requests requests,
-    required EventStore eventStore,
-    required Broadcast broadcast,
-    required Accounts accounts,
-    required LocalEventSignerFactory eventSignerFactory,
-    required DecryptedEventPayloads decryptedEventPayloads,
-  }) : _eventStore = eventStore,
-       _requests = requests,
-       _broadcast = broadcast,
-       _accounts = accounts,
-       _eventSignerFactory = eventSignerFactory,
-       _decryptedEventPayloads = decryptedEventPayloads;
+    required this._requests,
+    required this._eventStore,
+    required this._broadcast,
+    required this._accounts,
+    required this._eventSignerFactory,
+    required this._decryptedEventPayloads,
+  });
 
   EventSigner? get _eventSigner {
     return _accounts.getLoggedAccount()?.signer;
@@ -62,7 +57,7 @@ class Lists {
           ? DecryptedPayloadScheme.nip04
           : DecryptedPayloadScheme.nip44,
       decrypt: () => isNip04
-          // ignore: deprecated_member_use_from_same_package
+          // ignore: deprecated_member_use
           ? signer.decrypt(event.content, signer.getPublicKey())
           : signer.decryptNip44(
               ciphertext: event.content,

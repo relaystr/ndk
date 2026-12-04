@@ -19,20 +19,14 @@ class BroadcastSender {
   final bool _saveToCache;
 
   BroadcastSender({
-    required GlobalState globalState,
-    required EventStore eventStore,
+    required this._globalState,
+    required this._eventStore,
     required NetworkEngine networkEngine,
-    required Accounts accounts,
-    required double considerDonePercent,
-    required Duration timeout,
-    required bool saveToCache,
-  }) : _accounts = accounts,
-       _eventStore = eventStore,
-       _engine = networkEngine,
-       _globalState = globalState,
-       _considerDonePercent = considerDonePercent,
-       _timeout = timeout,
-       _saveToCache = saveToCache;
+    required this._accounts,
+    required this._considerDonePercent,
+    required this._timeout,
+    required this._saveToCache,
+  }) : _engine = networkEngine;
 
   bool isEventInFlight(String eventId) {
     return _globalState.inFlightBroadcasts.containsKey(eventId);

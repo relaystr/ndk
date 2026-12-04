@@ -36,12 +36,14 @@ class MockSlowSigner implements EventSigner {
   @override
   Future<String?> decrypt(String msg, String destPubKey) async {
     await Future.delayed(_delay);
+    // ignore: deprecated_member_use
     return _innerSigner.decrypt(msg, destPubKey);
   }
 
   @override
   Future<String?> encrypt(String msg, String destPubKey) async {
     await Future.delayed(_delay);
+    // ignore: deprecated_member_use
     return _innerSigner.encrypt(msg, destPubKey);
   }
 

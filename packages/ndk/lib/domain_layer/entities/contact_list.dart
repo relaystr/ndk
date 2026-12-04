@@ -73,6 +73,7 @@ class ContactList {
         followedEvents.add(id);
       }
     }
+    // ignore: deprecated_member_use
     sources.addAll(event.sources);
   }
 

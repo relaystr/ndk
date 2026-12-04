@@ -14,12 +14,10 @@ class Search {
   final Requests _requests;
 
   Search({
-    required EventStore eventStore,
-    required MetadataStore metadataStore,
-    required Requests requests,
-  }) : _eventStore = eventStore,
-       _metadataStore = metadataStore,
-       _requests = requests;
+    required this._eventStore,
+    required this._metadataStore,
+    required this._requests,
+  });
 
   /// Search for metadata \
   /// [query] can be pubkey, name, nip05

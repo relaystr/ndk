@@ -174,7 +174,7 @@ class Nip51List {
         // backward compatibility: Check if content uses NIP-04 format (contains ?iv=)
         final isNip04 = event.content.contains('?iv=');
         final json = isNip04
-            // ignore: deprecated_member_use_from_same_package
+            // ignore: deprecated_member_use
             ? await signer.decrypt(event.content, signer.getPublicKey())
             : await signer.decryptNip44(
                 ciphertext: event.content,
@@ -320,7 +320,7 @@ class Nip51Set extends Nip51List {
         // backward compatibility: Check if content uses NIP-04 format (contains ?iv=)
         final isNip04 = event.content.contains('?iv=');
         final json = isNip04
-            // ignore: deprecated_member_use_from_same_package
+            // ignore: deprecated_member_use
             ? await signer.decrypt(event.content, signer.getPublicKey())
             : await signer.decryptNip44(
                 ciphertext: event.content,

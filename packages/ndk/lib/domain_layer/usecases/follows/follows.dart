@@ -21,16 +21,12 @@ class Follows {
   final Accounts _accounts;
 
   Follows({
-    required Requests requests,
-    required Broadcast broadcast,
-    required EventStore eventStore,
-    required ContactListStore contactListStore,
-    required Accounts accounts,
-  }) : _eventStore = eventStore,
-       _contactListStore = contactListStore,
-       _requests = requests,
-       _accounts = accounts,
-       _broadcast = broadcast;
+    required this._requests,
+    required this._broadcast,
+    required this._eventStore,
+    required this._contactListStore,
+    required this._accounts,
+  });
 
   void _checkSigner() {
     if (_accounts.cannotSign) {

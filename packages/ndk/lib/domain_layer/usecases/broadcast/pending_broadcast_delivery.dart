@@ -60,16 +60,12 @@ class PendingBroadcastDelivery {
   final Set<Future<void>> _inFlightOperations = {};
 
   PendingBroadcastDelivery({
-    required EventStore eventStore,
-    required EventDeliveryStore eventDeliveryStore,
+    required this._eventStore,
+    required this._eventDeliveryStore,
     required BroadcastSender broadcastSender,
-    required Accounts accounts,
-    Duration signAttemptTimeout = defaultSignAttemptTimeout,
-  }) : _eventStore = eventStore,
-       _eventDeliveryStore = eventDeliveryStore,
-       _sender = broadcastSender,
-       _accounts = accounts,
-       _signAttemptTimeout = signAttemptTimeout;
+    required this._accounts,
+    this._signAttemptTimeout = defaultSignAttemptTimeout,
+  }) : _sender = broadcastSender;
 
   /// Starts periodic due-retry processing.
   ///

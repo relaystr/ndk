@@ -7,8 +7,7 @@ import '../../repositories/stores/filter_fetched_range_store.dart';
 class FetchedRanges {
   final FilterFetchedRangeStore _filterFetchedRangeStore;
 
-  FetchedRanges({required FilterFetchedRangeStore filterFetchedRangeStore})
-    : _filterFetchedRangeStore = filterFetchedRangeStore;
+  FetchedRanges({required this._filterFetchedRangeStore});
 
   /// Get fetched ranges for a filter across all relays
   Future<Map<String, RelayFetchedRanges>> getForFilter(Filter filter) async {

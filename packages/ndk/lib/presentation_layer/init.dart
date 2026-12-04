@@ -173,10 +173,8 @@ class Initialization {
         accounts: accounts,
         authHandler: _ndkConfig.authHandler,
         authCallbackTimeout: _ndkConfig.authCallbackTimeout,
-        openConnection: (
-          key, {
-          source = ConnectionSource.explicit,
-        }) => pool.connect(key, connectionSource: source),
+        openConnection: (key, {source = ConnectionSource.explicit}) =>
+            pool.connect(key, connectionSource: source),
         sendAuthEvent: pool.sendAuth,
         generationOf: pool.generationOf,
       );

@@ -106,30 +106,17 @@ class PipelineRequestRunner {
   final Map<String, _PipelineOutcomes> _outcomes = {};
 
   PipelineRequestRunner({
-    required GlobalState globalState,
-    required PipelineRelayPool pool,
-    required PipelineAuth auth,
+    required this._globalState,
+    required this._pool,
+    required this._auth,
     required EventStore eventStore,
-    required EventVerifier eventVerifier,
-    required List<EventFilter> eventOutFilters,
-    required VerifiedEventMemCache verifiedEventIds,
-    required FetchedRanges? fetchedRanges,
+    required this._eventVerifier,
+    required this._eventOutFilters,
+    required this._verifiedEventIds,
+    required this._fetchedRanges,
     required List<String> bootstrapRelays,
-    required void Function(
-      RequestDescriptor descriptor,
-      Map<String, int> oldestByRelay,
-      Map<String, RelayRequestOutcome> outcomes,
-    )
-    recordFetchedRanges,
-  }) : _globalState = globalState,
-       _pool = pool,
-       _auth = auth,
-       _eventStore = eventStore,
-       _eventVerifier = eventVerifier,
-       _eventOutFilters = eventOutFilters,
-       _verifiedEventIds = verifiedEventIds,
-       _fetchedRanges = fetchedRanges,
-       _recordFetchedRanges = recordFetchedRanges {
+    required this._recordFetchedRanges,
+  }) : _eventStore = eventStore {
     _pipeline = RequestPipeline(
       cacheStage: CacheStage(reader: EventStoreCacheReader(eventStore)),
       routingPolicy: SimpleRoutingPolicy(defaultRelays: bootstrapRelays),
@@ -209,6 +196,7 @@ class PipelineRequestRunner {
     final trackedNetworkStream = _fetchedRanges == null
         ? preparedNetworkStream
         : preparedNetworkStream.map((event) {
+            // ignore: deprecated_member_use
             for (final source in event.sources) {
               final oldest = oldestNetworkEventByRelay[source];
               if (oldest == null || event.createdAt < oldest) {
@@ -327,9 +315,11 @@ class PipelineRequestRunner {
 
     await _eventStore.saveEventIfAbsent(event);
 
+    // ignore: deprecated_member_use
     if (event.sources.isNotEmpty) {
       await _eventStore.addEventSources(
         eventId: event.id,
+        // ignore: deprecated_member_use
         relayUrls: event.sources.toSet(),
       );
     }

@@ -6,9 +6,7 @@ class CashuKeysets {
   final CashuRepo _cashuRepo;
   final CashuStore _cashuStore;
 
-  CashuKeysets({required CashuRepo cashuRepo, required CashuStore cashuStore})
-    : _cashuRepo = cashuRepo,
-      _cashuStore = cashuStore;
+  CashuKeysets({required this._cashuRepo, required this._cashuStore});
 
   /// Fetches keysets from the cache or network. \
   /// If the cache is stale or empty, it fetches from the network. \

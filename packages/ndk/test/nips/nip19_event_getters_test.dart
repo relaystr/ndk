@@ -44,6 +44,7 @@ void main() {
         final nevent = eventModel.nevent;
 
         final decoded = Nip19.decodeNevent(nevent);
+        // ignore: deprecated_member_use
         expect(decoded.relays, eventModel.sources);
       });
 
@@ -161,6 +162,7 @@ void main() {
 
         expect(naddr, isNotNull);
         final decoded = Nip19.decodeNaddr(naddr!);
+        // ignore: deprecated_member_use
         expect(decoded.relays, eventModel.sources);
       });
     });

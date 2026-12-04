@@ -86,32 +86,23 @@ class Requests {
 
   /// Creates a new [Requests] instance
   ///
-  /// [globalState] The global state of the application \
-  /// [cacheRead] The cache reader for retrieving cached events \
-  /// [eventStore] The store used to persist network-delivered events \
+  /// [_globalState] The global state of the application \
+  /// [_cacheRead] The cache reader for retrieving cached events \
+  /// [_eventStore] The store used to persist network-delivered events \
   /// [networkEngine] The engine for handling network requests \
   /// [_eventVerifier] The verifier for validating Nostr events
   Requests({
-    required GlobalState globalState,
-    required CacheRead cacheRead,
-    required EventStore eventStore,
+    required this._globalState,
+    required this._cacheRead,
+    required this._eventStore,
     required NetworkEngine networkEngine,
-    required RelayManager relayManager,
-    required EventVerifier eventVerifier,
-    required List<EventFilter> eventOutFilters,
-    required Duration defaultQueryTimeout,
-    bool debugMode = false,
-    PipelineRequestRunner? pipelineRunner,
-  }) : _engine = networkEngine,
-       _relayManager = relayManager,
-       _eventStore = eventStore,
-       _cacheRead = cacheRead,
-       _globalState = globalState,
-       _eventVerifier = eventVerifier,
-       _eventOutFilters = eventOutFilters,
-       _defaultQueryTimeout = defaultQueryTimeout,
-       _debugMode = debugMode,
-       _pipelineRunner = pipelineRunner;
+    required this._relayManager,
+    required this._eventVerifier,
+    required this._eventOutFilters,
+    required this._defaultQueryTimeout,
+    this._debugMode = false,
+    this._pipelineRunner,
+  }) : _engine = networkEngine;
 
   /// Signature-verification reuse state shared with the pipeline runner.
   VerifiedEventMemCache get verifiedEventIds => _verifiedEventIds;
@@ -180,9 +171,11 @@ class Requests {
         }
       }
     }
+    // ignore: deprecated_member_use
     if (event.sources.isNotEmpty) {
       await _eventStore.addEventSources(
         eventId: event.id,
+        // ignore: deprecated_member_use
         relayUrls: event.sources.toSet(),
       );
     }
@@ -498,6 +491,7 @@ class Requests {
     final trackedNetworkStream = _fetchedRanges == null
         ? preparedNetworkStream
         : preparedNetworkStream.map((event) {
+            // ignore: deprecated_member_use
             for (final source in event.sources) {
               final oldest = oldestNetworkEventByRelay[source];
               if (oldest == null || event.createdAt < oldest) {
@@ -666,6 +660,7 @@ class Requests {
         }
 
         // Track oldest timestamp per relay
+        // ignore: deprecated_member_use
         for (final relay in event.sources) {
           final state = relayState.putIfAbsent(
             relay,

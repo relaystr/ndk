@@ -23,15 +23,11 @@ class Broadcast {
   ///
   Broadcast({
     required BroadcastSender broadcastSender,
-    required Accounts accounts,
-    required EventStore eventStore,
-    required EventDeliveryStore eventDeliveryStore,
-    required PendingBroadcastDelivery pendingDelivery,
-  }) : _sender = broadcastSender,
-       _accounts = accounts,
-       _eventStore = eventStore,
-       _eventDeliveryStore = eventDeliveryStore,
-       _pendingDelivery = pendingDelivery;
+    required this._accounts,
+    required this._eventStore,
+    required this._eventDeliveryStore,
+    required PendingBroadcastDelivery this._pendingDelivery,
+  }) : _sender = broadcastSender;
 
   /// [throws] if the default signer and the custom signer are null \
   /// [returns] the signer that is not null, if both are provided returns [customSigner]

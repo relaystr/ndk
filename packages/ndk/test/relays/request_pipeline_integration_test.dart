@@ -68,6 +68,7 @@ void main() {
 
       final events = await response.stream.toList();
       expect(events.map((e) => e.content), ['pipeline note']);
+      // ignore: deprecated_member_use
       expect(events.first.sources, contains(relay.url));
       expect(
         response.relayOutcomes[relay.url]?.status,
@@ -119,6 +120,7 @@ void main() {
 
     final events = await response.stream.toList();
     expect(events.map((e) => e.content), ['hint note']);
+    // ignore: deprecated_member_use
     expect(events.first.sources, contains(hinted.url));
     expect(bootstrap.totalRequestedSubscriptionCount, 0);
   });
@@ -140,17 +142,19 @@ void main() {
     await waitForActiveSubscriptions(relay, 0);
   });
 
-  test('cancelling the user stream sends CLOSE for pipeline subscriptions',
-      () async {
-    final response = ndk.requests.subscription(
-      filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
-      explicitRelays: [relay.url],
-      cacheRead: false,
-    );
+  test(
+    'cancelling the user stream sends CLOSE for pipeline subscriptions',
+    () async {
+      final response = ndk.requests.subscription(
+        filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
+        explicitRelays: [relay.url],
+        cacheRead: false,
+      );
 
-    final subscription = response.stream.listen((_) {});
-    await waitForActiveSubscriptions(relay, 1);
-    await subscription.cancel();
-    await waitForActiveSubscriptions(relay, 0);
-  });
+      final subscription = response.stream.listen((_) {});
+      await waitForActiveSubscriptions(relay, 1);
+      await subscription.cancel();
+      await waitForActiveSubscriptions(relay, 0);
+    },
+  );
 }

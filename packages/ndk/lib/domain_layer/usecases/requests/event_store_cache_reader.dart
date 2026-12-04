@@ -11,7 +11,8 @@ class EventStoreCacheReader implements RequestCacheReader {
   const EventStoreCacheReader(this._eventStore);
 
   @override
-  Future<List<Nip01Event>> findMatching(Filter filter) => _eventStore.loadEvents(
+  Future<List<Nip01Event>> findMatching(Filter filter) =>
+      _eventStore.loadEvents(
         ids: filter.ids,
         pubKeys: filter.authors,
         kinds: filter.kinds,

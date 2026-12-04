@@ -30,16 +30,12 @@ class Metadatas {
 
   /// create a new instance of Metadatas
   Metadatas({
-    required Requests requests,
-    required EventStore eventStore,
-    required MetadataStore metadataStore,
-    required Broadcast broadcast,
-    required Accounts accounts,
-  }) : _eventStore = eventStore,
-       _metadataStore = metadataStore,
-       _requests = requests,
-       _accounts = accounts,
-       _broadcast = broadcast;
+    required this._requests,
+    required this._eventStore,
+    required this._metadataStore,
+    required this._broadcast,
+    required this._accounts,
+  });
 
   void _checkSigner() {
     if (!_accounts.canSign) {

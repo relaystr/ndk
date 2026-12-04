@@ -16,11 +16,7 @@ class Nip05Usecase {
   /// creates a new [Nip05Usecase] instance
   /// [_nip05Store] the nip05 store
   /// [_nip05Repository] the nip05 repository
-  Nip05Usecase({
-    required Nip05Store nip05Store,
-    required Nip05Repository nip05Repository,
-  }) : _nip05Store = nip05Store,
-       _nip05Repository = nip05Repository;
+  Nip05Usecase({required this._nip05Store, required this._nip05Repository});
 
   /// checks the nip05 object for validity
   /// it checks the cache first, if not found it fetches from the network

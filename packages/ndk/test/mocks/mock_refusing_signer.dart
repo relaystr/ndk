@@ -40,10 +40,12 @@ class MockRefusingSigner implements EventSigner {
 
   @override
   Future<String?> decrypt(String msg, String destPubKey) =>
+      // ignore: deprecated_member_use
       _innerSigner.decrypt(msg, destPubKey);
 
   @override
   Future<String?> encrypt(String msg, String destPubKey) =>
+      // ignore: deprecated_member_use
       _innerSigner.encrypt(msg, destPubKey);
 
   @override
