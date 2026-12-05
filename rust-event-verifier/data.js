@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796506995605,
+  "lastUpdate": 1796507521813,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3342,6 +3342,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1514530,
             "range": "1509114-1526968",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "frnandu@atomicmail.io",
+            "name": "frnandu",
+            "username": "frnandu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2ff3c844b09036e77d091428d34577653aa32f30",
+          "message": "Merge pull request #965 from relaystr/frnandu/update-objectbox-to-work-with-flutter-3.50\n\nchore(objectbox): require objectbox 6.0.0-rc.1",
+          "timestamp": "2026-12-05T22:50:01+01:00",
+          "tree_id": "c3e50a21282db9624c26629f973361511db79009",
+          "url": "https://github.com/relaystr/ndk/commit/2ff3c844b09036e77d091428d34577653aa32f30"
+        },
+        "date": 1796507519162,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 43420,
+            "range": "43207-45942",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1674586,
+            "range": "1663262-1689822",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
