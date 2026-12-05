@@ -1,9 +1,9 @@
 import 'package:ndk/ndk.dart';
 
-import '../../../shared/helpers/relay_helper.dart';
-import '../../entities/broadcast_state.dart';
-import '../../entities/global_state.dart';
-import '../engines/network_engine.dart';
+import 'package:ndk_core/shared/helpers/relay_helper.dart';
+import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
+import 'package:ndk_core/domain_layer/entities/global_state.dart';
+import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 
 /// Low-level broadcaster that sends events to relays immediately. \
 /// Has no queue, retry, or persistence logic. \
@@ -12,27 +12,21 @@ import '../engines/network_engine.dart';
 class BroadcastSender {
   final NetworkEngine _engine;
   final Accounts _accounts;
-  final CacheManager _cacheManager;
+  final EventStore _eventStore;
   final GlobalState _globalState;
   final double _considerDonePercent;
   final Duration _timeout;
   final bool _saveToCache;
 
   BroadcastSender({
-    required GlobalState globalState,
-    required CacheManager cacheManager,
+    required this._globalState,
+    required this._eventStore,
     required NetworkEngine networkEngine,
-    required Accounts accounts,
-    required double considerDonePercent,
-    required Duration timeout,
-    required bool saveToCache,
-  }) : _accounts = accounts,
-       _cacheManager = cacheManager,
-       _engine = networkEngine,
-       _globalState = globalState,
-       _considerDonePercent = considerDonePercent,
-       _timeout = timeout,
-       _saveToCache = saveToCache;
+    required this._accounts,
+    required this._considerDonePercent,
+    required this._timeout,
+    required this._saveToCache,
+  }) : _engine = networkEngine;
 
   bool isEventInFlight(String eventId) {
     return _globalState.inFlightBroadcasts.containsKey(eventId);
@@ -99,7 +93,7 @@ class BroadcastSender {
     );
 
     if (mySaveToCache) {
-      _cacheManager.saveEvent(nostrEvent);
+      _eventStore.saveEvent(nostrEvent);
     }
 
     final cleanedSpecificRelays = specificRelays != null

@@ -19,7 +19,8 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 version: 0.10.2
 
 environment:
-  sdk: ">=3.2.1 <4.0.0"
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -41,6 +42,7 @@ dependencies:
   flutter_secure_storage: ^10.0.0
 
   ndk: 0.7.0
+  ndk_core: ^0.1.0
   ndk_flutter: ^0.0.2-dev.2
   ndk_drift: ^0.0.2-dev.0+1
 
@@ -60,6 +62,7 @@ dependencies:
   image: ^4.8.0
   convert: ^3.1.2
   crypto: ^3.0.7
+  material_ui: ^1.11.1
 
 dev_dependencies:
   flutter_test:
@@ -68,6 +71,8 @@ dev_dependencies:
 dependency_overrides:
   ndk:
     path: ../ndk
+  ndk_core:
+    path: ../ndk_core
   ndk_flutter:
     path: ../ndk_flutter
   ndk_drift:

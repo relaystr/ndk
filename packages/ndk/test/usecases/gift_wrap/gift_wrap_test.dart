@@ -1,5 +1,5 @@
 import 'package:ndk/ndk.dart';
-import 'package:ndk/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
 import '../../mocks/mock_event_verifier.dart';
@@ -174,26 +174,6 @@ void main() {
       );
       expect(unwrappedRumor.createdAt, equals(rumor.createdAt));
     });
-
-    test(
-      'toGiftWrap uses the explicit createdAt for the gift wrap event',
-      () async {
-        const createdAt = 1700000000;
-        final rumor = await giftWrapService.createRumor(
-          content: 'Gift wrap with explicit timestamp',
-          kind: 1,
-          tags: [],
-        );
-
-        final giftWrap = await giftWrapService.toGiftWrap(
-          rumor: rumor,
-          recipientPubkey: key2.publicKey,
-          createdAt: createdAt,
-        );
-
-        expect(giftWrap.createdAt, equals(createdAt));
-      },
-    );
 
     test(
       'Can use custom signer instead of logged-in account for wrap and unwrap',

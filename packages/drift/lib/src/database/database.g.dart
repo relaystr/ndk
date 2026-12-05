@@ -8086,8 +8086,10 @@ class $$EventsTableTableManager
               ),
           withReferenceMapper: (p0) => p0
               .map(
-                (e) =>
-                    (e.readTable(table), $$EventsTableReferences(db, table, e)),
+                (e) => (
+                  e.readTable<$EventsTable, DbEvent>(table),
+                  $$EventsTableReferences(db, table, e),
+                ),
               )
               .toList(),
           prefetchHooksCallback:
@@ -8102,10 +8104,11 @@ class $$EventsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (eventTagsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           DbEvent,
                           $EventsTable,
-                          DbEventTag
+                          DbEventTag,
+                          $EventTagsTable
                         >(
                           currentTable: table,
                           referencedTable: $$EventsTableReferences
@@ -8116,17 +8119,16 @@ class $$EventsTableTableManager
                                 table,
                                 p0,
                               ).eventTagsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.eventId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'event_id',
                           typedResults: items,
                         ),
                       if (deletionTargetsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           DbEvent,
                           $EventsTable,
-                          DbDeletionTarget
+                          DbDeletionTarget,
+                          $DeletionTargetsTable
                         >(
                           currentTable: table,
                           referencedTable: $$EventsTableReferences
@@ -8137,10 +8139,8 @@ class $$EventsTableTableManager
                                 table,
                                 p0,
                               ).deletionTargetsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.deletionId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'deletion_id',
                           typedResults: items,
                         ),
                     ];
@@ -8380,7 +8380,7 @@ class $$EventTagsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$EventTagsTable, DbEventTag>(table),
                   $$EventTagsTableReferences(db, table, e),
                 ),
               )
@@ -8710,7 +8710,7 @@ class $$DeletionTargetsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$DeletionTargetsTable, DbDeletionTarget>(table),
                   $$DeletionTargetsTableReferences(db, table, e),
                 ),
               )
@@ -8943,7 +8943,16 @@ class $$UserRelayListsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$UserRelayListsTable, DbUserRelayList>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $UserRelayListsTable,
+                    DbUserRelayList
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9212,7 +9221,16 @@ class $$RelaySetsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$RelaySetsTable, DbRelaySet>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $RelaySetsTable,
+                    DbRelaySet
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9413,7 +9431,16 @@ class $$Nip05sTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$Nip05sTable, DbNip05>(table),
+                  BaseReferences<_$NdkCacheDatabase, $Nip05sTable, DbNip05>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9629,7 +9656,19 @@ class $$FilterFetchedRangeRecordsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $FilterFetchedRangeRecordsTable,
+                    DbFilterFetchedRangeRecord
+                  >(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $FilterFetchedRangeRecordsTable,
+                    DbFilterFetchedRangeRecord
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9785,7 +9824,16 @@ class $$EventSourcesTableTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$EventSourcesTableTable, DbEventSource>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $EventSourcesTableTable,
+                    DbEventSource
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -10046,7 +10094,19 @@ class $$EventDeliveryRecordsTableTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $EventDeliveryRecordsTableTable,
+                    DbEventDeliveryRecord
+                  >(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $EventDeliveryRecordsTableTable,
+                    DbEventDeliveryRecord
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -10370,7 +10430,19 @@ class $$RelayDeliveryTargetsTableTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $RelayDeliveryTargetsTableTable,
+                    DbRelayDeliveryTarget
+                  >(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $RelayDeliveryTargetsTableTable,
+                    DbRelayDeliveryTarget
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -10614,7 +10686,16 @@ class $$CashuProofsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashuProofsTable, DbCashuProof>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $CashuProofsTable,
+                    DbCashuProof
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -10862,7 +10943,16 @@ class $$CashuKeysetsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashuKeysetsTable, DbCashuKeyset>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $CashuKeysetsTable,
+                    DbCashuKeyset
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -11226,7 +11316,16 @@ class $$CashuMintInfosTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashuMintInfosTable, DbCashuMintInfo>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $CashuMintInfosTable,
+                    DbCashuMintInfo
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -11423,7 +11522,18 @@ class $$CashuSecretCountersTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashuSecretCountersTable, DbCashuSecretCounter>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $CashuSecretCountersTable,
+                    DbCashuSecretCounter
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -11566,7 +11676,16 @@ class $$KeyValuesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$KeyValuesTable, DbKeyValue>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $KeyValuesTable,
+                    DbKeyValue
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -11770,7 +11889,16 @@ class $$WalletsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$WalletsTable, DbWallet>(table),
+                  BaseReferences<_$NdkCacheDatabase, $WalletsTable, DbWallet>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -12081,7 +12209,18 @@ class $$WalletTransactionsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$WalletTransactionsTable, DbWalletTransaction>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $WalletTransactionsTable,
+                    DbWalletTransaction
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),

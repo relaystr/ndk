@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
 import 'package:ndk_flutter/l10n/app_localizations.dart' as ndk_l10n;
@@ -11,12 +10,11 @@ import 'package:ndk_flutter/l10n/app_localizations.dart' as ndk_l10n;
 /// The widget must release camera resources when disposed. NDK removes it while
 /// another input dialog or connection status is displayed and recreates it when
 /// scanning resumes. No camera package is required by ndk_flutter.
-typedef WalletQrScannerBuilder =
-    Widget Function(
-      BuildContext context,
-      ValueChanged<String> onScan,
-      ValueChanged<Object> onError,
-    );
+typedef WalletQrScannerBuilder = Widget Function(
+  BuildContext context,
+  ValueChanged<String> onScan,
+  ValueChanged<Object> onError,
+);
 
 /// Opens the shared scanner, manual input, wallet and Cashu mint chooser UI.
 /// Without [qrScannerBuilder], all non-camera input methods remain available.
@@ -129,9 +127,8 @@ class _WalletQrScannerDialogState extends State<_WalletQrScannerDialog> {
         );
         return;
       }
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
     });
   }
 
@@ -175,16 +172,14 @@ class _WalletQrScannerDialogState extends State<_WalletQrScannerDialog> {
       return;
     }
     if (result.connectionStarted) {
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
       return;
     }
     final value = result.value?.trim();
     if (value == null || value.isEmpty) return;
-    Navigator.of(
-      context,
-    ).pop(WalletInputScanResult.value(value, manuallyEntered: true));
+    Navigator.of(context)
+        .pop(WalletInputScanResult.value(value, manuallyEntered: true));
   }
 
   Future<void> _chooseWallet() async {
@@ -326,9 +321,9 @@ class _WalletQrScannerDialogState extends State<_WalletQrScannerDialog> {
                                 child: Text(l10n.pasteOrEnter),
                               ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.primary,
+                                backgroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .primary,
                                 foregroundColor: Colors.white,
                                 minimumSize: const Size.fromHeight(48),
                               ),
@@ -560,9 +555,8 @@ class _ManualWalletInputDialogState extends State<_ManualWalletInputDialog> {
     try {
       await connect();
       if (!mounted) return;
-      Navigator.of(
-        context,
-      ).pop(const _ManualWalletInputResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const _ManualWalletInputResult.connectionStarted());
     } finally {
       if (mounted) setState(() => _isLaunchingWallet = false);
     }
@@ -903,9 +897,8 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
     if (context.mounted &&
         configuration.connectionState.value.phase !=
             WalletConnectionPhase.idle) {
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
     }
   }
 
@@ -1025,9 +1018,8 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
                   onTap: () async {
                     await option.connect();
                     if (context.mounted) {
-                      Navigator.of(
-                        context,
-                      ).pop(const WalletInputScanResult.connectionStarted());
+                      Navigator.of(context)
+                          .pop(const WalletInputScanResult.connectionStarted());
                     }
                   },
                 ),
@@ -1507,9 +1499,8 @@ class _AlbyChooserDialog extends StatelessWidget {
     if (option == null) return;
     await option.connect();
     if (context.mounted) {
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
     }
   }
 
@@ -1520,9 +1511,8 @@ class _AlbyChooserDialog extends StatelessWidget {
     if (context.mounted &&
         configuration.connectionState.value.phase !=
             WalletConnectionPhase.idle) {
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
     }
   }
 

@@ -3,18 +3,24 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../../../config/blossom_config.dart';
-import '../../../shared/nips/nip01/bip340.dart';
-import '../../../shared/logger/logger.dart';
-import '../../entities/account.dart';
-import '../../entities/auth_handler.dart';
-import '../../entities/auth_policy.dart';
+
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/logger/logger.dart';
+import 'package:ndk_core/domain_layer/entities/account.dart';
+import 'package:ndk_core/domain_layer/entities/auth_handler.dart';
+import 'package:ndk_core/domain_layer/entities/auth_policy.dart';
+
 import '../../entities/blob_upload_progress.dart';
 import '../../entities/blossom_authorization.dart';
 import '../../entities/blossom_blobs.dart';
 import '../../entities/blossom_strategies.dart';
-import '../../entities/nip_01_event.dart';
+
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+
 import '../../repositories/blossom.dart';
-import '../../repositories/event_signer.dart';
+
+import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
+
 import '../accounts/accounts.dart';
 import 'blossom_exceptions.dart';
 import 'blossom_user_server_list.dart';
@@ -55,14 +61,11 @@ class Blossom {
   Blossom({
     required BlossomUserServerList blossomUserServerList,
     required BlossomRepository blossomRepository,
-    required Accounts accounts,
-    required LocalEventSignerFactory eventSignerFactory,
-    AuthHandler? authHandler,
-  }) : _accounts = accounts,
-       _userServerList = blossomUserServerList,
-       _blossomImpl = blossomRepository,
-       _eventSignerFactory = eventSignerFactory,
-       _authHandler = authHandler;
+    required this._accounts,
+    required this._eventSignerFactory,
+    this._authHandler,
+  }) : _userServerList = blossomUserServerList,
+       _blossomImpl = blossomRepository;
 
   /// The kind 24242 event an operation authorises itself with. Built when it
   /// is needed rather than when the call is made, so an event signed after a

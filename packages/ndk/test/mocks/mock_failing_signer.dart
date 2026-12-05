@@ -1,7 +1,7 @@
-import 'package:ndk/domain_layer/entities/nip_01_event.dart';
-import 'package:ndk/domain_layer/entities/pending_signer_request.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/pending_signer_request.dart';
 import 'package:ndk/domain_layer/entities/signer_request_rejected_exception.dart';
-import 'package:ndk/domain_layer/repositories/event_signer.dart';
+import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
 import 'package:rxdart/rxdart.dart';
 
 /// A mock signer that throws [SignerRequestRejectedException] when signing.
@@ -9,7 +9,7 @@ import 'package:rxdart/rxdart.dart';
 class MockFailingSigner implements EventSigner {
   final String _publicKey;
 
-  MockFailingSigner({required String publicKey}) : _publicKey = publicKey;
+  MockFailingSigner({required this._publicKey});
 
   @override
   bool get requiresInteractiveSigning => true;

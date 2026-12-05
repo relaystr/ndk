@@ -1,19 +1,28 @@
-import '../config/bootstrap_relays.dart';
+import 'package:ndk_core/config/bootstrap_relays.dart';
+
 import '../config/nip85_defaults.dart';
 import '../config/broadcast_defaults.dart';
-import '../config/logger_defaults.dart';
-import '../config/request_defaults.dart';
-import '../data_layer/repositories/signers/bip340_event_signer.dart';
-import '../domain_layer/entities/auth_handler.dart';
+
+import 'package:ndk_core/config/logger_defaults.dart';
+import 'package:ndk_core/config/request_defaults.dart';
+
+import '../config/user_agent_defaults.dart';
+
+import 'package:ndk_core/data_layer/repositories/signers/bip340_event_signer.dart';
+import 'package:ndk_core/domain_layer/entities/auth_handler.dart';
+
 import '../domain_layer/entities/cashu/cashu_user_seedphrase.dart';
 import '../domain_layer/entities/cache_eviction.dart';
 import '../domain_layer/entities/event_filter.dart';
 import '../domain_layer/entities/nip_85.dart';
 import '../domain_layer/repositories/cache_manager.dart';
-import '../domain_layer/repositories/event_signer.dart';
-import '../domain_layer/repositories/event_verifier.dart';
+
+import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
+import 'package:ndk_core/domain_layer/repositories/event_verifier.dart';
+
 import '../domain_layer/repositories/wallets_repo.dart';
-import '../shared/logger/log_level.dart';
+
+import 'package:ndk_core/shared/logger/log_level.dart';
 
 /// Configuration class for the Nostr Development Kit (NDK)
 ///
@@ -80,7 +89,7 @@ class NdkConfig {
   /// User agent for websockets on dart:io, set globally on `WebSocket.userAgent`.
   ///
   /// Null (default) leaves the app's user agent untouched. Pass
-  /// [RequestDefaults.DEFAULT_USER_AGENT] to identify as NDK.
+  /// [UserAgentDefaults.DEFAULT_USER_AGENT] to identify as NDK.
   String? userAgent;
 
   /// Whether native WebSocket connections negotiate per-message compression.
@@ -153,6 +162,15 @@ class NdkConfig {
   /// Whether to run cache eviction once on startup before periodic runs.
   bool runCacheEvictionOnStartup;
 
+  /// Routes `query`/`subscription` through the event-driven request pipeline
+  /// and its real websocket coordinator instead of the legacy engines.
+  ///
+  /// Off by default while the two execution paths are being proven equivalent.
+  /// Turn it on to use explicit/hinted relay routing, indexed `i/N`
+  /// subrequests, collector-owned completion, and CLOSE on
+  /// [Requests.closeSubscription].
+  bool useRequestPipeline;
+
   /// Development aid, off by default. Flutter apps can pass `kDebugMode`.
   ///
   /// When enabled:
@@ -207,6 +225,7 @@ class NdkConfig {
     this.cacheEvictionStartupDelay = const Duration(minutes: 1),
     this.cacheEvictionInterval = const Duration(hours: 1),
     this.runCacheEvictionOnStartup = true,
+    this.useRequestPipeline = false,
     this.debugMode = false,
   });
 }

@@ -1,29 +1,29 @@
 import 'dart:async';
 
-import 'package:ndk/data_layer/models/nip_01_event_model.dart';
+import 'package:ndk_core/data_layer/models/nip_01_event_model.dart';
 import 'package:ndk/data_layer/repositories/cache_manager/mem_cache_manager.dart';
-import 'package:ndk/domain_layer/entities/broadcast_response.dart';
-import 'package:ndk/domain_layer/entities/broadcast_state.dart';
+import 'package:ndk_core/domain_layer/entities/broadcast_response.dart';
+import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
 import 'package:ndk/domain_layer/entities/event_cache_records.dart';
-import 'package:ndk/domain_layer/entities/global_state.dart';
-import 'package:ndk/domain_layer/entities/nip_01_event.dart';
-import 'package:ndk/domain_layer/entities/pending_signer_request.dart';
-import 'package:ndk/domain_layer/entities/account.dart';
-import 'package:ndk/domain_layer/entities/auth_policy.dart';
-import 'package:ndk/data_layer/repositories/signers/bip340_event_signer.dart';
-import 'package:ndk/shared/nips/nip01/bip340.dart';
-import 'package:ndk/shared/nips/nip01/key_pair.dart';
+import 'package:ndk_core/domain_layer/entities/global_state.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/pending_signer_request.dart';
+import 'package:ndk_core/domain_layer/entities/account.dart';
+import 'package:ndk_core/domain_layer/entities/auth_policy.dart';
+import 'package:ndk_core/data_layer/repositories/signers/bip340_event_signer.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:ndk/domain_layer/entities/signer_request_rejected_exception.dart';
-import 'package:ndk/domain_layer/repositories/event_signer.dart';
+import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
 import 'package:ndk/domain_layer/usecases/accounts/accounts.dart';
 import 'package:ndk/domain_layer/usecases/broadcast/broadcast_sender.dart';
 import 'package:ndk/domain_layer/usecases/broadcast/pending_broadcast_delivery.dart';
-import 'package:ndk/domain_layer/usecases/engines/network_engine.dart';
+import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('PendingBroadcastDelivery', () {
-    late MemCacheManager cacheManager;
+    late _PausingCacheManager cacheManager;
     late RecordingBroadcastSender broadcast;
     late PendingBroadcastDelivery pendingDelivery;
     late Accounts accounts;
@@ -31,11 +31,12 @@ void main() {
     late List<String> reconnectAttempts;
 
     setUp(() async {
-      cacheManager = MemCacheManager();
+      cacheManager = _PausingCacheManager();
       broadcast = RecordingBroadcastSender(cacheManager: cacheManager);
       accounts = Accounts(_DummySignerFactory());
       pendingDelivery = PendingBroadcastDelivery(
-        cacheManager: cacheManager,
+        eventStore: cacheManager,
+        eventDeliveryStore: cacheManager,
         broadcastSender: broadcast,
         accounts: accounts,
       );
@@ -130,7 +131,8 @@ void main() {
 
       /// the same durable state seen by a process that never held the policy
       PendingBroadcastDelivery afterRestart() => PendingBroadcastDelivery(
-        cacheManager: cacheManager,
+        eventStore: cacheManager,
+        eventDeliveryStore: cacheManager,
         broadcastSender: broadcast,
         accounts: accounts,
       );
@@ -200,6 +202,50 @@ void main() {
 
         final record = await cacheManager.loadEventDeliveryRecord(event.id);
         expect(record?.status, EventDeliveryStatus.needsAction);
+      });
+
+      /// The flush reads its targets once, then awaits the cache per target. An
+      /// ack landing in between drops the live policy, so the stale copy must
+      /// not be acted on: parked over the ack, or sent again.
+      Future<void> ackWhileFlushReads() async {
+        final gate = cacheManager.pause = Completer<void>();
+        final flush = pendingDelivery.flushForRelay('wss://relay.example');
+        await cacheManager.paused.future;
+        await pendingDelivery.persistSpecificRelayBroadcastResult(event, [
+          RelayBroadcastResponse(
+            relayUrl: 'wss://relay.example',
+            okReceived: true,
+            broadcastSuccessful: true,
+          ),
+        ]);
+        gate.complete();
+        await flush;
+      }
+
+      test('does not park a target acked while the flush reads it', () async {
+        await enqueueUnder(AuthPolicy.allow(signable()));
+
+        await ackWhileFlushReads();
+
+        final [target] = await cacheManager.loadRelayDeliveryTargets(
+          eventId: event.id,
+        );
+        expect(target.state, RelayDeliveryState.acked);
+        final record = await cacheManager.loadEventDeliveryRecord(event.id);
+        expect(record?.status, EventDeliveryStatus.delivered);
+      });
+
+      test('does not resend a target acked while the flush reads it', () async {
+        await enqueueUnder(const AuthPolicy.never());
+
+        await ackWhileFlushReads();
+
+        expect(broadcast.broadcastedEvents, isEmpty);
+        final [target] = await cacheManager.loadRelayDeliveryTargets(
+          eventId: event.id,
+        );
+        expect(target.state, RelayDeliveryState.acked);
+        expect(target.attemptCount, 1);
       });
 
       test('drops the live policy once every target settled', () async {
@@ -514,34 +560,31 @@ void main() {
       );
     });
 
-    test(
-      'periodic retry forces reconnect for disconnected relays with due targets',
-      () async {
-        final now = Nip01Event.secondsSinceEpoch();
-        await cacheManager.saveRelayDeliveryTarget(
-          RelayDeliveryTarget(
-            eventId: event.id,
-            relayUrl: 'wss://relay.example',
-            reason: RelayDeliveryReason.explicit,
-            state: RelayDeliveryState.pending,
-            attemptCount: 0,
-            lastAttemptAt: now - 60,
-            nextRetryAt: now - 1,
-          ),
-        );
+    test('periodic retry forces reconnect for disconnected relays with due targets', () async {
+      final now = Nip01Event.secondsSinceEpoch();
+      await cacheManager.saveRelayDeliveryTarget(
+        RelayDeliveryTarget(
+          eventId: event.id,
+          relayUrl: 'wss://relay.example',
+          reason: RelayDeliveryReason.explicit,
+          state: RelayDeliveryState.pending,
+          attemptCount: 0,
+          lastAttemptAt: now - 60,
+          nextRetryAt: now - 1,
+        ),
+      );
 
-        await pendingDelivery.retryDueDeliveries(
-          connectedRelayUrls: () => const <String>[],
-          reconnectRelay: (relayUrl) async {
-            reconnectAttempts.add(relayUrl);
-            return true;
-          },
-        );
+      await pendingDelivery.retryDueDeliveries(
+        connectedRelayUrls: () => const <String>[],
+        reconnectRelay: (relayUrl) async {
+          reconnectAttempts.add(relayUrl);
+          return true;
+        },
+      );
 
-        expect(reconnectAttempts, ['wss://relay.example']);
-        expect(broadcast.broadcastedEvents.map((e) => e.id), [event.id]);
-      },
-    );
+      expect(reconnectAttempts, ['wss://relay.example']);
+      expect(broadcast.broadcastedEvents.map((e) => e.id), [event.id]);
+    });
 
     for (final outcome in [
       (
@@ -781,14 +824,16 @@ void main() {
           ),
         );
 
-        await pendingDelivery
-            .persistSpecificRelayBroadcastResult(ephemeralEvent, [
-              RelayBroadcastResponse(
-                relayUrl: 'wss://relay.example',
-                okReceived: true,
-                broadcastSuccessful: true,
-              ),
-            ]);
+        await pendingDelivery.persistSpecificRelayBroadcastResult(
+          ephemeralEvent,
+          [
+            RelayBroadcastResponse(
+              relayUrl: 'wss://relay.example',
+              okReceived: true,
+              broadcastSuccessful: true,
+            ),
+          ],
+        );
 
         expect(await cacheManager.loadEvent(ephemeralEvent.id), isNull);
         expect(
@@ -804,56 +849,55 @@ void main() {
       },
     );
 
-    test(
-      'keeps ephemeral event cached while delivery is not yet terminal',
-      () async {
-        final ephemeralEvent = Nip01Event(
-          id: 'ephemeral-auth',
-          pubKey: 'pubkey',
-          createdAt: 1700000000,
-          kind: 21000,
-          tags: const [],
-          content: 'ephemeral awaiting auth',
-          sig: 'sig',
-        );
-        await cacheManager.saveEvent(ephemeralEvent);
-        await cacheManager.saveEventDeliveryRecord(
-          EventDeliveryRecord(
-            eventId: ephemeralEvent.id,
-            status: EventDeliveryStatus.pending,
-            createdAt: ephemeralEvent.createdAt,
-            updatedAt: ephemeralEvent.createdAt,
-          ),
-        );
-        await cacheManager.saveRelayDeliveryTarget(
-          RelayDeliveryTarget(
-            eventId: ephemeralEvent.id,
+    test('keeps ephemeral event cached while delivery is not yet terminal', () async {
+      final ephemeralEvent = Nip01Event(
+        id: 'ephemeral-auth',
+        pubKey: 'pubkey',
+        createdAt: 1700000000,
+        kind: 21000,
+        tags: const [],
+        content: 'ephemeral awaiting auth',
+        sig: 'sig',
+      );
+      await cacheManager.saveEvent(ephemeralEvent);
+      await cacheManager.saveEventDeliveryRecord(
+        EventDeliveryRecord(
+          eventId: ephemeralEvent.id,
+          status: EventDeliveryStatus.pending,
+          createdAt: ephemeralEvent.createdAt,
+          updatedAt: ephemeralEvent.createdAt,
+        ),
+      );
+      await cacheManager.saveRelayDeliveryTarget(
+        RelayDeliveryTarget(
+          eventId: ephemeralEvent.id,
+          relayUrl: 'wss://relay.example',
+          reason: RelayDeliveryReason.explicit,
+          state: RelayDeliveryState.pending,
+        ),
+      );
+
+      // auth-required is a non-terminal outcome (status -> needsAction), so the
+      // event and its delivery state must survive for a later auth-gated retry.
+      await pendingDelivery.persistSpecificRelayBroadcastResult(
+        ephemeralEvent,
+        [
+          RelayBroadcastResponse(
             relayUrl: 'wss://relay.example',
-            reason: RelayDeliveryReason.explicit,
-            state: RelayDeliveryState.pending,
+            okReceived: false,
+            broadcastSuccessful: false,
+            msg: 'auth-required: need to authenticate',
           ),
-        );
+        ],
+      );
 
-        // auth-required is a non-terminal outcome (status -> needsAction), so the
-        // event and its delivery state must survive for a later auth-gated retry.
-        await pendingDelivery
-            .persistSpecificRelayBroadcastResult(ephemeralEvent, [
-              RelayBroadcastResponse(
-                relayUrl: 'wss://relay.example',
-                okReceived: false,
-                broadcastSuccessful: false,
-                msg: 'auth-required: need to authenticate',
-              ),
-            ]);
-
-        expect(await cacheManager.loadEvent(ephemeralEvent.id), isNotNull);
-        final record = await cacheManager.loadEventDeliveryRecord(
-          ephemeralEvent.id,
-        );
-        expect(record, isNotNull);
-        expect(record!.status, EventDeliveryStatus.needsAction);
-      },
-    );
+      expect(await cacheManager.loadEvent(ephemeralEvent.id), isNotNull);
+      final record = await cacheManager.loadEventDeliveryRecord(
+        ephemeralEvent.id,
+      );
+      expect(record, isNotNull);
+      expect(record!.status, EventDeliveryStatus.needsAction);
+    });
 
     test('signs remote-signer events before broadcasting', () async {
       final unsignedEvent = Nip01Event(
@@ -902,33 +946,30 @@ void main() {
       expect(broadcast.broadcastedEvents.single.sig, 'remote-sig');
     });
 
-    test(
-      'replays pending delivery from serialized record when event row is missing',
-      () async {
-        final serializedRecord = EventDeliveryRecord(
-          eventId: event.id,
-          status: EventDeliveryStatus.pending,
-          createdAt: event.createdAt,
-          updatedAt: event.createdAt,
-          serializedEventJson: Nip01EventModel.fromEntity(event).toJsonString(),
-        );
-        await cacheManager.saveEventDeliveryRecord(serializedRecord);
-        await cacheManager.saveRelayDeliveryTarget(
-          const RelayDeliveryTarget(
-            eventId: 'event-1',
-            relayUrl: 'wss://relay.example',
-            reason: RelayDeliveryReason.explicit,
-          ),
-        );
-        cacheManager.events.remove(event.id);
+    test('replays pending delivery from serialized record when event row is missing', () async {
+      final serializedRecord = EventDeliveryRecord(
+        eventId: event.id,
+        status: EventDeliveryStatus.pending,
+        createdAt: event.createdAt,
+        updatedAt: event.createdAt,
+        serializedEventJson: Nip01EventModel.fromEntity(event).toJsonString(),
+      );
+      await cacheManager.saveEventDeliveryRecord(serializedRecord);
+      await cacheManager.saveRelayDeliveryTarget(
+        const RelayDeliveryTarget(
+          eventId: 'event-1',
+          relayUrl: 'wss://relay.example',
+          reason: RelayDeliveryReason.explicit,
+        ),
+      );
+      cacheManager.events.remove(event.id);
 
-        await pendingDelivery.flushForRelay('wss://relay.example');
+      await pendingDelivery.flushForRelay('wss://relay.example');
 
-        expect(broadcast.broadcastedEvents.map((e) => e.id), [event.id]);
-        final restoredEvent = await cacheManager.loadEvent(event.id);
-        expect(restoredEvent?.content, event.content);
-      },
-    );
+      expect(broadcast.broadcastedEvents.map((e) => e.id), [event.id]);
+      final restoredEvent = await cacheManager.loadEvent(event.id);
+      expect(restoredEvent?.content, event.content);
+    });
 
     test(
       'rejected remote signing becomes needsAction and does not broadcast',
@@ -985,85 +1026,81 @@ void main() {
       },
     );
 
-    test(
-      'timed out signing attempt does not block a later retry forever if the original future never completes',
-      () async {
-        await pendingDelivery.stop();
-        pendingDelivery = PendingBroadcastDelivery(
-          cacheManager: cacheManager,
-          broadcastSender: broadcast,
-          accounts: accounts,
-          signAttemptTimeout: const Duration(milliseconds: 20),
-        );
+    test('timed out signing attempt does not block a later retry forever if the original future never completes', () async {
+      await pendingDelivery.stop();
+      pendingDelivery = PendingBroadcastDelivery(
+        eventStore: cacheManager,
+        eventDeliveryStore: cacheManager,
+        broadcastSender: broadcast,
+        accounts: accounts,
+        signAttemptTimeout: const Duration(milliseconds: 20),
+      );
 
-        final hangingCompleter = Completer<Nip01Event>();
-        var signAttempts = 0;
-        final unsignedEvent = Nip01Event(
-          id: 'event-remote-timeout-stall',
-          pubKey: 'remote-timeout-stall-pubkey',
-          createdAt: 1700000250,
-          kind: Nip01Event.kTextNodeKind,
-          tags: const [],
-          content: 'first sign hangs forever',
-        );
-        final signer = _RemoteTestSigner(
-          pubKey: unsignedEvent.pubKey,
-          onSign: (event) {
-            signAttempts += 1;
-            if (signAttempts == 1) {
-              return hangingCompleter.future;
-            }
-            return Future.value(event.copyWith(sig: 'signed-after-retry'));
-          },
-        );
-        accounts.loginExternalSigner(signer: signer);
+      final hangingCompleter = Completer<Nip01Event>();
+      var signAttempts = 0;
+      final unsignedEvent = Nip01Event(
+        id: 'event-remote-timeout-stall',
+        pubKey: 'remote-timeout-stall-pubkey',
+        createdAt: 1700000250,
+        kind: Nip01Event.kTextNodeKind,
+        tags: const [],
+        content: 'first sign hangs forever',
+      );
+      final signer = _RemoteTestSigner(
+        pubKey: unsignedEvent.pubKey,
+        onSign: (event) {
+          signAttempts += 1;
+          if (signAttempts == 1) {
+            return hangingCompleter.future;
+          }
+          return Future.value(event.copyWith(sig: 'signed-after-retry'));
+        },
+      );
+      accounts.loginExternalSigner(signer: signer);
 
-        await cacheManager.saveEvent(unsignedEvent);
-        await cacheManager.saveEventDeliveryRecord(
-          EventDeliveryRecord(
-            eventId: unsignedEvent.id,
-            status: EventDeliveryStatus.pending,
-            signingState: EventSigningState.pending,
-            createdAt: unsignedEvent.createdAt,
-            updatedAt: unsignedEvent.createdAt,
-            requiresInteractiveSigning: true,
-          ),
-        );
-        await cacheManager.saveRelayDeliveryTarget(
-          const RelayDeliveryTarget(
-            eventId: 'event-remote-timeout-stall',
-            relayUrl: 'wss://relay.example',
-            reason: RelayDeliveryReason.explicit,
-          ),
-        );
+      await cacheManager.saveEvent(unsignedEvent);
+      await cacheManager.saveEventDeliveryRecord(
+        EventDeliveryRecord(
+          eventId: unsignedEvent.id,
+          status: EventDeliveryStatus.pending,
+          signingState: EventSigningState.pending,
+          createdAt: unsignedEvent.createdAt,
+          updatedAt: unsignedEvent.createdAt,
+          requiresInteractiveSigning: true,
+        ),
+      );
+      await cacheManager.saveRelayDeliveryTarget(
+        const RelayDeliveryTarget(
+          eventId: 'event-remote-timeout-stall',
+          relayUrl: 'wss://relay.example',
+          reason: RelayDeliveryReason.explicit,
+        ),
+      );
 
-        await pendingDelivery.flushForRelay('wss://relay.example');
+      await pendingDelivery.flushForRelay('wss://relay.example');
 
-        final afterTimeoutRecord = await cacheManager.loadEventDeliveryRecord(
-          unsignedEvent.id,
-        );
-        expect(
-          afterTimeoutRecord?.signingState,
-          EventSigningState.transientFailure,
-        );
-        expect(signer.signCallCount, 1);
-        expect(broadcast.broadcastedEvents, isEmpty);
+      final afterTimeoutRecord = await cacheManager.loadEventDeliveryRecord(
+        unsignedEvent.id,
+      );
+      expect(
+        afterTimeoutRecord?.signingState,
+        EventSigningState.transientFailure,
+      );
+      expect(signer.signCallCount, 1);
+      expect(broadcast.broadcastedEvents, isEmpty);
 
-        await pendingDelivery.flushForRelay('wss://relay.example');
+      await pendingDelivery.flushForRelay('wss://relay.example');
 
-        final savedEvent = await cacheManager.loadEvent(unsignedEvent.id);
-        final savedRecord = await cacheManager.loadEventDeliveryRecord(
-          unsignedEvent.id,
-        );
+      final savedEvent = await cacheManager.loadEvent(unsignedEvent.id);
+      final savedRecord = await cacheManager.loadEventDeliveryRecord(
+        unsignedEvent.id,
+      );
 
-        expect(signer.signCallCount, 2);
-        expect(savedEvent?.sig, 'signed-after-retry');
-        expect(savedRecord?.signingState, EventSigningState.signed);
-        expect(broadcast.broadcastedEvents.map((e) => e.id), [
-          unsignedEvent.id,
-        ]);
-      },
-    );
+      expect(signer.signCallCount, 2);
+      expect(savedEvent?.sig, 'signed-after-retry');
+      expect(savedRecord?.signingState, EventSigningState.signed);
+      expect(broadcast.broadcastedEvents.map((e) => e.id), [unsignedEvent.id]);
+    });
 
     test(
       'skips network signer attempt while signer transport relays are offline',
@@ -1125,71 +1162,66 @@ void main() {
       },
     );
 
-    test(
-      'transport relay opening retries network signing and immediately flushes connected targets',
-      () async {
-        pendingDelivery.startPeriodicRetry(
-          connectedRelayUrls: () => const <String>{
-            'wss://bunker-relay.example',
-            'wss://target-relay.example',
-          },
-          reconnectRelay: (_) async => false,
-          retryInterval: const Duration(hours: 1),
-        );
-
-        final unsignedEvent = Nip01Event(
-          id: 'event-bunker-online',
-          pubKey: 'bunker-online-pubkey',
-          createdAt: 1700000400,
-          kind: Nip01Event.kTextNodeKind,
-          tags: const [],
-          content: 'online bunker',
-        );
-        final signer = _RemoteTestSigner(
-          pubKey: unsignedEvent.pubKey,
-          requiresSignerNetwork: true,
-          transportRelayUrls: const ['wss://bunker-relay.example'],
-          onSign: (event) async => event.copyWith(sig: 'bunker-sig'),
-        );
-        accounts.loginExternalSigner(signer: signer);
-
-        await cacheManager.saveEvent(unsignedEvent);
-        await cacheManager.saveEventDeliveryRecord(
-          EventDeliveryRecord(
-            eventId: unsignedEvent.id,
-            status: EventDeliveryStatus.pending,
-            signingState: EventSigningState.pending,
-            createdAt: unsignedEvent.createdAt,
-            updatedAt: unsignedEvent.createdAt,
-            requiresInteractiveSigning: true,
-          ),
-        );
-        await cacheManager.saveRelayDeliveryTarget(
-          const RelayDeliveryTarget(
-            eventId: 'event-bunker-online',
-            relayUrl: 'wss://target-relay.example',
-            reason: RelayDeliveryReason.explicit,
-          ),
-        );
-
-        await pendingDelivery.retryInteractiveSigningForTransportRelay(
+    test('transport relay opening retries network signing and immediately flushes connected targets', () async {
+      pendingDelivery.startPeriodicRetry(
+        connectedRelayUrls: () => const <String>{
           'wss://bunker-relay.example',
-        );
+          'wss://target-relay.example',
+        },
+        reconnectRelay: (_) async => false,
+        retryInterval: const Duration(hours: 1),
+      );
 
-        final savedEvent = await cacheManager.loadEvent(unsignedEvent.id);
-        final savedRecord = await cacheManager.loadEventDeliveryRecord(
-          unsignedEvent.id,
-        );
+      final unsignedEvent = Nip01Event(
+        id: 'event-bunker-online',
+        pubKey: 'bunker-online-pubkey',
+        createdAt: 1700000400,
+        kind: Nip01Event.kTextNodeKind,
+        tags: const [],
+        content: 'online bunker',
+      );
+      final signer = _RemoteTestSigner(
+        pubKey: unsignedEvent.pubKey,
+        requiresSignerNetwork: true,
+        transportRelayUrls: const ['wss://bunker-relay.example'],
+        onSign: (event) async => event.copyWith(sig: 'bunker-sig'),
+      );
+      accounts.loginExternalSigner(signer: signer);
 
-        expect(signer.signCallCount, 1);
-        expect(savedEvent?.sig, 'bunker-sig');
-        expect(savedRecord?.signingState, EventSigningState.signed);
-        expect(broadcast.broadcastedEvents.map((e) => e.id), [
-          unsignedEvent.id,
-        ]);
-        expect(broadcast.broadcastedEvents.single.sig, 'bunker-sig');
-      },
-    );
+      await cacheManager.saveEvent(unsignedEvent);
+      await cacheManager.saveEventDeliveryRecord(
+        EventDeliveryRecord(
+          eventId: unsignedEvent.id,
+          status: EventDeliveryStatus.pending,
+          signingState: EventSigningState.pending,
+          createdAt: unsignedEvent.createdAt,
+          updatedAt: unsignedEvent.createdAt,
+          requiresInteractiveSigning: true,
+        ),
+      );
+      await cacheManager.saveRelayDeliveryTarget(
+        const RelayDeliveryTarget(
+          eventId: 'event-bunker-online',
+          relayUrl: 'wss://target-relay.example',
+          reason: RelayDeliveryReason.explicit,
+        ),
+      );
+
+      await pendingDelivery.retryInteractiveSigningForTransportRelay(
+        'wss://bunker-relay.example',
+      );
+
+      final savedEvent = await cacheManager.loadEvent(unsignedEvent.id);
+      final savedRecord = await cacheManager.loadEventDeliveryRecord(
+        unsignedEvent.id,
+      );
+
+      expect(signer.signCallCount, 1);
+      expect(savedEvent?.sig, 'bunker-sig');
+      expect(savedRecord?.signingState, EventSigningState.signed);
+      expect(broadcast.broadcastedEvents.map((e) => e.id), [unsignedEvent.id]);
+      expect(broadcast.broadcastedEvents.single.sig, 'bunker-sig');
+    });
 
     test(
       'non-matching transport relay opening does not retry network signer',
@@ -1310,56 +1342,70 @@ void main() {
       },
     );
 
-    test(
-      'non-network interactive signer transient failure uses faster retry backoff',
-      () async {
-        final unsignedEvent = Nip01Event(
-          id: 'event-local-backoff',
-          pubKey: 'local-backoff-pubkey',
-          createdAt: 1700000700,
-          kind: Nip01Event.kTextNodeKind,
-          tags: const [],
-          content: 'backoff local',
-        );
-        final signer = _RemoteTestSigner(
-          pubKey: unsignedEvent.pubKey,
-          requiresSignerNetwork: false,
-          onSign: (_) => Future.error(Exception('temporary local failure')),
-        );
-        accounts.loginExternalSigner(signer: signer);
+    test('non-network interactive signer transient failure uses faster retry backoff', () async {
+      final unsignedEvent = Nip01Event(
+        id: 'event-local-backoff',
+        pubKey: 'local-backoff-pubkey',
+        createdAt: 1700000700,
+        kind: Nip01Event.kTextNodeKind,
+        tags: const [],
+        content: 'backoff local',
+      );
+      final signer = _RemoteTestSigner(
+        pubKey: unsignedEvent.pubKey,
+        requiresSignerNetwork: false,
+        onSign: (_) => Future.error(Exception('temporary local failure')),
+      );
+      accounts.loginExternalSigner(signer: signer);
 
-        await cacheManager.saveEvent(unsignedEvent);
-        await cacheManager.saveEventDeliveryRecord(
-          EventDeliveryRecord(
-            eventId: unsignedEvent.id,
-            status: EventDeliveryStatus.pending,
-            signingState: EventSigningState.pending,
-            createdAt: unsignedEvent.createdAt,
-            updatedAt: unsignedEvent.createdAt,
-            requiresInteractiveSigning: true,
-          ),
-        );
-        await cacheManager.saveRelayDeliveryTarget(
-          const RelayDeliveryTarget(
-            eventId: 'event-local-backoff',
-            relayUrl: 'wss://target-relay.example',
-            reason: RelayDeliveryReason.explicit,
-          ),
-        );
+      await cacheManager.saveEvent(unsignedEvent);
+      await cacheManager.saveEventDeliveryRecord(
+        EventDeliveryRecord(
+          eventId: unsignedEvent.id,
+          status: EventDeliveryStatus.pending,
+          signingState: EventSigningState.pending,
+          createdAt: unsignedEvent.createdAt,
+          updatedAt: unsignedEvent.createdAt,
+          requiresInteractiveSigning: true,
+        ),
+      );
+      await cacheManager.saveRelayDeliveryTarget(
+        const RelayDeliveryTarget(
+          eventId: 'event-local-backoff',
+          relayUrl: 'wss://target-relay.example',
+          reason: RelayDeliveryReason.explicit,
+        ),
+      );
 
-        await pendingDelivery.flushForRelay('wss://target-relay.example');
+      await pendingDelivery.flushForRelay('wss://target-relay.example');
 
-        final savedRecord = await cacheManager.loadEventDeliveryRecord(
-          unsignedEvent.id,
-        );
+      final savedRecord = await cacheManager.loadEventDeliveryRecord(
+        unsignedEvent.id,
+      );
 
-        expect(savedRecord?.signingState, EventSigningState.transientFailure);
-        expect(savedRecord, isNotNull);
-        expect(savedRecord!.nextSignRetryAt, isNotNull);
-        expect(savedRecord.nextSignRetryAt! - savedRecord.updatedAt, 5);
-      },
-    );
+      expect(savedRecord?.signingState, EventSigningState.transientFailure);
+      expect(savedRecord, isNotNull);
+      expect(savedRecord!.nextSignRetryAt, isNotNull);
+      expect(savedRecord.nextSignRetryAt! - savedRecord.updatedAt, 5);
+    });
   });
+}
+
+/// Holds the first delivery record read while [pause] is set, so a test can
+/// change the cache in the middle of a flush.
+class _PausingCacheManager extends MemCacheManager {
+  Completer<void>? pause;
+  final paused = Completer<void>();
+
+  @override
+  Future<EventDeliveryRecord?> loadEventDeliveryRecord(String eventId) async {
+    if (pause case final gate?) {
+      pause = null;
+      paused.complete();
+      await gate.future;
+    }
+    return super.loadEventDeliveryRecord(eventId);
+  }
 }
 
 class RecordingBroadcastSender extends BroadcastSender {
@@ -1375,7 +1421,7 @@ class RecordingBroadcastSender extends BroadcastSender {
   RecordingBroadcastSender({required MemCacheManager cacheManager})
     : super(
         globalState: GlobalState(),
-        cacheManager: cacheManager,
+        eventStore: cacheManager,
         networkEngine: _ThrowingNetworkEngine(),
         accounts: Accounts(_DummySignerFactory()),
         considerDonePercent: 1,
@@ -1507,11 +1553,10 @@ class _RemoteTestSigner implements EventSigner {
   _RemoteTestSigner({
     required this.pubKey,
     required this.onSign,
-    bool requiresSignerNetwork = false,
+    this._requiresSignerNetwork = false,
     List<String>? transportRelayUrls,
     List<PendingSignerRequest>? pendingRequests,
   }) : _pendingRequests = pendingRequests ?? [],
-       _requiresSignerNetwork = requiresSignerNetwork,
        _transportRelayUrls = transportRelayUrls ?? const [];
 
   @override

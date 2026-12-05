@@ -1,8 +1,10 @@
 import 'dart:async';
 
-import '../../../shared/logger/logger.dart';
+import 'package:ndk_core/shared/logger/logger.dart';
+
 import '../../entities/event_filter.dart';
-import '../../entities/nip_01_event.dart';
+
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 
 /// given a stream  with Nip01 events it tracks the id and adds the one to the provided stream controller \
 /// tracking of the happens in the tracking list
@@ -16,19 +18,16 @@ class StreamResponseCleaner {
 
   int _closedStreams = 0;
 
-  /// -  [trackingSet] a set of ids that are already returned \
-  /// - [inputStreams] a list of streams that are be listened to \
-  /// - [outController] the controller that is used to add the events to \
+  /// -  [_trackingSet] a set of ids that are already returned \
+  /// - [_inputStreams] a list of streams that are be listened to \
+  /// - [_outController] the controller that is used to add the events to \
 
   StreamResponseCleaner({
-    required Set<String> trackingSet,
-    required List<Stream<Nip01Event>> inputStreams,
-    required StreamController<Nip01Event> outController,
-    required List<EventFilter> eventOutFilters,
-  }) : _trackingSet = trackingSet,
-       _outController = outController,
-       _inputStreams = inputStreams,
-       _eventOutFilters = eventOutFilters;
+    required this._trackingSet,
+    required this._inputStreams,
+    required this._outController,
+    required this._eventOutFilters,
+  });
 
   void call() {
     for (final stream in _inputStreams) {

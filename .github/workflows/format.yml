@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  FLUTTER_VERSION: "3.50.1"
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -17,19 +20,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Setup Dart
-        uses: dart-lang/setup-dart@v1
-        with:
-          # Pin to the Dart version bundled with Flutter stable so CI
-          # formatting matches local dev. Unpinned "latest" breaks CI
-          # whenever a new Dart stable changes formatter output.
-          sdk: 3.13.4
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - name: Resolve workspace packages
         run: flutter pub get
+      # `packages/sample-app` and `packages/bc_ur` are not workspace members.
+      # Without their own package config, `dart format` cannot infer their
+      # language versions (3.13 and 3.0) and falls back to the SDK default,
+      # producing different output than a local dev environment.
+      - name: Resolve packages outside the workspace
+        run: |
+          flutter pub get --directory packages/sample-app
+          dart pub get --directory packages/bc_ur
       - name: Check Dart formatting
         run: dart format --set-exit-if-changed --output=none .

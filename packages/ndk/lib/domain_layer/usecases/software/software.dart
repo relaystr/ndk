@@ -1,14 +1,15 @@
 import 'dart:async';
 
-import '../../entities/filter.dart';
-import '../../entities/relay_request_outcome.dart';
+import 'package:ndk_core/domain_layer/entities/filter.dart';
+import 'package:ndk_core/domain_layer/entities/relay_request_outcome.dart';
+
 import '../../entities/software.dart';
 import '../requests/requests.dart';
 
 class Software {
   final Requests _requests;
 
-  Software({required Requests requests}) : _requests = requests;
+  Software({required this._requests});
 
   Future<SoftwareApp?> getApp({
     required SoftwareAppRef app,
