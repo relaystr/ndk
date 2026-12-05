@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796506612636,
+  "lastUpdate": 1796506995605,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3304,6 +3304,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1323970,
             "range": "1317366-1333590",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "frnandu@atomicmail.io",
+            "name": "fmar",
+            "username": "frnandu"
+          },
+          "committer": {
+            "email": "frnandu@atomicmail.io",
+            "name": "fmar",
+            "username": "frnandu"
+          },
+          "distinct": true,
+          "id": "36dd840f9948e2134a7ba74c6b25243e6b36463f",
+          "message": "wallet allod support",
+          "timestamp": "2026-12-05T22:41:10+01:00",
+          "tree_id": "814161d7336c423c5f92fc96ad4fc57421786f71",
+          "url": "https://github.com/relaystr/ndk/commit/36dd840f9948e2134a7ba74c6b25243e6b36463f"
+        },
+        "date": 1796506992957,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 48004.8,
+            "range": "47844-50791",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1514530,
+            "range": "1509114-1526968",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
