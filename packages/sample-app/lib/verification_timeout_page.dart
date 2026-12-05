@@ -48,18 +48,17 @@ enum _VerifierChoice {
   const _VerifierChoice(this.label);
 
   bool get available => switch (this) {
-        _VerifierChoice.rust => !kIsWeb,
-        _VerifierChoice.web => kIsWeb,
-        _ => true,
-      };
+    _VerifierChoice.rust => !kIsWeb,
+    _VerifierChoice.web => kIsWeb,
+    _ => true,
+  };
 
   EventVerifier create() => switch (this) {
-        _VerifierChoice.bip340Isolate => Bip340EventVerifier(),
-        _VerifierChoice.bip340MainThread =>
-          Bip340EventVerifier(useIsolate: false),
-        _VerifierChoice.rust => RustEventVerifier(),
-        _VerifierChoice.web => WebEventVerifier(),
-      };
+    _VerifierChoice.bip340Isolate => Bip340EventVerifier(),
+    _VerifierChoice.bip340MainThread => Bip340EventVerifier(useIsolate: false),
+    _VerifierChoice.rust => RustEventVerifier(),
+    _VerifierChoice.web => WebEventVerifier(),
+  };
 }
 
 /// Runs a query whose timeout fires before verification can keep up, then
@@ -226,8 +225,9 @@ class _VerificationTimeoutPageState extends State<VerificationTimeoutPage> {
                 if (c.available)
                   DropdownMenuItem(value: c, child: Text(c.label)),
             ],
-            onChanged:
-                _running ? null : (c) => setState(() => _choice = c ?? _choice),
+            onChanged: _running
+                ? null
+                : (c) => setState(() => _choice = c ?? _choice),
           ),
           const SizedBox(height: 16),
           ElevatedButton(
@@ -254,8 +254,8 @@ class _VerificationTimeoutPageState extends State<VerificationTimeoutPage> {
                       v.timedOutAt == null
                           ? (_running ? 'not yet' : 'no (raise limit)')
                           : 'yes, at ${_ms(v.timedOutAt)} '
-                              '(${v.timedOutAt!.inMilliseconds - _timeoutMs} '
-                              'ms late)',
+                                '(${v.timedOutAt!.inMilliseconds - _timeoutMs} '
+                                'ms late)',
                     ),
                     _row('Query ended', _ms(_queryEndedAt)),
                     _row('Events returned', '$_returned'),
@@ -268,10 +268,7 @@ class _VerificationTimeoutPageState extends State<VerificationTimeoutPage> {
                       highlight: leaked > 0,
                     ),
                     _row('Finished after timeout', '${v.finishedAfterTimeout}'),
-                    _row(
-                      'Last verify started',
-                      _sinceTimeout(v.lastStartedAt),
-                    ),
+                    _row('Last verify started', _sinceTimeout(v.lastStartedAt)),
                     _row(
                       'Last verify finished',
                       _sinceTimeout(v.lastFinishedAt),
