@@ -23,7 +23,7 @@ import 'package:test/test.dart';
 
 void main() {
   group('PendingBroadcastDelivery', () {
-    late MemCacheManager cacheManager;
+    late _PausingCacheManager cacheManager;
     late RecordingBroadcastSender broadcast;
     late PendingBroadcastDelivery pendingDelivery;
     late Accounts accounts;
@@ -31,7 +31,7 @@ void main() {
     late List<String> reconnectAttempts;
 
     setUp(() async {
-      cacheManager = MemCacheManager();
+      cacheManager = _PausingCacheManager();
       broadcast = RecordingBroadcastSender(cacheManager: cacheManager);
       accounts = Accounts(_DummySignerFactory());
       pendingDelivery = PendingBroadcastDelivery(
@@ -202,6 +202,50 @@ void main() {
 
         final record = await cacheManager.loadEventDeliveryRecord(event.id);
         expect(record?.status, EventDeliveryStatus.needsAction);
+      });
+
+      /// The flush reads its targets once, then awaits the cache per target. An
+      /// ack landing in between drops the live policy, so the stale copy must
+      /// not be acted on: parked over the ack, or sent again.
+      Future<void> ackWhileFlushReads() async {
+        final gate = cacheManager.pause = Completer<void>();
+        final flush = pendingDelivery.flushForRelay('wss://relay.example');
+        await cacheManager.paused.future;
+        await pendingDelivery.persistSpecificRelayBroadcastResult(event, [
+          RelayBroadcastResponse(
+            relayUrl: 'wss://relay.example',
+            okReceived: true,
+            broadcastSuccessful: true,
+          ),
+        ]);
+        gate.complete();
+        await flush;
+      }
+
+      test('does not park a target acked while the flush reads it', () async {
+        await enqueueUnder(AuthPolicy.allow(signable()));
+
+        await ackWhileFlushReads();
+
+        final [target] = await cacheManager.loadRelayDeliveryTargets(
+          eventId: event.id,
+        );
+        expect(target.state, RelayDeliveryState.acked);
+        final record = await cacheManager.loadEventDeliveryRecord(event.id);
+        expect(record?.status, EventDeliveryStatus.delivered);
+      });
+
+      test('does not resend a target acked while the flush reads it', () async {
+        await enqueueUnder(const AuthPolicy.never());
+
+        await ackWhileFlushReads();
+
+        expect(broadcast.broadcastedEvents, isEmpty);
+        final [target] = await cacheManager.loadRelayDeliveryTargets(
+          eventId: event.id,
+        );
+        expect(target.state, RelayDeliveryState.acked);
+        expect(target.attemptCount, 1);
       });
 
       test('drops the live policy once every target settled', () async {
@@ -1345,6 +1389,23 @@ void main() {
       expect(savedRecord.nextSignRetryAt! - savedRecord.updatedAt, 5);
     });
   });
+}
+
+/// Holds the first delivery record read while [pause] is set, so a test can
+/// change the cache in the middle of a flush.
+class _PausingCacheManager extends MemCacheManager {
+  Completer<void>? pause;
+  final paused = Completer<void>();
+
+  @override
+  Future<EventDeliveryRecord?> loadEventDeliveryRecord(String eventId) async {
+    if (pause case final gate?) {
+      pause = null;
+      paused.complete();
+      await gate.future;
+    }
+    return super.loadEventDeliveryRecord(eventId);
+  }
 }
 
 class RecordingBroadcastSender extends BroadcastSender {
