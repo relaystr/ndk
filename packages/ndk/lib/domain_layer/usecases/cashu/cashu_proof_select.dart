@@ -44,10 +44,9 @@ class CashuProofSelect {
   final CashuKeyDerivation _cashuSeedSecretGenerator;
 
   CashuProofSelect({
-    required CashuRepo cashuRepo,
-    required CashuKeyDerivation cashuSeedSecretGenerator,
-  }) : _cashuRepo = cashuRepo,
-       _cashuSeedSecretGenerator = cashuSeedSecretGenerator;
+    required this._cashuRepo,
+    required this._cashuSeedSecretGenerator,
+  });
 
   /// Find keyset by ID from list
   static CahsuKeyset? _findKeysetById(

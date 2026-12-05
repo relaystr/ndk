@@ -8,12 +8,12 @@ import 'package:bip340/bip340.dart';
 import 'package:ndk/domain_layer/usecases/bunkers/models/bunker_request.dart';
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
-import 'package:ndk/shared/nips/nip01/helpers.dart';
-import 'package:ndk/shared/nips/nip01/key_pair.dart';
+import 'package:ndk_core/shared/nips/nip01/helpers.dart';
+import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:ndk/shared/nips/nip09/deletion.dart';
-import 'package:ndk/shared/nips/nip77/negentropy.dart';
-import 'package:ndk/shared/nips/nip04/nip04.dart';
-import 'package:ndk/shared/nips/nip44/nip44.dart';
+import 'package:ndk_core/shared/nips/nip77/negentropy.dart';
+import 'package:ndk_core/shared/nips/nip04/nip04.dart';
+import 'package:ndk_core/shared/nips/nip44/nip44.dart';
 
 class MockRelay {
   static final Random _random = Random.secure();
@@ -242,7 +242,7 @@ class MockRelay {
 
   MockRelay({
     required this.name,
-    Map<KeyPair, Nip65>? nip65s,
+    this._nip65s,
     this.signEvents = true,
     this.requireAuthForRequests = false,
     this.requireAuthForEvents = false,
@@ -262,8 +262,7 @@ class MockRelay {
     this.silenceFirstAuths = 0,
     this.ignoreRequests = false,
     int? explicitPort,
-  }) : _nip65s = nip65s,
-       _explicitPort = explicitPort,
+  }) : _explicitPort = explicitPort,
        _port = explicitPort ?? _pickRandomPort();
 
   Future<void> startServer({

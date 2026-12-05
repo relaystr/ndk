@@ -1,0 +1,50 @@
+import '../../../domain_layer/entities/auth_policy.dart';
+import '../../../domain_layer/entities/filter.dart';
+import '../../../domain_layer/entities/nip_01_event.dart';
+import '../../../domain_layer/entities/relay_connection_key.dart';
+
+/// One REQ executed by the request pipeline.
+class PipelineRelayRequest {
+  final String requestId;
+  final String planVersion;
+  final int subrequestIndex;
+  final int subrequestTotal;
+  final String wireId;
+  final RelayConnectionKey key;
+  final List<Filter> filters;
+  final AuthPolicy? auth;
+
+  /// Queries are considered ended on EOSE; subscriptions are not.
+  final bool closeOnEose;
+
+  final void Function(Nip01Event event, String relayUrl) onEvent;
+  final void Function(String relayUrl) onEose;
+  final void Function(String? message, String relayUrl) onClosed;
+  final void Function(Object? error, String relayUrl) onError;
+
+  /// True once the relay ended this subscription, so local teardown must not
+  /// send a redundant CLOSE.
+  bool endedByRelay = false;
+
+  /// Number of auth-required CLOSED retries already attempted.
+  int authRetries;
+
+  PipelineRelayRequest({
+    required this.requestId,
+    required this.planVersion,
+    required this.subrequestIndex,
+    required this.subrequestTotal,
+    required this.wireId,
+    required this.key,
+    required this.filters,
+    required this.auth,
+    required this.closeOnEose,
+    required this.onEvent,
+    required this.onEose,
+    required this.onClosed,
+    required this.onError,
+    this.authRetries = 0,
+  });
+
+  String get relayUrl => key.url;
+}

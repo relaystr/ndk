@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
@@ -1532,9 +1532,8 @@ class _NWalletCardState extends State<NWalletCard>
       final canRefreshBalance =
           widget.wallet is LnBitsWallet ||
           (widget.wallet is NwcWallet &&
-              _nwcPermissions(
-                widget.wallet as NwcWallet,
-              ).contains(NwcMethod.GET_BALANCE.name));
+              _nwcPermissions(widget.wallet as NwcWallet)
+                  .contains(NwcMethod.GET_BALANCE.name));
       if (canRefreshBalance) {
         await widget.ndkFlutter.ndk.wallets
             .refreshBalance(walletId)

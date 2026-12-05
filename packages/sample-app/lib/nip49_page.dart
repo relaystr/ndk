@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
-import 'package:ndk/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 
 class Nip49Page extends StatefulWidget {
   const Nip49Page({super.key});
@@ -37,8 +37,9 @@ class _Nip49PageState extends State<Nip49Page> {
   }
 
   void _generatePrivateKey() {
-    _privateKeyController.text =
-        Nip19.encodePrivateKey(Bip340.generatePrivateKey().privateKey!);
+    _privateKeyController.text = Nip19.encodePrivateKey(
+      Bip340.generatePrivateKey().privateKey!,
+    );
   }
 
   Future<void> _encrypt() async {

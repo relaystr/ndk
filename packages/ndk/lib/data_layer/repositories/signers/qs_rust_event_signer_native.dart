@@ -4,9 +4,10 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
-import '../../../domain_layer/entities/nip_01_event.dart';
-import '../../../domain_layer/entities/pending_signer_request.dart';
-import '../../../domain_layer/repositories/event_signer.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/pending_signer_request.dart';
+import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
+
 import '../../../src/rust_lib.dart' as rust_lib;
 
 /// Holds an ML-DSA keypair (public key + full keypair bytes for signing).
@@ -36,8 +37,7 @@ class QsRustEventSigner implements EventSigner {
   /// Creates a [QsRustEventSigner] from an existing [QsKeypair].
   ///
   /// Use [QsRustEventSigner.generate] to create a new keypair first.
-  QsRustEventSigner({required QsKeypair keypair, this.level = 87})
-    : _keypair = keypair;
+  QsRustEventSigner({required this._keypair, this.level = 87});
 
   @override
   bool get requiresInteractiveSigning => false;

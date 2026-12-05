@@ -1,6 +1,8 @@
 import '../../entities/cashu/cashu_mint_recommendation.dart';
-import '../../entities/filter.dart';
-import '../../entities/nip_01_event.dart';
+
+import 'package:ndk_core/domain_layer/entities/filter.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+
 import '../requests/requests.dart';
 
 /// Discovers and ranks Cashu mints using NIP-87 announcements and reviews.
@@ -21,9 +23,9 @@ class CashuMintRecommendations {
   Future<List<CashuMintRecommendation>>? _inFlight;
 
   CashuMintRecommendations({
-    required Requests requests,
+    required this._requests,
     this.cacheDuration = const Duration(minutes: 15),
-  }) : _requests = requests;
+  });
 
   /// Returns recommendations ordered by review count, then average rating.
   ///

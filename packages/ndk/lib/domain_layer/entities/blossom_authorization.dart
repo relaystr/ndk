@@ -1,4 +1,5 @@
-import 'nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+
 import 'signer_request_cancelled_exception.dart';
 
 /// Signs the kind 24242 event an operation authorises itself with.
@@ -112,12 +113,11 @@ class BlossomAuthorizationOnRefusal extends BlossomAuthorization {
 
   final Set<String> _refusedBy = {};
 
-  /// signs with [sign] the first time a server [consent] agrees to refuses
+  /// signs with [sign] the first time a server [_consent] agrees to refuses
   BlossomAuthorizationOnRefusal(
     BlossomAuthorizationSigner sign, {
-    BlossomAuthorizationConsent? consent,
-  }) : _sign = sign,
-       _consent = consent;
+    this._consent,
+  }) : _sign = sign;
 
   @override
   Nip01Event? get upfront => null;

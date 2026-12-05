@@ -1,10 +1,13 @@
 import 'dart:async';
 
-import '../../entities/nip_01_event.dart';
-import '../../../shared/logger/logger.dart';
-import '../../entities/filter.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/shared/logger/logger.dart';
+import 'package:ndk_core/domain_layer/entities/filter.dart';
+
 import '../../entities/request_response.dart';
-import '../../repositories/event_signer.dart';
+
+import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
+
 import '../lnurl/lnurl.dart';
 import '../nwc/nwc.dart';
 import '../nwc/nwc_connection.dart';
@@ -21,10 +24,7 @@ class Zaps {
   final Lnurl _lnurl;
 
   /// .
-  Zaps({required Requests requests, required Nwc nwc, required Lnurl lnurl})
-    : _requests = requests,
-      _nwc = nwc,
-      _lnurl = lnurl;
+  Zaps({required this._requests, required this._nwc, required this._lnurl});
 
   /// creates an invoice with an optional zap request encoded if signer, pubKey & relays are non empty
   Future<InvoiceResponse?> fetchInvoice({
