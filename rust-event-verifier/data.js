@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796381974712,
+  "lastUpdate": 1796506612636,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3266,6 +3266,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1631780,
             "range": "1620876-1640684",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "frnandu@atomicmail.io",
+            "name": "frnandu",
+            "username": "frnandu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0be5300b444bf546749c798f3728b47135a2c126",
+          "message": "Merge pull request #970 from relaystr/fix/master-ci-after-966-967\n\nfix: restore master build after #966 and #967",
+          "timestamp": "2026-12-05T22:35:14+01:00",
+          "tree_id": "6e19cf4f66a5b92f677ec31280fe16d1a5d98b59",
+          "url": "https://github.com/relaystr/ndk/commit/0be5300b444bf546749c798f3728b47135a2c126"
+        },
+        "date": 1796506610850,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 42664.8,
+            "range": "42541-45118",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1323970,
+            "range": "1317366-1333590",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
