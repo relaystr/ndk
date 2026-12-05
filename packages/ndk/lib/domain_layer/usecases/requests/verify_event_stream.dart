@@ -20,6 +20,13 @@ class VerifyEventStream {
   final VerifiedEventMemCache _cache;
 
   bool _cancelled = false;
+  int _received = 0;
+  int _settled = 0;
+
+  /// Whether every event received so far has been through verification.
+  /// False while verifications are running, and for good once the stream was
+  /// cancelled with events not verified yet: those were never delivered.
+  bool get verifiedAllReceived => _settled == _received;
 
   /// How long verification may hold the thread before letting timers (the
   /// request timeout), UI frames and socket reads run.
@@ -36,10 +43,12 @@ class VerifyEventStream {
   }) : _cache = verifiedEventCache ?? VerifiedEventMemCache();
 
   Stream<Nip01Event> call() {
-    var verified = unverifiedStreamInput.flatMap(
-      (event) => Stream.fromFuture(_verifyEventDeduped(event)),
-      maxConcurrent: maxConcurrent,
-    );
+    var verified = unverifiedStreamInput
+        .doOnData((_) => _received++)
+        .flatMap(
+          (event) => Stream.fromFuture(_verifyEventDeduped(event)),
+          maxConcurrent: maxConcurrent,
+        );
     // cancelling flatMap clears the events it queued past maxConcurrent
     final cancel = cancelSignal;
     if (cancel != null) {
@@ -75,7 +84,14 @@ class VerifyEventStream {
     await _takeTurn();
     // events already handed out before the request was cancelled
     if (_cancelled) return null;
+    try {
+      return await _verify(data);
+    } finally {
+      _settled++;
+    }
+  }
 
+  Future<Nip01Event?> _verify(Nip01Event data) async {
     // Never reuse verification state for an id that does not match the
     // incoming payload. This is intentionally done before signature lookup.
     if (!Nip01Utils.isIdValid(data)) {
