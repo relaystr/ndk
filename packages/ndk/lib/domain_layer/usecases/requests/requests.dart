@@ -474,11 +474,14 @@ class Requests {
     };
 
     // register event verification - removes invalid events from the stream
-    final verifiedNetworkStream = VerifyEventStream(
+    final verifyEventStream = VerifyEventStream(
       unverifiedStreamInput: state.networkController.stream,
       eventVerifier: _eventVerifier,
       verifiedEventCache: _verifiedEventIds,
-    )();
+      // stop verifying once the request timed out or was closed
+      cancelSignal: state.aborted,
+    );
+    final verifiedNetworkStream = verifyEventStream();
 
     final preparedNetworkStream = _prepareNetworkStream(
       verifiedNetworkStream,
@@ -513,6 +516,9 @@ class Requests {
     // network stream has been fully drained. Closing on networkController.done
     // would run before verification finished pushing events downstream.
     state.controller.done.then((_) {
+      // a request closed early drops the events it had not verified yet, and
+      // those were never stored: claim no coverage rather than claim theirs
+      if (!verifyEventStream.verifiedAllReceived) return;
       _recordFetchedRanges(state, oldestNetworkEventByRelay);
     });
 

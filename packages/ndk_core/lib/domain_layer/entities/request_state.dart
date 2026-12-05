@@ -463,8 +463,16 @@ class RequestState implements TimeoutPausable {
     networkController.close();
   }
 
+  final Completer<void> _aborted = Completer<void>();
+
+  /// Completes when the request is ended early by [close], on its timeout or
+  /// when the subscription is closed. A request that ends on the relays does
+  /// not complete it, so its events are still verified and delivered.
+  Future<void> get aborted => _aborted.future;
+
   /// closes all streams
   Future<void> close() async {
+    if (!_aborted.isCompleted) _aborted.complete();
     cancelTimeout();
     await networkController.close();
     await cacheController.close();
