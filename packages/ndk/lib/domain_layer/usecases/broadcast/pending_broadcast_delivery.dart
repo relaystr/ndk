@@ -627,7 +627,7 @@ class PendingBroadcastDelivery {
 
   /// The stored state of [target] now, or null when it is gone.
   Future<RelayDeliveryTarget?> _reloadTarget(RelayDeliveryTarget target) async {
-    final targets = await _cacheManager.loadRelayDeliveryTargets(
+    final targets = await _eventDeliveryStore.loadRelayDeliveryTargets(
       eventId: target.eventId,
     );
     for (final candidate in targets) {
