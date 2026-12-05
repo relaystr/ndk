@@ -67,6 +67,26 @@ The client keeps its generated secret locally, verifies any returned `state` tag
 discovers the wallet-service public key from its kind `13194` info event, and honors any
 wallet-service `relay` tag.
 
+Allod uses the same NWC-08 flow with its branded `nostr+walletauth+allod://` scheme
+(`NwcWalletAuthCoordinator.connectAllod`). It opens the first installed build of
+`kAllodAndroidPackages` (`me.allod`, then the debug build `me.allod.debug`). Allod asks its
+wallet service to create the connection and, when the app's `return_to` is set, opens it
+with `relay_url`, `wallet_pubkey` and `state`. Without the app, or on web and desktop, the
+request is shown as a QR code to scan from Allod's Send screen, with a link to
+[allod.me](https://allod.me) for running a node and getting the app. Allod also handles
+the NWC-07 one-click connect (`nostrnwc://connect`), so it is listed there too.
+
+On Android 11 and later, an app only sees other apps it declares. Add a `<queries>` block
+to your AndroidManifest so the wallet buttons can find installed wallets:
+
+```xml
+<queries>
+    <package android:name="me.allod" />
+    <package android:name="me.allod.debug" />
+    <package android:name="com.getalby.mobile" />
+</queries>
+```
+
 Wallet-auth requests include `state`. For compatibility with deployed Alby implementations,
 responses and info events may omit it; a present but mismatched state is always rejected.
 Separate-phone QR requests omit `return_to` because no same-device callback is possible.

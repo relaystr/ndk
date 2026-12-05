@@ -211,4 +211,33 @@ void main() {
     expect(errors.single, isA<StateError>());
     expect(request.endedByRelay, isTrue);
   });
+
+  test('waitForRequestSent covers live subscriptions after EOSE', () async {
+    final request = binding(
+      wireId: 'pool-live',
+      events: [],
+      eoses: [],
+      errors: [],
+      closeOnEose: false,
+    );
+    pool.register(request);
+    final waiting = pool.waitForRequestSent(
+      'request',
+      const Duration(seconds: 1),
+    );
+    expect(await pool.sendReq(request), isNull);
+    await waiting;
+
+    // NWC reuses its response subscription for every request: EOSE must not
+    // make it look unsent.
+    factory.transports.single.emit(jsonEncode(['EOSE', 'pool-live']));
+    await flush();
+    await pool.waitForRequestSent('request', const Duration(milliseconds: 50));
+
+    pool.unregister('pool-live');
+    await expectLater(
+      pool.waitForRequestSent('request', const Duration(milliseconds: 50)),
+      throwsA(isA<TimeoutException>()),
+    );
+  });
 }

@@ -312,6 +312,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+  testWidgets('desktop wallet chooser offers Allod QR connection', (
+    tester,
+  ) async {
+    final l10n = await openWalletInput(tester);
+    await tester.tap(find.text(l10n.chooseWallet));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.allodOption));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.walletConnectionFinishIn('Allod')), findsOneWidget);
+    expect(find.text(l10n.allodQrScanInstructions), findsOneWidget);
+    expect(
+      find.text(l10n.walletAppInfoLink('Allod', 'allod.me')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(l10n.cancel).last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('web presets preserve host callback and provider discovery', (
     tester,
   ) async {

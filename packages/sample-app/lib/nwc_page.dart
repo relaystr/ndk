@@ -161,7 +161,8 @@ class NwcPageState extends State<NwcPage> with WidgetsBindingObserver {
   }
 
   void _processProtocolUrl(String url) async {
-    print('NWC Page: Protocol URL received: $url');
+    // Only the scheme and path: an NWC-07 callback carries a connection secret.
+    print('NWC Page: Protocol URL received: ${_withoutQuery(url)}');
 
     if (url.startsWith("ndk://nwc") && // Check if it's our NIP-47 callback
         _pendingDiscoveryRelayUrl != null &&
@@ -247,7 +248,7 @@ class NwcPageState extends State<NwcPage> with WidgetsBindingObserver {
             'nostr+walletconnect://$walletNwcServicePubkey?relay=${Uri.encodeComponent(nwcRelayForConnectionUri)}&secret=$appNwcPrivateKeyForSecret';
 
         print(
-          'Constructed NWC connection URI (as per explicit instructions): $constructedNwcUri',
+          'Constructed NWC connection URI for $walletNwcServicePubkey via $nwcRelayForConnectionUri',
         );
 
         setState(() {
@@ -294,7 +295,7 @@ class NwcPageState extends State<NwcPage> with WidgetsBindingObserver {
       }
     } else {
       print(
-        'Received unhandled protocol URL or missing pending NIP-47 auth state: $url',
+        'Received unhandled protocol URL or missing pending NIP-47 auth state: ${_withoutQuery(url)}',
       );
     }
   }
@@ -1087,3 +1088,6 @@ class NwcPageState extends State<NwcPage> with WidgetsBindingObserver {
         );
   }
 }
+
+/// [url] without its query and fragment, which may hold secrets, for logs.
+String _withoutQuery(String url) => url.split(RegExp('[?#]')).first;

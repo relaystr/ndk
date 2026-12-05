@@ -1204,6 +1204,18 @@ class AppLocalizationsPt extends AppLocalizations {
       'No Alby Go, toque em «Enviar» e depois leia este código QR.';
 
   @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'No Allod, toque em «Enviar» e depois leia este código QR.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Novo no $walletName? Execute um nó e obtenha a app em $site';
+  }
+
+  @override
   String get manualOption => 'Manual';
 
   @override
@@ -3054,6 +3066,18 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get albyGoQrScanInstructions =>
       'No Alby Go, toque em “Enviar” e escaneie este código QR.';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'No Allod, toque em “Enviar” e depois escaneie este código QR.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Novo no $walletName? Rode um nó e baixe o app em $site';
+  }
 
   @override
   String get manualOption => 'Manual';

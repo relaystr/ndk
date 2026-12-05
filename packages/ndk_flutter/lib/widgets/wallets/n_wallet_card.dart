@@ -300,6 +300,8 @@ class _NWalletCardState extends State<NWalletCard>
         widget.wallet.canReceive &&
         !widget.wallet.canSend;
     final bool isWalletUnavailable = !_isWalletAvailable;
+    final bool isAllod =
+        isNwc && (widget.wallet as NwcWallet).providerId == kAllodProviderId;
 
     final String walletName;
     if (isCashu) {
@@ -364,6 +366,8 @@ class _NWalletCardState extends State<NWalletCard>
             .withLightness((hsl.lightness + 0.2).clamp(0.0, 1.0))
             .toColor();
         gradientColors = [color, lighterColor];
+      } else if (isAllod) {
+        gradientColors = kAllodGradientColors;
       } else {
         gradientColors = _getDefaultGradientColors(
           isCashu,
@@ -447,7 +451,18 @@ class _NWalletCardState extends State<NWalletCard>
     // Build background widget
     final Widget backgroundWidget =
         iconConfig.backgroundWidget ??
-        (isLnBits
+        (isAllod
+            // Allod's A as the watermark, in place of the NWC plug.
+            ? Image.asset(
+                'assets/images/allod_glyph.png',
+                package: 'ndk_flutter',
+                width: iconConfig.backgroundSize,
+                height: iconConfig.backgroundSize,
+                color: Colors.white.withAlpha(
+                  (iconConfig.backgroundOpacity * 255).round(),
+                ),
+              )
+            : isLnBits
             ? Opacity(
                 opacity: iconConfig.backgroundOpacity,
                 child: NLnBitsIcon(size: iconConfig.backgroundSize),

@@ -2389,6 +2389,24 @@ abstract class AppLocalizations {
   /// **'In Alby Go, tap Send, then scan this QR code.'**
   String get albyGoQrScanInstructions;
 
+  /// Label for the Allod wallet option
+  ///
+  /// In en, this message translates to:
+  /// **'Allod'**
+  String get allodOption;
+
+  /// Instructions shown beside the Allod wallet authorization QR code
+  ///
+  /// In en, this message translates to:
+  /// **'In Allod, tap Send, then scan this QR code.'**
+  String get allodQrScanInstructions;
+
+  /// Link shown with a wallet's QR code when its app is not installed
+  ///
+  /// In en, this message translates to:
+  /// **'New to {walletName}? Run a node and get the app at {site}'**
+  String walletAppInfoLink(String walletName, String site);
+
   /// Label for manual connection option
   ///
   /// In en, this message translates to:

@@ -1179,6 +1179,18 @@ class AppLocalizationsJa extends AppLocalizations {
       'Alby Goで「送信」をタップして、このQRコードをスキャンしてください。';
 
   @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'Allod で「送金」をタップし、この QR コードをスキャンしてください。';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return '$walletName は初めてですか？ノードの運用とアプリの入手は $site へ';
+  }
+
+  @override
   String get manualOption => '手動';
 
   @override

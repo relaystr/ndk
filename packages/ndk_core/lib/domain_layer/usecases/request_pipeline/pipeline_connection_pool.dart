@@ -46,6 +46,11 @@ class PipelineRelayPool {
   final Map<RelayConnectionKey, Timer> _reconnectTimers = {};
 
   final Map<String, PipelineRelayRequest> _requests = {};
+  final Map<String, Set<Completer<void>>> _requestSentWaiters = {};
+
+  /// Wire ids whose REQ went out. Unlike `openRequestIds` (cleared on EOSE), a
+  /// live subscription stays here until it is unregistered or the relay ends it.
+  final Set<String> _sentWireIds = {};
   final Map<String, bool> _retiredWireIds = {};
   static const int _maxRetiredWireIds = 1024;
 
@@ -71,6 +76,7 @@ class PipelineRelayPool {
 
   void unregister(String wireId) {
     _requests.remove(wireId);
+    _sentWireIds.remove(wireId);
     _retiredWireIds.remove(wireId);
     _retiredWireIds[wireId] = true;
     while (_retiredWireIds.length > _maxRetiredWireIds) {
@@ -83,6 +89,47 @@ class PipelineRelayPool {
   List<PipelineRelayRequest> forRequest(String requestId) => _requests.values
       .where((request) => request.requestId == requestId)
       .toList();
+
+  /// Waits until a REQ of request [requestId] is sent on a connected relay
+  /// (the pipeline's counterpart of `RelayManager.waitForRequestSent`, which
+  /// NWC uses before publishing a request whose response it must not miss).
+  Future<void> waitForRequestSent(String requestId, Duration timeout) async {
+    if (_isSent(requestId)) return;
+    final waiter = Completer<void>();
+    _requestSentWaiters.putIfAbsent(requestId, () => {}).add(waiter);
+    try {
+      await waiter.future.timeout(
+        timeout,
+        onTimeout: () => throw TimeoutException(
+          'NWC response subscription was not sent',
+          timeout,
+        ),
+      );
+    } finally {
+      final waiters = _requestSentWaiters[requestId];
+      waiters?.remove(waiter);
+      if (waiters != null && waiters.isEmpty) {
+        _requestSentWaiters.remove(requestId);
+      }
+    }
+  }
+
+  bool _isSent(String requestId) => _requests.values.any((request) {
+    if (request.requestId != requestId || request.endedByRelay) return false;
+    final connection = _connections[request.key];
+    return connection != null &&
+        connection.isConnected &&
+        _sentWireIds.contains(request.wireId);
+  });
+
+  void _markSent(PipelineRelayRequest request) {
+    _sentWireIds.add(request.wireId);
+    for (final waiter
+        in _requestSentWaiters.remove(request.requestId) ??
+            <Completer<void>>{}) {
+      if (!waiter.isCompleted) waiter.complete();
+    }
+  }
 
   /// Opens or reuses a connection for [key]. An authenticated key stays
   /// authenticated across reconnect; this pool never silently downgrades it.
@@ -204,6 +251,7 @@ class PipelineRelayPool {
         ),
       );
       connection.stats.openRequestIds.add(request.wireId);
+      _markSent(request);
       return null;
     } catch (e) {
       return '$e';
@@ -381,6 +429,7 @@ class PipelineRelayPool {
             )
             .then((_) {
               connection.stats.openRequestIds.add(request.wireId);
+              _markSent(request);
             })
             .catchError((Object _) {}),
       );

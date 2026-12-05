@@ -548,8 +548,9 @@ class _ManualWalletInputDialogState extends State<_ManualWalletInputDialog> {
     };
   }
 
-  Future<void> _connectWalletApp() async {
-    final connect = widget.connectWalletApp;
+  Future<void> _connectWalletApp() => _launch(widget.connectWalletApp);
+
+  Future<void> _launch(Future<void> Function()? connect) async {
     if (connect == null || _isLaunchingWallet) return;
     setState(() => _isLaunchingWallet = true);
     try {
@@ -858,6 +859,18 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
     return null;
   }
 
+  WalletScannerConnectionOption? _optionOfKind(
+    WalletScannerConnectionKind kind,
+  ) {
+    for (final option in configuration.connectionOptions) {
+      if (option.kind == kind) return option;
+    }
+    return null;
+  }
+
+  WalletScannerConnectionOption? get _allodOption =>
+      _optionOfKind(WalletScannerConnectionKind.allod);
+
   WalletScannerConnectionOption? get _installedWalletOption {
     for (final option in configuration.connectionOptions) {
       if (option.kind == WalletScannerConnectionKind.installedWallet) {
@@ -890,8 +903,16 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
     }
   }
 
-  Future<void> _connectCoinos(BuildContext context) async {
-    final option = _coinosOption;
+  Future<void> _connectCoinos(BuildContext context) =>
+      _connectOption(context, _coinosOption);
+
+  Future<void> _connectAllod(BuildContext context) =>
+      _connectOption(context, _allodOption);
+
+  Future<void> _connectOption(
+    BuildContext context,
+    WalletScannerConnectionOption? option,
+  ) async {
     if (option == null) return;
     await option.connect();
     if (context.mounted &&
@@ -975,6 +996,12 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
               icon: const _AlbyHubIcon(),
               onTap: () => _openAlby(context),
             ),
+            if (_allodOption != null)
+              _WalletGridTile(
+                label: l10n.allodOption,
+                icon: const _AllodIcon(),
+                onTap: () => _connectAllod(context),
+              ),
             if (_coinosOption != null)
               _WalletGridTile(
                 label: l10n.coinosWalletOption,
@@ -1599,6 +1626,25 @@ class _AlbyHubIcon extends StatelessWidget {
         package: 'ndk_flutter',
         width: 40,
         height: 40,
+      ),
+    );
+  }
+}
+
+class _AllodIcon extends StatelessWidget {
+  const _AllodIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    // The logo fills the tile edge to edge; the frame's color is its teal.
+    return _BrandIconFrame(
+      backgroundColor: const Color(0xFF007B76),
+      child: Image.asset(
+        'assets/images/allod.png',
+        package: 'ndk_flutter',
+        width: 64,
+        height: 64,
+        fit: BoxFit.cover,
       ),
     );
   }

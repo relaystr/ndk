@@ -1174,6 +1174,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get albyGoQrScanInstructions => '在 Alby Go 中点击“发送”，然后扫描此二维码。';
 
   @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions => '在 Allod 中点按“发送”，然后扫描此二维码。';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return '初次使用 $walletName？在 $site 了解如何运行节点并获取应用';
+  }
+
+  @override
   String get manualOption => '手动';
 
   @override

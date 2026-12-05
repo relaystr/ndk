@@ -1191,6 +1191,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'In Alby Go, tap Send, then scan this QR code.';
 
   @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'In Allod, tap Send, then scan this QR code.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'New to $walletName? Run a node and get the app at $site';
+  }
+
+  @override
   String get manualOption => 'Manual';
 
   @override

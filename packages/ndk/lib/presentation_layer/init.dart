@@ -311,7 +311,10 @@ class Initialization {
       requests: requests,
       broadcast: broadcast,
       eventSignerFactory: _ndkConfig.eventSignerFactory,
-      waitForRequestSent: relayManager.waitForRequestSent,
+      // The pipeline sends REQs on its own connections, never RelayManager's.
+      waitForRequestSent: _ndkConfig.useRequestPipeline
+          ? _pipelineRelayPool!.waitForRequestSent
+          : relayManager.waitForRequestSent,
     );
 
     if (_ndkConfig.walletsRepo == null) {

@@ -130,19 +130,21 @@ class Nwc {
 
     Completer<NwcConnection> completer = Completer();
 
-    List<Nip01Event> infoEvent = await _requests
-        .query(
-          name: "nwc-info",
-          explicitRelays: relays,
-          filters: [filter],
-          timeout: timeout ?? Duration(seconds: 20 + relays.length * 5),
-          timeoutCallback: () {
-            onError?.call("timeout");
-          },
-          cacheRead: false,
-          cacheWrite: false,
-        )
-        .future;
+    final infoQuery = _requests.query(
+      name: "nwc-info",
+      explicitRelays: relays,
+      filters: [filter],
+      timeout: timeout ?? Duration(seconds: 20 + relays.length * 5),
+      timeoutCallback: () {
+        onError?.call("timeout");
+      },
+      cacheRead: false,
+      cacheWrite: false,
+    );
+    final List<Nip01Event> infoEvent = await firstInfoEvents(
+      infoQuery.stream,
+      onDone: () => _requests.closeSubscription(infoQuery.requestId),
+    );
     if (infoEvent.isNotEmpty) {
       final event = infoEvent.first;
       final connection = NwcConnection(
@@ -194,7 +196,10 @@ class Nwc {
           }
         }
       }
-      Logger.log.i(() => "NWC ${connection.uri} connected");
+      Logger.log.i(
+        () =>
+            "NWC wallet ${parsedUri.walletPubkey} connected on ${parsedUri.relays}",
+      );
       completer.complete(connection);
     } else {
       onError?.call("not found");
@@ -319,7 +324,11 @@ class Nwc {
         response = NwcResponse(resultType: data['result_type']);
       }
       if (response != null) {
-        Logger.log.i(() => "nwc response $data");
+        // The payload (invoices, preimages, balances) stays out of the logs.
+        Logger.log.i(
+          () =>
+              "nwc response ${data['result_type']}${data['error'] != null ? ' (error ${data['error']['code']})' : ''}",
+        );
         response.deserializeError(data);
         if (connection.responseStream.isClosed) return;
         connection.responseStream.add(response);
@@ -731,4 +740,48 @@ class Nwc {
   Future<void> disconnectAll() async {
     await Future.wait(_connections.toList().map(disconnect));
   }
+}
+
+/// How long [firstInfoEvents] keeps listening after the first info event, so
+/// a newer copy on another relay can still win.
+const Duration kNwcInfoGracePeriod = Duration(milliseconds: 300);
+
+/// The wallet's info event (kind 13194) as soon as one relay has it: one copy is
+/// enough, so a slow or silent relay no longer holds up the connection. Copies
+/// arriving within [grace] of the first are kept too; callers take the first,
+/// which is the newest. [onDone] closes the query early.
+Future<List<Nip01Event>> firstInfoEvents(
+  Stream<Nip01Event> events, {
+  Duration grace = kNwcInfoGracePeriod,
+  Future<void> Function()? onDone,
+}) async {
+  final found = <Nip01Event>[];
+  final done = Completer<void>();
+  Timer? graceTimer;
+  final subscription = events.listen(
+    (event) {
+      found.add(event);
+      graceTimer ??= Timer(grace, () {
+        if (!done.isCompleted) done.complete();
+      });
+    },
+    onError: (Object _) {
+      if (!done.isCompleted) done.complete();
+    },
+    onDone: () {
+      if (!done.isCompleted) done.complete();
+    },
+  );
+  await done.future;
+  graceTimer?.cancel();
+  await subscription.cancel();
+  if (onDone != null) {
+    try {
+      await onDone();
+    } catch (_) {
+      // The query may already be finished.
+    }
+  }
+  found.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  return found;
 }

@@ -1196,6 +1196,18 @@ class AppLocalizationsSk extends AppLocalizations {
       'V Alby Go ťuknite na „Odoslať“ a potom naskenujte tento QR kód.';
 
   @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'V Allod ťuknite na „Odoslať“ a potom naskenujte tento QR kód.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Nový v $walletName? Spustite uzol a stiahnite si aplikáciu na $site';
+  }
+
+  @override
   String get manualOption => 'Manuálne';
 
   @override

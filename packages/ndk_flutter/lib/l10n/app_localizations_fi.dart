@@ -1196,6 +1196,18 @@ class AppLocalizationsFi extends AppLocalizations {
       'Napauta Alby Go -sovelluksessa Lähetä ja skannaa sitten tämä QR-koodi.';
 
   @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'Napauta Allod-sovelluksessa Lähetä ja skannaa sitten tämä QR-koodi.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Uusi $walletName-käyttäjä? Aja oma solmu ja hae sovellus: $site';
+  }
+
+  @override
   String get manualOption => 'Manuaalinen';
 
   @override
