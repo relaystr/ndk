@@ -242,12 +242,11 @@ class ExplicitRelaysEngine implements NetworkEngine {
       relayConnectivity = await relayManager.connectionForBroadcast(
         relayUrl,
         auth,
-        connectTimeout: 1,
         pausing: broadcastState,
       );
     } catch (e) {
       Logger.log.w(
-        () => "Error during quick connect for $relayUrl in doRelayBroadcast",
+        () => "Error connecting to $relayUrl in doRelayBroadcast",
         error: e,
       );
       error = e;
