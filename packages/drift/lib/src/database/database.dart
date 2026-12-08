@@ -20,7 +20,6 @@ part 'database.g.dart';
     UserRelayLists,
     RelaySets,
     Nip05s,
-    FilterFetchedRangeRecords,
     EventSourcesTable,
     EventDeliveryRecordsTable,
     RelayDeliveryTargetsTable,
@@ -45,7 +44,7 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
   NdkCacheDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration {
@@ -120,6 +119,12 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
             }
             await _backfillEventIndex();
           });
+        }
+        if (from < 11) {
+          // fetched-range tracking was removed
+          if (await _legacyTableExists('filter_fetched_range_records')) {
+            await m.deleteTable('filter_fetched_range_records');
+          }
         }
       },
       // event_tags and deletion_targets follow their event through ON DELETE

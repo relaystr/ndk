@@ -52,8 +52,6 @@ class SembastCacheManager extends CacheManager {
   late final sembast.StoreRef<String, Map<String, Object?>> _relayListStore;
   late final sembast.StoreRef<String, Map<String, Object?>> _nip05Store;
   late final sembast.StoreRef<String, Map<String, Object?>> _relaySetStore;
-  late final sembast.StoreRef<String, Map<String, Object?>>
-  _filterFetchedRangeStore;
 
   late final sembast.StoreRef<String, Map<String, Object?>> _keysetStore;
   late final sembast.StoreRef<String, Map<String, Object?>> _proofStore;
@@ -89,9 +87,6 @@ class SembastCacheManager extends CacheManager {
     _mintInfoStore = sembast.stringMapStoreFactory.store('mint_infos');
     _secretCounterStore = sembast.stringMapStoreFactory.store(
       'secret_counters',
-    );
-    _filterFetchedRangeStore = sembast.stringMapStoreFactory.store(
-      'filter_fetched_ranges',
     );
   }
 
@@ -1190,114 +1185,6 @@ class SembastCacheManager extends CacheManager {
   }
 
   // =====================
-  // Filter Fetched Ranges
-  // =====================
-
-  @override
-  Future<void> saveFilterFetchedRangeRecord(
-    FilterFetchedRangeRecord record,
-  ) async {
-    await _filterFetchedRangeStore
-        .record(record.key)
-        .put(_database, record.toJson());
-  }
-
-  @override
-  Future<void> saveFilterFetchedRangeRecords(
-    List<FilterFetchedRangeRecord> records,
-  ) async {
-    final keys = records.map((r) => r.key).toList();
-    final values = records.map((r) => r.toJson()).toList();
-    await _filterFetchedRangeStore.records(keys).put(_database, values);
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecords(
-    String filterHash,
-  ) async {
-    final finder = sembast.Finder(
-      filter: sembast.Filter.equals('filterHash', filterHash),
-    );
-    final records = await _filterFetchedRangeStore.find(
-      _database,
-      finder: finder,
-    );
-    return records
-        .map((r) => FilterFetchedRangeRecord.fromJson(r.value))
-        .toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecordsByRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    final finder = sembast.Finder(
-      filter: sembast.Filter.and([
-        sembast.Filter.equals('filterHash', filterHash),
-        sembast.Filter.equals('relayUrl', relayUrl),
-      ]),
-    );
-    final records = await _filterFetchedRangeStore.find(
-      _database,
-      finder: finder,
-    );
-    return records
-        .map((r) => FilterFetchedRangeRecord.fromJson(r.value))
-        .toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>>
-  loadFilterFetchedRangeRecordsByRelayUrl(String relayUrl) async {
-    final finder = sembast.Finder(
-      filter: sembast.Filter.equals('relayUrl', relayUrl),
-    );
-    final records = await _filterFetchedRangeStore.find(
-      _database,
-      finder: finder,
-    );
-    return records
-        .map((r) => FilterFetchedRangeRecord.fromJson(r.value))
-        .toList();
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecords(String filterHash) async {
-    final finder = sembast.Finder(
-      filter: sembast.Filter.equals('filterHash', filterHash),
-    );
-    await _filterFetchedRangeStore.delete(_database, finder: finder);
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByFilterAndRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    final finder = sembast.Finder(
-      filter: sembast.Filter.and([
-        sembast.Filter.equals('filterHash', filterHash),
-        sembast.Filter.equals('relayUrl', relayUrl),
-      ]),
-    );
-    await _filterFetchedRangeStore.delete(_database, finder: finder);
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByRelay(String relayUrl) async {
-    final finder = sembast.Finder(
-      filter: sembast.Filter.equals('relayUrl', relayUrl),
-    );
-    await _filterFetchedRangeStore.delete(_database, finder: finder);
-  }
-
-  @override
-  Future<void> removeAllFilterFetchedRangeRecords() async {
-    await _filterFetchedRangeStore.delete(_database);
-  }
-
-  // =====================
   // cashu / wallets
   // =====================
 
@@ -1501,7 +1388,6 @@ class SembastCacheManager extends CacheManager {
       _relayListStore.delete(_database),
       _nip05Store.delete(_database),
       _relaySetStore.delete(_database),
-      _filterFetchedRangeStore.delete(_database),
       _keysetStore.delete(_database),
       _proofStore.delete(_database),
       _mintInfoStore.delete(_database),

@@ -56,11 +56,7 @@ Map<KeyPair, Nip01Event> _textNotes(int count) {
   return notes;
 }
 
-Future<Ndk> _ndkWithRelay(
-  EventVerifier verifier,
-  int notes, {
-  bool fetchedRangesEnabled = false,
-}) async {
+Future<Ndk> _ndkWithRelay(EventVerifier verifier, int notes) async {
   final relay = MockRelay(name: "relay");
   await relay.startServer();
   addTearDown(relay.stopServer);
@@ -72,7 +68,6 @@ Future<Ndk> _ndkWithRelay(
       cache: MemCacheManager(),
       engine: NdkEngine.RELAY_SETS,
       bootstrapRelays: [relay.url],
-      fetchedRangesEnabled: fetchedRangesEnabled,
     ),
   );
   addTearDown(ndk.destroy);
@@ -141,26 +136,5 @@ void main() {
       0,
       reason: 'started ${verifier.starts.length} verifications in total',
     );
-  });
-
-  test('a timed out request whose events were not all verified records no '
-      'fetched range', () async {
-    final verifier = _SlowCountingVerifier(Duration(milliseconds: 300));
-    final ndk = await _ndkWithRelay(verifier, 500, fetchedRangesEnabled: true);
-
-    final filter = Filter(kinds: [Nip01Event.kTextNodeKind]);
-    var timedOut = false;
-    final response = ndk.requests.query(
-      filter: filter,
-      timeout: Duration(milliseconds: 500),
-      timeoutCallbackUserFacing: () => timedOut = true,
-    );
-    final events = await response.future;
-    await Future.delayed(Duration(milliseconds: 500));
-
-    expect(timedOut, isTrue, reason: 'request should time out');
-    expect(events.length, lessThan(500), reason: 'some events were dropped');
-    // the dropped events were never stored, so no range may claim them
-    expect(await ndk.fetchedRanges.getForFilter(filter), isEmpty);
   });
 }
