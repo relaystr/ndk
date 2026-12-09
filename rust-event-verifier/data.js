@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796807813437,
+  "lastUpdate": 1796837481624,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3418,6 +3418,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1523432,
             "range": "1508308-1538094",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "frnandu@atomicmail.io",
+            "name": "frnandu",
+            "username": "frnandu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "684bf23e94107f81d1838dcaa6d8ce9b1691b4a9",
+          "message": "Merge pull request #975 from relaystr/fix/objectbox-incompatible-schema\n\nfix(objectbox): recover from stores with an incompatible schema instead of hanging",
+          "timestamp": "2026-12-09T18:29:44+01:00",
+          "tree_id": "65a6b5f302b978629b87aa5dc109c33ca5627540",
+          "url": "https://github.com/relaystr/ndk/commit/684bf23e94107f81d1838dcaa6d8ce9b1691b4a9"
+        },
+        "date": 1796837478961,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 28469,
+            "range": "28141-31422",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 865860,
+            "range": "856372-882778",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
