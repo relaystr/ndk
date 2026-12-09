@@ -5,7 +5,7 @@ import '../../mocks/mock_relay.dart';
 
 void main() async {
   group('NIP-77 timeouts', () {
-    const portBase = 4310;
+    const portBase = 4320;
     const itemCount = 4000;
 
     String idOf(int i) => i.toRadixString(16).padLeft(64, '0');

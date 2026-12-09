@@ -36,6 +36,7 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   final Completer _initCompleter = Completer();
   Future get dbRdy => _initCompleter.future;
   late ObjectBoxInit _objectBox;
+  bool _storeOpened = false;
   final Map<String, Set<String>> _eventSources = {};
   final Map<String, EventDeliveryRecord> _eventDeliveryRecords = {};
   final Map<String, RelayDeliveryTarget> _relayDeliveryTargets = {};
@@ -54,18 +55,26 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   }
 
   Future _init(bool attach, String? directory) async {
-    final ObjectBoxInit objectbox;
-    if (attach) {
-      objectbox = await ObjectBoxInit.attach(directory: directory);
-    } else {
-      objectbox = await ObjectBoxInit.create(directory: directory);
-    }
+    try {
+      final ObjectBoxInit objectbox;
+      if (attach) {
+        objectbox = await ObjectBoxInit.attach(directory: directory);
+      } else {
+        objectbox = await ObjectBoxInit.create(directory: directory);
+      }
 
-    _objectBox = objectbox;
-    _initCompleter.complete();
+      _objectBox = objectbox;
+      _storeOpened = true;
+      _initCompleter.complete();
+    } catch (error, stackTrace) {
+      if (!_initCompleter.isCompleted) {
+        _initCompleter.completeError(error, stackTrace);
+      }
+    }
   }
 
   close() async {
+    if (!_storeOpened) return;
     _objectBox.store.close();
   }
 
