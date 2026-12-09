@@ -49,7 +49,6 @@ import '../domain_layer/usecases/decrypted_event_payloads/decrypted_event_payloa
 
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 
-import '../domain_layer/usecases/fetched_ranges/fetched_ranges.dart';
 import '../domain_layer/usecases/files/blossom.dart';
 import '../domain_layer/usecases/files/blossom_user_server_list.dart';
 import '../domain_layer/usecases/files/files.dart';
@@ -132,7 +131,6 @@ class Initialization {
   late DecryptedEventPayloads decryptedEventPayloads;
   late Cashu cashu;
   late Wallets wallets;
-  late FetchedRanges fetchedRanges;
   CacheEvictionScheduler? cacheEvictionScheduler;
   late ProofOfWork proofOfWork;
   late TrustedAssertions trustedAssertions;
@@ -263,9 +261,7 @@ class Initialization {
         eventVerifier: _ndkConfig.eventVerifier,
         eventOutFilters: _ndkConfig.eventOutFilters,
         verifiedEventIds: requests.verifiedEventIds,
-        fetchedRanges: null,
         bootstrapRelays: _ndkConfig.bootstrapRelays,
-        recordFetchedRanges: requests.recordPipelineFetchedRanges,
       );
     }
 
@@ -426,13 +422,6 @@ class Initialization {
       requests: requests,
     );
     software = Software(requests: requests);
-
-    fetchedRanges = FetchedRanges(filterFetchedRangeStore: _ndkConfig.cache);
-
-    // Connect fetchedRanges to requests for automatic range recording (if enabled)
-    if (_ndkConfig.fetchedRangesEnabled) {
-      requests.fetchedRanges = fetchedRanges;
-    }
 
     giftWrap = GiftWrap(
       accounts: accounts,

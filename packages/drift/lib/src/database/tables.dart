@@ -107,20 +107,6 @@ class Nip05s extends Table {
   Set<Column> get primaryKey => {nip05};
 }
 
-/// Table for storing filter fetched range records
-@DataClassName('DbFilterFetchedRangeRecord')
-class FilterFetchedRangeRecords extends Table {
-  TextColumn get key =>
-      text()(); // Composite key: filterHash:relayUrl:rangeStart
-  TextColumn get filterHash => text()();
-  TextColumn get relayUrl => text()();
-  IntColumn get rangeStart => integer()();
-  IntColumn get rangeEnd => integer()();
-
-  @override
-  Set<Column> get primaryKey => {key};
-}
-
 /// Table for storing event source provenance
 @DataClassName('DbEventSource')
 class EventSourcesTable extends Table {

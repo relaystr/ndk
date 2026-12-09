@@ -9,7 +9,6 @@ import '../../../domain_layer/entities/event_cache_records.dart';
 
 import 'package:ndk_core/domain_layer/entities/filter.dart';
 
-import '../../../domain_layer/entities/filter_fetched_ranges.dart';
 import '../../../domain_layer/entities/hidden_event.dart';
 import '../../../domain_layer/entities/metadata.dart';
 import '../../../domain_layer/entities/nip_65.dart';
@@ -71,10 +70,6 @@ class MemCacheManager implements CacheManager {
   /// Key is a combination of mintUrl and keysetId
   /// value is the counter
   final Map<String, int> _cashuSecretCounters = {};
-
-  /// In memory storage for filter fetched range records
-  /// Key is filterHash:relayUrl:rangeStart
-  Map<String, FilterFetchedRangeRecord> filterFetchedRangeRecords = {};
 
   late final EventVisibilityResolver _visibility = EventVisibilityResolver(
     _loadRawEvents,
@@ -890,26 +885,6 @@ class MemCacheManager implements CacheManager {
     }
   }
 
-  // =====================
-  // Filter Fetched Ranges
-  // =====================
-
-  @override
-  Future<void> saveFilterFetchedRangeRecord(
-    FilterFetchedRangeRecord record,
-  ) async {
-    filterFetchedRangeRecords[record.key] = record;
-  }
-
-  @override
-  Future<void> saveFilterFetchedRangeRecords(
-    List<FilterFetchedRangeRecord> records,
-  ) async {
-    for (final record in records) {
-      filterFetchedRangeRecords[record.key] = record;
-    }
-  }
-
   @override
   Future<void> saveKeyset(CahsuKeyset keyset) {
     if (cashuKeysets.containsKey(keyset.mintUrl)) {
@@ -1030,63 +1005,6 @@ class MemCacheManager implements CacheManager {
   }
 
   @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecords(
-    String filterHash,
-  ) async {
-    return filterFetchedRangeRecords.values
-        .where((r) => r.filterHash == filterHash)
-        .toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecordsByRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    return filterFetchedRangeRecords.values
-        .where((r) => r.filterHash == filterHash && r.relayUrl == relayUrl)
-        .toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>>
-  loadFilterFetchedRangeRecordsByRelayUrl(String relayUrl) async {
-    return filterFetchedRangeRecords.values
-        .where((r) => r.relayUrl == relayUrl)
-        .toList();
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecords(String filterHash) async {
-    filterFetchedRangeRecords.removeWhere(
-      (key, value) => value.filterHash == filterHash,
-    );
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByFilterAndRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    filterFetchedRangeRecords.removeWhere(
-      (key, value) =>
-          value.filterHash == filterHash && value.relayUrl == relayUrl,
-    );
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByRelay(String relayUrl) async {
-    filterFetchedRangeRecords.removeWhere(
-      (key, value) => value.relayUrl == relayUrl,
-    );
-  }
-
-  @override
-  Future<void> removeAllFilterFetchedRangeRecords() async {
-    filterFetchedRangeRecords.clear();
-  }
-
-  @override
   Future<void> clearAll() async {
     events.clear();
     eventSources.clear();
@@ -1099,7 +1017,6 @@ class MemCacheManager implements CacheManager {
     cashuKeysets.clear();
     cashuProofs.clear();
     cashuMintInfos.clear();
-    filterFetchedRangeRecords.clear();
   }
 
   String _eventSourceKey(String eventId, String relayUrl) {

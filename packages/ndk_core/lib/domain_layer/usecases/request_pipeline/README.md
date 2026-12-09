@@ -72,8 +72,8 @@ and installs `PipelineRequestRunner` in `Requests`. The owner of these is
 factory and is not consulted by any pipeline request. `query`/`subscription`
 keep their public
 API; the runner translates to `RequestDescriptor`, keeps verification,
-persistence, visibility filtering, fetched ranges, timeout callbacks and
-relay outcomes, and registers handles so `closeSubscription`/user stream cancel
+persistence, visibility filtering, timeout callbacks and relay outcomes, and
+registers handles so `closeSubscription`/user stream cancel
 cancel real wire REQs. The legacy engines remain the default until parity is
 proven.
 

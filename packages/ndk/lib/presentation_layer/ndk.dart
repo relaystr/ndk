@@ -12,7 +12,6 @@ import '../domain_layer/usecases/cashu/cashu.dart';
 import '../domain_layer/usecases/cache_eviction/cache_eviction_scheduler.dart';
 import '../domain_layer/usecases/connectivity/connectivity.dart';
 import '../domain_layer/usecases/decrypted_event_payloads/decrypted_event_payloads.dart';
-import '../domain_layer/usecases/fetched_ranges/fetched_ranges.dart';
 import '../domain_layer/usecases/files/blossom.dart';
 import '../domain_layer/usecases/files/blossom_user_server_list.dart';
 import '../domain_layer/usecases/files/files.dart';
@@ -199,11 +198,6 @@ class Ndk {
   /// Wallet combining all wallet accounts \
   @experimental
   Wallets get wallets => _initialization.wallets;
-
-  /// Fetched ranges tracking
-  /// Track which time ranges have been fetched from which relays for each filter
-  @experimental
-  FetchedRanges get fetchedRanges => _initialization.fetchedRanges;
 
   /// NIP-77 Negentropy sync
   /// Efficient set reconciliation for syncing events between client and relay

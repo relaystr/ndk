@@ -100,7 +100,6 @@ export 'domain_layer/repositories/stores/contact_list_store.dart';
 export 'domain_layer/repositories/stores/decrypted_event_payload_store.dart';
 export 'domain_layer/repositories/stores/event_delivery_store.dart';
 export 'domain_layer/repositories/stores/event_store.dart';
-export 'domain_layer/repositories/stores/filter_fetched_range_store.dart';
 export 'domain_layer/repositories/stores/metadata_store.dart';
 export 'domain_layer/repositories/stores/nip05_store.dart';
 export 'domain_layer/repositories/stores/relay_set_store.dart';
@@ -150,8 +149,6 @@ export 'domain_layer/usecases/bunkers/bunkers.dart';
 export 'domain_layer/usecases/bunkers/models/bunker_connection.dart';
 export 'domain_layer/entities/nip46_client_metadata.dart';
 export 'domain_layer/usecases/bunkers/models/nostr_connect.dart';
-export 'domain_layer/usecases/fetched_ranges/fetched_ranges.dart';
-export 'domain_layer/entities/filter_fetched_ranges.dart';
 export 'domain_layer/usecases/proof_of_work/proof_of_work.dart';
 
 export 'package:ndk_core/domain_layer/entities/nip_01_utils.dart';

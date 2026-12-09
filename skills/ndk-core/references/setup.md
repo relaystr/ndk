@@ -42,7 +42,6 @@ final ndk = Ndk(
 | `defaultBroadcastTimeout` | `Duration` | — | Broadcast timeout |
 | `logLevel` | `LogLevel` | warning | Logging verbosity |
 | `cashuUserSeedphrase` | `CashuUserSeedphrase?` | `null` | Required for Cashu |
-| `fetchedRangesEnabled` | `bool` | `false` | Track fetched time ranges per relay |
 | `eagerAuth` | `bool` | `false` | AUTH on challenge vs on auth-required |
 
 ## Engine modes
