@@ -11,10 +11,10 @@ import '../domain_layer/usecases/bunkers/bunkers.dart';
 import '../domain_layer/usecases/cashu/cashu.dart';
 import '../domain_layer/usecases/cache_eviction/cache_eviction_scheduler.dart';
 import '../domain_layer/usecases/connectivity/connectivity.dart';
+
+import 'package:ndk_blossom/ndk_blossom.dart';
+
 import '../domain_layer/usecases/decrypted_event_payloads/decrypted_event_payloads.dart';
-import '../domain_layer/usecases/files/blossom.dart';
-import '../domain_layer/usecases/files/blossom_user_server_list.dart';
-import '../domain_layer/usecases/files/files.dart';
 import '../domain_layer/usecases/follows/follows.dart';
 import '../domain_layer/usecases/gift_wrap/gift_wrap.dart';
 import '../domain_layer/usecases/lists/lists.dart';

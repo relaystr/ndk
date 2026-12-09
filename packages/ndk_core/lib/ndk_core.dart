@@ -42,6 +42,8 @@ export 'domain_layer/entities/relay_set.dart';
 export 'domain_layer/entities/relay_stats.dart';
 export 'domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 export 'domain_layer/entities/request_state.dart';
+export 'domain_layer/entities/signer_request_cancelled_exception.dart';
+export 'domain_layer/entities/signer_request_rejected_exception.dart';
 export 'domain_layer/entities/tuple.dart';
 
 export 'domain_layer/repositories/event_signer.dart';

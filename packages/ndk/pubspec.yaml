@@ -23,6 +23,7 @@ platforms:
 dependencies:
   bip32_keys: ^3.1.4
   http: ^1.6.0
+  ndk_blossom: ^0.1.0-dev.0
   ndk_core: ^0.1.0
   bech32: ^0.2.2
   crypto: ^3.0.7
@@ -53,8 +54,5 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   mockito: ">=5.6.3 <6.0.0"
   test: any
-  # shelf used for blossom mock server
-  shelf: ^1.4.2
-  shelf_router: ^1.1.4
   ffigen: ^22.0.0
 #  nostr_bunker: ^1.3.4

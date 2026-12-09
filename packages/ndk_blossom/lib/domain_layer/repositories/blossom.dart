@@ -1,4 +1,4 @@
-import 'package:ndk/domain_layer/entities/blossom_strategies.dart';
+import '../entities/blossom_strategies.dart';
 
 import '../entities/blob_upload_progress.dart';
 import '../entities/blossom_authorization.dart';
