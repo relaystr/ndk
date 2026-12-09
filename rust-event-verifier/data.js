@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796507521813,
+  "lastUpdate": 1796807813437,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3380,6 +3380,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1674586,
             "range": "1663262-1689822",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b0afecc2ceef8edf6ef88287ce5e8189915bb321",
+          "message": "Merge pull request #972 from relaystr/feat/remove-fetched-ranges\n\nfeat: remove fetched ranges",
+          "timestamp": "2026-12-09T10:13:51+01:00",
+          "tree_id": "a7ed625b7d879de3f268b9cb95d72c890bf96c14",
+          "url": "https://github.com/relaystr/ndk/commit/b0afecc2ceef8edf6ef88287ce5e8189915bb321"
+        },
+        "date": 1796807811505,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 48091,
+            "range": "47837-50811",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1523432,
+            "range": "1508308-1538094",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
