@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:ndk/ndk.dart' show Logger;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -13,6 +16,12 @@ class ObjectBoxInit {
 
   /// Create an instance of ObjectBox to use throughout the app.
   /// [directory] optional custom directory for the database (useful for testing)
+  ///
+  /// If the store on disk was created with a model this one cannot open (a
+  /// [SchemaException], e.g. a store from ndk_objectbox 0.2.x, whose model
+  /// was regenerated with new UIDs in 0.3.0), it is moved aside with
+  /// [incompatibleStoreSuffix] and an empty store is created in its place.
+  /// The old files are kept, not deleted.
   static Future<ObjectBoxInit> create({String? directory}) async {
     final String dbPath;
     if (directory != null) {
@@ -22,8 +31,29 @@ class ObjectBoxInit {
       dbPath = p.join(docsDir.path, "ndk-obx-default");
     }
     // Future<Store> openStore() {...} is defined in the generated objectbox.g.dart
-    final store = await openStore(directory: dbPath);
-    return ObjectBoxInit._create(store);
+    try {
+      return ObjectBoxInit._create(await openStore(directory: dbPath));
+    } on SchemaException catch (e) {
+      final movedTo = await moveIncompatibleStore(dbPath);
+      Logger.log.w(
+        () =>
+            'ObjectBox store at $dbPath has an incompatible schema ($e); '
+            'moved it to $movedTo and created an empty store',
+      );
+      return ObjectBoxInit._create(await openStore(directory: dbPath));
+    }
+  }
+
+  /// Suffix of a store directory moved aside by [create].
+  static const String incompatibleStoreSuffix = '.incompatible-';
+
+  /// Renames the store directory at [dbPath] to
+  /// `<dbPath>.incompatible-<millis>` and returns the new path.
+  static Future<String> moveIncompatibleStore(String dbPath) async {
+    final target =
+        '$dbPath$incompatibleStoreSuffix${DateTime.now().millisecondsSinceEpoch}';
+    await Directory(dbPath).rename(target);
+    return target;
   }
 
   /// attaches to a existing running db, usefull for isolates

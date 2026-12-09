@@ -49,20 +49,30 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   /// crates objectbox db instace
   /// [attach] to attach to already open instance (e.g. for isolates)
   /// [directory] optional custom directory for the database (useful for testing)
+  ///
+  /// If opening the store fails, [dbRdy] completes with that error, so callers
+  /// can fall back to another cache manager instead of waiting forever.
   DbObjectBox({bool attach = false, String? directory}) {
+    // don't report the error as unhandled when nobody awaits dbRdy;
+    // everyone who does still gets it
+    _initCompleter.future.ignore();
     _init(attach, directory);
   }
 
-  Future _init(bool attach, String? directory) async {
-    final ObjectBoxInit objectbox;
-    if (attach) {
-      objectbox = await ObjectBoxInit.attach(directory: directory);
-    } else {
-      objectbox = await ObjectBoxInit.create(directory: directory);
-    }
+  Future<void> _init(bool attach, String? directory) async {
+    try {
+      final ObjectBoxInit objectbox;
+      if (attach) {
+        objectbox = await ObjectBoxInit.attach(directory: directory);
+      } else {
+        objectbox = await ObjectBoxInit.create(directory: directory);
+      }
 
-    _objectBox = objectbox;
-    _initCompleter.complete();
+      _objectBox = objectbox;
+      _initCompleter.complete();
+    } catch (e, st) {
+      _initCompleter.completeError(e, st);
+    }
   }
 
   close() async {
