@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796837481624,
+  "lastUpdate": 1796908598472,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3456,6 +3456,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 865860,
             "range": "856372-882778",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f261885459c7d2df3eff9a3292274f4027f82e8a",
+          "message": "Merge pull request #974 from relaystr/refactor/extract-blossom\n\nrefactor: extract blossom",
+          "timestamp": "2026-12-10T14:14:58+01:00",
+          "tree_id": "29b513efa2eef19a1668a4e9917ab986e5114157",
+          "url": "https://github.com/relaystr/ndk/commit/f261885459c7d2df3eff9a3292274f4027f82e8a"
+        },
+        "date": 1796908595187,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 28823,
+            "range": "28575-31213",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 853004,
+            "range": "842400-894162",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
