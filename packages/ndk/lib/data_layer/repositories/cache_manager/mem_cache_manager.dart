@@ -1,8 +1,9 @@
 import 'dart:core';
 
-import '../../../domain_layer/entities/cashu/cashu_keyset.dart';
-import '../../../domain_layer/entities/cashu/cashu_mint_info.dart';
-import '../../../domain_layer/entities/cashu/cashu_proof.dart';
+import 'package:ndk_cashu/domain_layer/entities/cashu/cashu_keyset.dart';
+import 'package:ndk_cashu/domain_layer/entities/cashu/cashu_mint_info.dart';
+import 'package:ndk_cashu/domain_layer/entities/cashu/cashu_proof.dart';
+
 import '../../../domain_layer/entities/cache_eviction.dart';
 import '../../../domain_layer/entities/contact_list.dart';
 import '../../../domain_layer/entities/event_cache_records.dart';

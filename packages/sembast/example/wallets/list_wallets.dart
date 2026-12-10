@@ -1,7 +1,6 @@
 // ignore_for_file: avoid_print
 
 import 'package:ndk_sembast/ndk_sembast.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_user_seedphrase.dart';
 import 'package:ndk/ndk.dart';
 
 Future<void> main() async {

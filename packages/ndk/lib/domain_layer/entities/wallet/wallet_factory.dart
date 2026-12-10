@@ -1,36 +1,30 @@
-// Barrel file for wallet-related classes
-// Contains both exports and the WalletFactory for storage deserialization
-
-// First: all exports
-export 'wallet.dart';
-export 'wallet_type.dart';
-export 'wallet_provider.dart';
-export 'wallet_balance.dart';
-export 'wallet_transaction.dart';
-
-export 'providers/cashu/cashu_wallet.dart';
-export 'providers/cashu/cashu_wallet_provider.dart';
-
-export 'providers/nwc/nwc_wallet.dart';
-export 'providers/nwc/nwc_wallet_provider.dart';
-
-export 'providers/lnurl/lnurl_wallet.dart';
-export 'providers/lnurl/lnurl_wallet_provider.dart';
+export 'package:ndk_cashu/domain_layer/entities/wallet/providers/cashu/cashu_wallet.dart';
+export 'package:ndk_cashu/domain_layer/entities/wallet/providers/cashu/cashu_wallet_provider.dart';
+export 'package:ndk_core/domain_layer/entities/wallet/bip321.dart';
+export 'package:ndk_core/domain_layer/entities/wallet/wallet.dart';
+export 'package:ndk_core/domain_layer/entities/wallet/wallet_balance.dart';
+export 'package:ndk_core/domain_layer/entities/wallet/wallet_provider.dart';
+export 'package:ndk_core/domain_layer/entities/wallet/wallet_transaction.dart';
+export 'package:ndk_core/domain_layer/entities/wallet/wallet_type.dart';
 
 export 'providers/bolt12/bolt12_wallet.dart';
 export 'providers/bolt12/bolt12_wallet_provider.dart';
-
 export 'providers/lnbits/lnbits_wallet.dart';
 export 'providers/lnbits/lnbits_wallet_provider.dart';
+export 'providers/lnurl/lnurl_wallet.dart';
+export 'providers/lnurl/lnurl_wallet_provider.dart';
+export 'providers/nwc/nwc_wallet.dart';
+export 'providers/nwc/nwc_wallet_provider.dart';
+export 'wallet_transaction_factory.dart';
 
-// Then: imports needed for WalletFactory
-import 'providers/cashu/cashu_wallet.dart';
-import 'providers/nwc/nwc_wallet.dart';
-import 'providers/lnurl/lnurl_wallet.dart';
+import 'package:ndk_cashu/domain_layer/entities/wallet/providers/cashu/cashu_wallet.dart';
+import 'package:ndk_core/domain_layer/entities/wallet/wallet.dart';
+import 'package:ndk_core/domain_layer/entities/wallet/wallet_type.dart';
+
 import 'providers/bolt12/bolt12_wallet.dart';
 import 'providers/lnbits/lnbits_wallet.dart';
-import 'wallet.dart';
-import 'wallet_type.dart';
+import 'providers/lnurl/lnurl_wallet.dart';
+import 'providers/nwc/nwc_wallet.dart';
 
 /// Factory for deserializing wallets from storage
 /// Storage packages use this to convert stored data back to Wallet objects

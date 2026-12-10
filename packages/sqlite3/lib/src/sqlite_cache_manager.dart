@@ -1,8 +1,5 @@
 import 'dart:convert';
 
-import 'package:ndk/domain_layer/entities/cashu/cashu_keyset.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_mint_info.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_proof.dart';
 import 'package:ndk/domain_layer/entities/nip_05.dart';
 import 'package:ndk/domain_layer/entities/nip_65.dart';
 import 'package:ndk/domain_layer/entities/user_relay_list.dart';
@@ -1518,7 +1515,7 @@ class SqliteCacheManager extends WalletsRepo implements CacheManager {
     }
     return [
       for (final row in _db.select(sql, args))
-        WalletTransaction.toTransactionType(
+        WalletTransactionFactory.toTransactionType(
           id: row['id'] as String,
           walletId: row['wallet_id'] as String,
           changeAmount: row['change_amount'] as int,

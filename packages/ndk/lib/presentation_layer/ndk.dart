@@ -8,11 +8,11 @@ import 'package:ndk_core/domain_layer/entities/global_state.dart';
 import '../domain_layer/usecases/accounts/accounts.dart';
 import '../domain_layer/usecases/broadcast/broadcast.dart';
 import '../domain_layer/usecases/bunkers/bunkers.dart';
-import '../domain_layer/usecases/cashu/cashu.dart';
 import '../domain_layer/usecases/cache_eviction/cache_eviction_scheduler.dart';
 import '../domain_layer/usecases/connectivity/connectivity.dart';
 
 import 'package:ndk_blossom/ndk_blossom.dart';
+import 'package:ndk_cashu/ndk_cashu.dart';
 
 import '../domain_layer/usecases/decrypted_event_payloads/decrypted_event_payloads.dart';
 import '../domain_layer/usecases/follows/follows.dart';

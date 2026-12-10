@@ -2,9 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_keyset.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_mint_info.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_proof.dart';
 import 'package:ndk/domain_layer/entities/nip_05.dart';
 import 'package:ndk/domain_layer/entities/nip_65.dart';
 import 'package:ndk_core/domain_layer/entities/pubkey_mapping.dart';
@@ -1931,7 +1928,7 @@ class DriftCacheManager extends WalletsRepo implements CacheManager {
     );
     final metadata = jsonDecode(row.metadataJson) as Map<String, dynamic>;
 
-    return WalletTransaction.toTransactionType(
+    return WalletTransactionFactory.toTransactionType(
       id: row.id,
       walletId: row.walletId,
       changeAmount: row.changeAmount,

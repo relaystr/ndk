@@ -61,6 +61,24 @@ jobs:
       - run: dart test -j 1
       - run: dart test ./example -j 2
 
+  cashu-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./packages/ndk_cashu
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:" # optional, change this to force refresh cache
+          cache-path: "${{ runner.tool_cache }}/flutter/:channel:-:version:-:arch:" # optional, change this to specify the cache path
+          architecture: x64 # optional, x64 or arm64
+      - run: dart pub get
+      - run: dart test -j 1
+
   core-tests:
     runs-on: ubuntu-latest
     defaults:
