@@ -56,11 +56,13 @@ export 'domain_layer/usecases/nwc/nostr_wallet_connect_uri.dart';
 export 'domain_layer/usecases/nwc/consts/nwc_method.dart';
 export 'domain_layer/usecases/nwc/consts/nwc_extension.dart';
 export 'domain_layer/usecases/nwc/consts/budget_renewal_period.dart';
-export 'domain_layer/entities/blossom_blobs.dart';
-export 'domain_layer/entities/blossom_strategies.dart';
-export 'domain_layer/entities/blossom_authorization.dart';
-export 'domain_layer/entities/blob_upload_progress.dart';
-export 'domain_layer/entities/file_hash_progress.dart';
+
+export 'package:ndk_blossom/domain_layer/entities/blossom_blobs.dart';
+export 'package:ndk_blossom/domain_layer/entities/blossom_strategies.dart';
+export 'package:ndk_blossom/domain_layer/entities/blossom_authorization.dart';
+export 'package:ndk_blossom/domain_layer/entities/blob_upload_progress.dart';
+export 'package:ndk_blossom/domain_layer/entities/file_hash_progress.dart';
+
 export 'domain_layer/entities/cache_eviction.dart';
 export 'domain_layer/entities/event_cache_records.dart';
 export 'domain_layer/entities/event_delivery_inspection.dart';
@@ -90,8 +92,8 @@ export 'shared/helpers/concurrency_limiter_mixin.dart';
 
 export 'package:ndk_core/domain_layer/entities/pending_signer_request.dart';
 
-export 'domain_layer/entities/signer_request_cancelled_exception.dart';
-export 'domain_layer/entities/signer_request_rejected_exception.dart';
+export 'package:ndk_core/domain_layer/entities/signer_request_cancelled_exception.dart';
+export 'package:ndk_core/domain_layer/entities/signer_request_rejected_exception.dart';
 
 /// cache
 export 'domain_layer/repositories/cache_manager.dart';
@@ -125,11 +127,15 @@ export 'domain_layer/usecases/zaps/zaps.dart';
 export 'domain_layer/usecases/zaps/zap_request.dart';
 export 'domain_layer/usecases/zaps/zap_receipt.dart';
 export 'domain_layer/usecases/zaps/invoice_response.dart';
-export 'domain_layer/usecases/files/files.dart';
-export 'domain_layer/usecases/files/blossom.dart';
-export 'domain_layer/usecases/files/blossom_exceptions.dart';
+
+export 'package:ndk_blossom/domain_layer/usecases/files/files.dart';
+export 'package:ndk_blossom/domain_layer/usecases/files/blossom.dart';
+export 'package:ndk_blossom/domain_layer/usecases/files/blossom_exceptions.dart';
+
 export 'domain_layer/usecases/accounts/accounts.dart';
-export 'domain_layer/usecases/files/blossom_user_server_list.dart';
+
+export 'package:ndk_blossom/domain_layer/usecases/files/blossom_user_server_list.dart';
+
 export 'domain_layer/usecases/search/search.dart';
 export 'domain_layer/usecases/software/software.dart';
 export 'domain_layer/usecases/gift_wrap/gift_wrap.dart';

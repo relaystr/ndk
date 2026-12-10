@@ -828,6 +828,13 @@ packages:
       relative: true
     source: path
     version: "0.11.0-dev.3"
+  ndk_blossom:
+    dependency: "direct overridden"
+    description:
+      path: "../ndk_blossom"
+      relative: true
+    source: path
+    version: "0.1.0-dev.0"
   ndk_core:
     dependency: "direct main"
     description:

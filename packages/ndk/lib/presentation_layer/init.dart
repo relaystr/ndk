@@ -7,9 +7,9 @@ import '../data_layer/repositories/wallets/wallets_repo_stub.dart';
 import '../shared/net/user_agent.dart';
 
 import 'package:ndk_core/data_layer/data_sources/http_request.dart';
+import 'package:ndk_blossom/data_layer/repositories/blossom/blossom_impl.dart';
+import 'package:ndk_blossom/ndk_blossom.dart';
 
-import '../data_layer/io/file_io_platform.dart';
-import '../data_layer/repositories/blossom/blossom_impl.dart';
 import '../data_layer/repositories/cashu/cashu_repo_impl.dart';
 import '../data_layer/repositories/lnurl_http_impl.dart';
 import '../data_layer/repositories/nip_05_http_impl.dart';
@@ -30,7 +30,6 @@ import '../domain_layer/entities/wallet/providers/nwc/nwc_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/lnurl/lnurl_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/bolt12/bolt12_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/lnbits/lnbits_wallet_provider.dart';
-import '../domain_layer/repositories/blossom.dart';
 import '../domain_layer/repositories/cashu_repo.dart';
 import '../domain_layer/repositories/lnurl_transport.dart';
 import '../domain_layer/repositories/nip_05_repo.dart';
@@ -49,9 +48,7 @@ import '../domain_layer/usecases/decrypted_event_payloads/decrypted_event_payloa
 
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 
-import '../domain_layer/usecases/files/blossom.dart';
-import '../domain_layer/usecases/files/blossom_user_server_list.dart';
-import '../domain_layer/usecases/files/files.dart';
+import '../domain_layer/usecases/files/blossom_adapters.dart';
 import '../domain_layer/usecases/follows/follows.dart';
 import '../domain_layer/usecases/gift_wrap/gift_wrap.dart';
 import '../domain_layer/usecases/jit_engine/jit_engine.dart';
@@ -400,15 +397,16 @@ class Initialization {
 
     zaps = Zaps(requests: requests, nwc: nwc, lnurl: lnurl);
 
+    final BlossomAccounts blossomAccounts = BlossomAccountsAdapter(accounts);
     blossomUserServerList = BlossomUserServerList(
-      requests: requests,
-      broadcast: broadcast,
-      accounts: accounts,
+      requests: BlossomRequestsAdapter(requests),
+      broadcast: BlossomBroadcastAdapter(broadcast),
+      accounts: blossomAccounts,
     );
 
     blossom = Blossom(
       blossomRepository: blossomRepository,
-      accounts: accounts,
+      accounts: blossomAccounts,
       blossomUserServerList: blossomUserServerList,
       eventSignerFactory: _ndkConfig.eventSignerFactory,
       authHandler: _ndkConfig.authHandler,

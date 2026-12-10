@@ -73,6 +73,8 @@ dependency_overrides:
     path: ../ndk
   ndk_core:
     path: ../ndk_core
+  ndk_blossom:
+    path: ../ndk_blossom
   ndk_flutter:
     path: ../ndk_flutter
   ndk_drift:

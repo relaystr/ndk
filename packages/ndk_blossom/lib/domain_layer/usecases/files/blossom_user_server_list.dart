@@ -2,16 +2,14 @@ import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
 import 'package:ndk_core/domain_layer/entities/filter.dart';
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 
-import '../accounts/accounts.dart';
-import '../broadcast/broadcast.dart';
-import '../requests/requests.dart';
+import '../../repositories/blossom_ports.dart';
 import 'blossom.dart';
 
 /// Blossom User Server List used to manage the blossom servers of a user
 class BlossomUserServerList {
-  final Requests _requests;
-  final Broadcast _broadcast;
-  final Accounts _accounts;
+  final BlossomRequests _requests;
+  final BlossomBroadcast _broadcast;
+  final BlossomAccounts _accounts;
 
   BlossomUserServerList({
     required this._requests,
@@ -25,14 +23,10 @@ class BlossomUserServerList {
   Future<List<String>?> getUserServerList({
     required List<String> pubkeys,
   }) async {
-    final rsp = _requests.query(
+    final data = await _requests.queryEvents(
       timeout: Duration(seconds: 5),
-      filters: [
-        Filter(authors: pubkeys, kinds: [Blossom.kBlossomUserServerList]),
-      ],
+      filter: Filter(authors: pubkeys, kinds: [Blossom.kBlossomUserServerList]),
     );
-
-    final data = await rsp.future;
     data.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     if (data.isEmpty) {
@@ -59,7 +53,8 @@ class BlossomUserServerList {
       throw Exception("serverUrlsOrdered is empty");
     }
 
-    if (_accounts.isNotLoggedIn) {
+    final account = _accounts.getLoggedAccount();
+    if (account == null) {
       throw "Not logged in";
     }
 
@@ -67,7 +62,7 @@ class BlossomUserServerList {
 
     final Nip01Event myServerList = Nip01Event(
       content: "",
-      pubKey: _accounts.getLoggedAccount()!.pubkey,
+      pubKey: account.pubkey,
       kind: Blossom.kBlossomUserServerList,
       createdAt: now,
       tags: [
@@ -76,8 +71,6 @@ class BlossomUserServerList {
       ],
     );
 
-    final bResponse = _broadcast.broadcast(nostrEvent: myServerList);
-
-    return bResponse.broadcastDoneFuture;
+    return _broadcast.broadcastEvent(myServerList);
   }
 }

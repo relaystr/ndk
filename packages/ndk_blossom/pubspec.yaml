@@ -1,0 +1,29 @@
+name: ndk_blossom
+description: Blossom (BUD-*) file storage support for NDK (Nostr Development Kit) - upload, download, list, mirror and delete blobs.
+version: 0.1.0-dev.0
+homepage: https://github.com/relaystr/ndk
+repository: https://github.com/relaystr/ndk
+
+topics:
+  - nostr
+  - ndk
+  - blossom
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+resolution: workspace
+
+dependencies:
+  ndk_core: ^0.1.0
+  crypto: ^3.0.7
+  http: ^1.6.0
+  rxdart: ^0.28.0
+  web: ^1.1.1
+
+dev_dependencies:
+  lints: ^6.1.0
+  ndk: ^0.11.0-dev.3
+  shelf: ^1.4.2
+  shelf_router: ^1.1.4
+  test: any

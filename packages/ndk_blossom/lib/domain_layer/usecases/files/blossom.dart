@@ -18,10 +18,10 @@ import '../../entities/blossom_strategies.dart';
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 
 import '../../repositories/blossom.dart';
+import '../../repositories/blossom_ports.dart';
 
 import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
 
-import '../accounts/accounts.dart';
 import 'blossom_exceptions.dart';
 import 'blossom_user_server_list.dart';
 
@@ -54,7 +54,7 @@ class Blossom {
 
   final BlossomUserServerList _userServerList;
   final BlossomRepository _blossomImpl;
-  final Accounts _accounts;
+  final BlossomAccounts _accounts;
   final LocalEventSignerFactory _eventSignerFactory;
   final AuthHandler? _authHandler;
 
@@ -267,7 +267,8 @@ class Blossom {
   }) async {
     if (serverUrls != null) return serverUrls;
 
-    final owner = explicitPubkey ?? listOwner ?? _accounts.getPublicKey();
+    final owner =
+        explicitPubkey ?? listOwner ?? _accounts.getLoggedAccount()?.pubkey;
     if (owner == null) {
       throw Exception(
         "No server list to use: pass serverUrls, or "
