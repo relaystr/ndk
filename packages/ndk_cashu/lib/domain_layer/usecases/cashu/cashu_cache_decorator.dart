@@ -1,0 +1,164 @@
+import 'dart:async';
+
+import 'package:ndk_core/shared/helpers/mutex_simple.dart';
+
+import '../../entities/cashu/cashu_keyset.dart';
+import '../../entities/cashu/cashu_mint_info.dart';
+import '../../entities/cashu/cashu_proof.dart';
+import '../../repositories/stores/cashu_store.dart';
+
+class CashuCacheDecorator implements CashuStore {
+  final MutexSimple _mutex;
+  final CashuStore _delegate;
+
+  CashuCacheDecorator({required CashuStore cashuStore, MutexSimple? mutex})
+    : _delegate = cashuStore,
+      _mutex = mutex ?? MutexSimple();
+
+  @override
+  Future<List<CashuMintInfo>?> getMintInfos({List<String>? mintUrls}) async {
+    return await _mutex.synchronized(() async {
+      return await _delegate.getMintInfos(mintUrls: mintUrls);
+    });
+  }
+
+  @override
+  Future<void> saveProofs({
+    required List<CashuProof> proofs,
+    required String mintUrl,
+  }) async {
+    await _mutex.synchronized(() async {
+      await _delegate.saveProofs(proofs: proofs, mintUrl: mintUrl);
+    });
+  }
+
+  @override
+  Future<void> removeProofs({
+    required List<CashuProof> proofs,
+    required String mintUrl,
+  }) async {
+    await _mutex.synchronized(() async {
+      await _delegate.removeProofs(proofs: proofs, mintUrl: mintUrl);
+    });
+  }
+
+  @override
+  Future<List<CashuProof>> getProofs({
+    String? mintUrl,
+    String? keysetId,
+    CashuProofState state = CashuProofState.unspend,
+  }) async {
+    return await _mutex.synchronized(() async {
+      return await _delegate.getProofs(
+        mintUrl: mintUrl,
+        keysetId: keysetId,
+        state: state,
+      );
+    });
+  }
+
+  @override
+  Future<List<CahsuKeyset>> getKeysets({String? mintUrl}) {
+    return _mutex.synchronized(() async {
+      return await _delegate.getKeysets(mintUrl: mintUrl);
+    });
+  }
+
+  @override
+  Future<void> saveKeyset(CahsuKeyset keyset) async {
+    await _mutex.synchronized(() async {
+      await _delegate.saveKeyset(keyset);
+    });
+  }
+
+  @override
+  Future<void> saveMintInfo({required CashuMintInfo mintInfo}) async {
+    await _mutex.synchronized(() async {
+      await _delegate.saveMintInfo(mintInfo: mintInfo);
+    });
+  }
+
+  @override
+  Future<void> removeMintInfo({required String mintUrl}) async {
+    await _mutex.synchronized(() async {
+      await _delegate.removeMintInfo(mintUrl: mintUrl);
+    });
+  }
+
+  @override
+  Future<int> getCashuSecretCounter({
+    required String mintUrl,
+    required String keysetId,
+  }) async {
+    return await _mutex.synchronized(() async {
+      return await _delegate.getCashuSecretCounter(
+        mintUrl: mintUrl,
+        keysetId: keysetId,
+      );
+    });
+  }
+
+  @override
+  Future<void> setCashuSecretCounter({
+    required String mintUrl,
+    required String keysetId,
+    required int counter,
+  }) async {
+    await _mutex.synchronized(() async {
+      await _delegate.setCashuSecretCounter(
+        mintUrl: mintUrl,
+        keysetId: keysetId,
+        counter: counter,
+      );
+    });
+  }
+
+  Future<T> runInTransaction<T>(Future<T> Function() action) async {
+    return await _mutex.synchronized(() async {
+      return await action();
+    });
+  }
+
+  Future<void> atomicSaveAndRemove({
+    required List<CashuProof> proofsToRemove,
+    required List<CashuProof> tokensToSave,
+    required String mintUrl,
+  }) async {
+    await runInTransaction(() async {
+      await _delegate.removeProofs(proofs: proofsToRemove, mintUrl: mintUrl);
+      await _delegate.saveProofs(proofs: tokensToSave, mintUrl: mintUrl);
+    });
+  }
+
+  Future<int> getAndIncrementDerivationCounter({
+    required String keysetId,
+    required String mintUrl,
+  }) async {
+    return await runInTransaction(() async {
+      final currentValue = await _delegate.getCashuSecretCounter(
+        mintUrl: mintUrl,
+        keysetId: keysetId,
+      );
+      final newValue = currentValue + 1;
+      await _delegate.setCashuSecretCounter(
+        mintUrl: mintUrl,
+        keysetId: keysetId,
+        counter: newValue,
+      );
+
+      return currentValue;
+    });
+  }
+
+  Future<void> setDerivationCounter({
+    required String keysetId,
+    required String mintUrl,
+    required int counter,
+  }) async {
+    await _delegate.setCashuSecretCounter(
+      mintUrl: mintUrl,
+      keysetId: keysetId,
+      counter: counter,
+    );
+  }
+}

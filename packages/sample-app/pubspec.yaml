@@ -75,6 +75,8 @@ dependency_overrides:
     path: ../ndk_core
   ndk_blossom:
     path: ../ndk_blossom
+  ndk_cashu:
+    path: ../ndk_cashu
   ndk_flutter:
     path: ../ndk_flutter
   ndk_drift:

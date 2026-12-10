@@ -11,7 +11,8 @@ import '../config/user_agent_defaults.dart';
 import 'package:ndk_core/data_layer/repositories/signers/bip340_event_signer.dart';
 import 'package:ndk_core/domain_layer/entities/auth_handler.dart';
 
-import '../domain_layer/entities/cashu/cashu_user_seedphrase.dart';
+import 'package:ndk_cashu/domain_layer/entities/cashu/cashu_user_seedphrase.dart';
+
 import '../domain_layer/entities/cache_eviction.dart';
 import '../domain_layer/entities/event_filter.dart';
 import '../domain_layer/entities/nip_85.dart';

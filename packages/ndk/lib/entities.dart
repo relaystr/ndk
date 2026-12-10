@@ -63,16 +63,7 @@ export 'domain_layer/entities/nip_17_conversation.dart';
 export 'domain_layer/entities/nip_85.dart';
 
 /// Cashu entities
-export 'domain_layer/entities/cashu/cashu_keyset.dart';
-export 'domain_layer/entities/cashu/cashu_proof.dart';
-export 'domain_layer/entities/cashu/cashu_mint_info.dart';
-export 'domain_layer/entities/cashu/cashu_mint_recommendation.dart';
-export 'domain_layer/entities/cashu/cashu_token.dart';
-export 'domain_layer/entities/cashu/cashu_user_seedphrase.dart';
-export 'domain_layer/entities/cashu/cashu_blinded_message.dart';
-export 'domain_layer/entities/cashu/cashu_blinded_signature.dart';
-export 'domain_layer/entities/cashu/cashu_restore_result.dart';
-export 'domain_layer/entities/cashu/cashu_quote_recovery_progress.dart';
+export 'package:ndk_cashu/ndk_cashu.dart';
 
 /// Wallet entities
 export 'domain_layer/entities/wallet/wallet.dart';
@@ -81,7 +72,6 @@ export 'domain_layer/entities/wallet/wallet_type.dart';
 export 'domain_layer/entities/wallet/wallet_balance.dart';
 export 'domain_layer/entities/wallet/bip321.dart';
 export 'domain_layer/entities/wallet/wallet_factory.dart';
-export 'domain_layer/entities/wallet/providers/cashu/cashu_wallet.dart';
 export 'domain_layer/entities/wallet/providers/nwc/nwc_wallet.dart';
 export 'domain_layer/entities/wallet/providers/lnurl/lnurl_wallet.dart';
 export 'domain_layer/entities/wallet/providers/bolt12/bolt12_wallet.dart';

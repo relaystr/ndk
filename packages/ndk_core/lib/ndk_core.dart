@@ -12,6 +12,7 @@ export 'data_layer/repositories/nostr_transport/websocket_nostr_transport_factor
 export 'data_layer/repositories/relay_info_http_impl.dart';
 export 'data_layer/repositories/signers/bip340_event_signer.dart';
 export 'data_layer/repositories/verifiers/bip340_event_verifier.dart';
+export 'data_layer/repositories/wallets/mem_wallets_repo.dart';
 
 export 'domain_layer/entities/account.dart';
 export 'domain_layer/entities/auth_accounts.dart';
@@ -45,16 +46,27 @@ export 'domain_layer/entities/request_state.dart';
 export 'domain_layer/entities/signer_request_cancelled_exception.dart';
 export 'domain_layer/entities/signer_request_rejected_exception.dart';
 export 'domain_layer/entities/tuple.dart';
+export 'domain_layer/entities/wallet/bip321.dart';
+export 'domain_layer/entities/wallet/wallet.dart';
+export 'domain_layer/entities/wallet/wallet_balance.dart';
+export 'domain_layer/entities/wallet/wallet_provider.dart';
+export 'domain_layer/entities/wallet/wallet_transaction.dart';
+export 'domain_layer/entities/wallet/wallet_type.dart';
 
 export 'domain_layer/repositories/event_signer.dart';
 export 'domain_layer/repositories/event_verifier.dart';
 export 'domain_layer/repositories/nostr_transport.dart';
 export 'domain_layer/repositories/relay_info_repo.dart';
 export 'domain_layer/repositories/request_pipeline/request_pipeline_repositories.dart';
+export 'domain_layer/repositories/wallets_repo.dart';
 
 export 'domain_layer/usecases/engines/explicit_relays_engine.dart';
 export 'domain_layer/usecases/engines/network_engine.dart';
 export 'domain_layer/usecases/nip42/auth_event.dart';
+export 'domain_layer/usecases/nwc/responses/nwc_response.dart';
+export 'domain_layer/usecases/nwc/responses/pay_invoice_response.dart';
+export 'domain_layer/usecases/nwc/responses/pay_response.dart';
+export 'domain_layer/usecases/nwc/responses/receive_response.dart';
 export 'domain_layer/usecases/relay_manager.dart';
 
 // request pipeline (new architecture)
@@ -68,6 +80,7 @@ export 'domain_layer/usecases/request_pipeline/request_coordinator.dart';
 export 'domain_layer/usecases/request_pipeline/request_pipeline.dart';
 export 'domain_layer/usecases/request_pipeline/routing_policy.dart';
 
+export 'shared/helpers/mutex_simple.dart';
 export 'shared/helpers/relay_helper.dart';
 export 'shared/logger/console_output.dart';
 export 'shared/logger/log_level.dart';
