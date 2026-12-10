@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:ndk/domain_layer/usecases/nwc/nostr_wallet_connect_uri.dart';
-import 'package:ndk/domain_layer/usecases/nwc/nwc.dart';
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
