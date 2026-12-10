@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796908598472,
+  "lastUpdate": 1796919189490,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3494,6 +3494,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 853004,
             "range": "842400-894162",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2de01e446e53d26da3cf05742ceef78525bb0c58",
+          "message": "Merge pull request #976 from relaystr/refactor/ectract-cashu\n\nrefactor: extract cashu into seperate package",
+          "timestamp": "2026-12-10T17:10:46+01:00",
+          "tree_id": "5938bb3972e1f98bae3d287c680a7aa0dbcec298",
+          "url": "https://github.com/relaystr/ndk/commit/2de01e446e53d26da3cf05742ceef78525bb0c58"
+        },
+        "date": 1796919186208,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 42506.2,
+            "range": "42298-44589",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1329084,
+            "range": "1321588-1342586",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
