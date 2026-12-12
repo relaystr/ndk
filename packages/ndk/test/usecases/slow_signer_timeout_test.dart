@@ -30,7 +30,7 @@ void main() {
             privateKey: key.privateKey!,
             publicKey: key.publicKey,
           ),
-          delay: const Duration(seconds: 12),
+          delay: const Duration(seconds: 4),
         ),
       );
 
@@ -41,12 +41,12 @@ void main() {
         content: "test",
       );
 
-      // timeout (10s) < signing (12s) → should fail without fix
+      // timeout (2s) < signing (4s) → should fail without fix
       final result = await ndk.broadcast
           .broadcast(
             nostrEvent: event,
             specificRelays: [relay.url],
-            timeout: const Duration(seconds: 10),
+            timeout: const Duration(seconds: 2),
           )
           .broadcastDoneFuture;
 
@@ -95,16 +95,16 @@ void main() {
             privateKey: key.privateKey!,
             publicKey: key.publicKey,
           ),
-          delay: const Duration(seconds: 12),
+          delay: const Duration(seconds: 4),
         ),
       );
 
-      // timeout (10s) < signing (12s) → should fail without fix
+      // timeout (2s) < signing (4s) → should fail without fix
       final result = await ndk.requests
           .query(
             filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
             explicitRelays: [relay.url],
-            timeout: const Duration(seconds: 10),
+            timeout: const Duration(seconds: 2),
           )
           .future;
 
