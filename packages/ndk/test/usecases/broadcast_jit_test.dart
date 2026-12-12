@@ -89,6 +89,32 @@ void main() async {
       expect(responses.single.broadcastSuccessful, isTrue);
     });
 
+    test('specific relays: does not wait for a relay that refuses', () async {
+      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = closed.port;
+      await closed.close();
+      ndk.accounts.loginPrivateKey(
+        pubkey: key0.publicKey,
+        privkey: key0.privateKey!,
+      );
+      final stopwatch = Stopwatch()..start();
+
+      final responses = await ndk.broadcast
+          .broadcast(
+            nostrEvent: Nip01Event(
+              pubKey: key0.publicKey,
+              kind: Nip01Event.kTextNodeKind,
+              tags: [],
+              content: 'refused',
+            ),
+            specificRelays: ['ws://localhost:$port'],
+          )
+          .broadcastDoneFuture;
+
+      expect(responses.single.broadcastSuccessful, isFalse);
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+
     test('broadcast 2 events', () async {
       ndk.accounts.loginPrivateKey(
         pubkey: key0.publicKey,

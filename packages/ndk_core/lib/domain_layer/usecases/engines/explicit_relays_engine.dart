@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:meta/meta.dart';
 
 import '../../../config/bootstrap_relays.dart';
-import '../../../config/relay_defaults.dart';
 import '../../../shared/helpers/relay_helper.dart';
 import '../../../shared/logger/logger.dart';
 import '../../../shared/nips/nip01/client_msg.dart';
@@ -243,7 +242,6 @@ class ExplicitRelaysEngine implements NetworkEngine {
       relayConnectivity = await relayManager.connectionForBroadcast(
         relayUrl,
         auth,
-        connectTimeout: BROADCAST_SPECIFIC_CONNECT_TIMEOUT,
         pausing: broadcastState,
       );
     } catch (e) {

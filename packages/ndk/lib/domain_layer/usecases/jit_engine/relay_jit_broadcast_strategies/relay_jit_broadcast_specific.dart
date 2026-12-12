@@ -1,4 +1,3 @@
-import 'package:ndk_core/config/relay_defaults.dart';
 import 'package:ndk_core/shared/nips/nip01/client_msg.dart';
 import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 
@@ -44,7 +43,6 @@ class RelayJitBroadcastSpecificRelaysStrategy {
         final relay = await relayManager.connectionForBroadcast(
           relayUrl,
           broadcastState.auth,
-          connectTimeout: BROADCAST_SPECIFIC_CONNECT_TIMEOUT,
           pausing: broadcastState,
         );
         if (relay == null) {
