@@ -8,7 +8,7 @@ A Drift-based cache manager for the NDK (Nostr Development Kit) library, providi
 - **SQLite Storage**: Uses Drift for reliable SQLite database operations
 - **NDK Integration**: Implements NDK's CacheManager interface
 - **Debug/Release Separation**: Automatically uses separate databases for debug and release modes
-- **Full Data Support**: Caches events, metadata, contact lists, relay lists, relay sets, NIP-05, and filter ranges
+- **Full Data Support**: Caches events, metadata, contact lists, relay lists, relay sets, and NIP-05
 
 ## Supported Platforms
 
@@ -69,4 +69,3 @@ The cache manager uses Drift tables for each data type:
 | UserRelayLists | pubKey | User relay configurations |
 | RelaySets | id | Relay set configurations |
 | Nip05s | pubKey | NIP-05 verification data |
-| FilterFetchedRangeRecords | key | Query range tracking |

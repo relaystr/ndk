@@ -1,8 +1,5 @@
 import 'dart:convert';
 
-import 'package:ndk/domain_layer/entities/cashu/cashu_keyset.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_mint_info.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_proof.dart';
 import 'package:ndk/domain_layer/entities/nip_05.dart';
 import 'package:ndk/domain_layer/entities/nip_65.dart';
 import 'package:ndk/domain_layer/entities/user_relay_list.dart';
@@ -892,115 +889,6 @@ class SqliteCacheManager extends WalletsRepo implements CacheManager {
   }
 
   // =====================
-  // Filter Fetched Ranges
-  // =====================
-
-  @override
-  Future<void> saveFilterFetchedRangeRecord(
-    FilterFetchedRangeRecord record,
-  ) async {
-    _writeFilterFetchedRangeRecords([record]);
-  }
-
-  @override
-  Future<void> saveFilterFetchedRangeRecords(
-    List<FilterFetchedRangeRecord> records,
-  ) async {
-    _writeFilterFetchedRangeRecords(records);
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecords(
-    String filterHash,
-  ) async {
-    return _selectFilterFetchedRangeRecords('filter_hash = ?', [filterHash]);
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecordsByRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    return _selectFilterFetchedRangeRecords(
-      'filter_hash = ? AND relay_url = ?',
-      [filterHash, relayUrl],
-    );
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>>
-  loadFilterFetchedRangeRecordsByRelayUrl(String relayUrl) async {
-    return _selectFilterFetchedRangeRecords('relay_url = ?', [relayUrl]);
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecords(String filterHash) async {
-    _db.execute('DELETE FROM filter_fetched_ranges WHERE filter_hash = ?', [
-      filterHash,
-    ]);
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByFilterAndRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    _db.execute(
-      'DELETE FROM filter_fetched_ranges WHERE filter_hash = ? AND relay_url = ?',
-      [filterHash, relayUrl],
-    );
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByRelay(String relayUrl) async {
-    _db.execute('DELETE FROM filter_fetched_ranges WHERE relay_url = ?', [
-      relayUrl,
-    ]);
-  }
-
-  @override
-  Future<void> removeAllFilterFetchedRangeRecords() async {
-    _db.execute('DELETE FROM filter_fetched_ranges');
-  }
-
-  void _writeFilterFetchedRangeRecords(List<FilterFetchedRangeRecord> records) {
-    _executeBatch(
-      'INSERT OR REPLACE INTO filter_fetched_ranges '
-      '(key, filter_hash, relay_url, range_start, range_end) '
-      'VALUES (?, ?, ?, ?, ?)',
-      [
-        for (final record in records)
-          [
-            record.key,
-            record.filterHash,
-            record.relayUrl,
-            record.rangeStart,
-            record.rangeEnd,
-          ],
-      ],
-    );
-  }
-
-  List<FilterFetchedRangeRecord> _selectFilterFetchedRangeRecords(
-    String where,
-    List<Object?> args,
-  ) {
-    return [
-      for (final row in _db.select(
-        'SELECT filter_hash, relay_url, range_start, range_end '
-        'FROM filter_fetched_ranges WHERE $where',
-        args,
-      ))
-        FilterFetchedRangeRecord(
-          filterHash: row['filter_hash'] as String,
-          relayUrl: row['relay_url'] as String,
-          rangeStart: row['range_start'] as int,
-          rangeEnd: row['range_end'] as int,
-        ),
-    ];
-  }
-
-  // =====================
   // Event Sources
   // =====================
 
@@ -1627,7 +1515,7 @@ class SqliteCacheManager extends WalletsRepo implements CacheManager {
     }
     return [
       for (final row in _db.select(sql, args))
-        WalletTransaction.toTransactionType(
+        WalletTransactionFactory.toTransactionType(
           id: row['id'] as String,
           walletId: row['wallet_id'] as String,
           changeAmount: row['change_amount'] as int,
@@ -1679,7 +1567,6 @@ class SqliteCacheManager extends WalletsRepo implements CacheManager {
         'user_relay_lists',
         'relay_sets',
         'nip05s',
-        'filter_fetched_ranges',
         'cashu_keysets',
         'cashu_proofs',
         'cashu_mint_infos',

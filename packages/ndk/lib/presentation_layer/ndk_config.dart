@@ -11,7 +11,8 @@ import '../config/user_agent_defaults.dart';
 import 'package:ndk_core/data_layer/repositories/signers/bip340_event_signer.dart';
 import 'package:ndk_core/domain_layer/entities/auth_handler.dart';
 
-import '../domain_layer/entities/cashu/cashu_user_seedphrase.dart';
+import 'package:ndk_cashu/domain_layer/entities/cashu/cashu_user_seedphrase.dart';
+
 import '../domain_layer/entities/cache_eviction.dart';
 import '../domain_layer/entities/event_filter.dart';
 import '../domain_layer/entities/nip_85.dart';
@@ -114,11 +115,6 @@ class NdkConfig {
   /// on healthy connections.
   int webSocketReconnectMaximumStep;
 
-  /// Enable fetched ranges tracking.
-  /// When enabled, NDK tracks which time ranges have been fetched from which relays.
-  /// Disabled by default for performance.
-  bool fetchedRangesEnabled;
-
   /// Has no effect. A connection now carries at most one identity, chosen when
   /// it is opened: an anonymous connection never answers a challenge and a
   /// bound one always does, so there is nothing left to choose.
@@ -212,7 +208,6 @@ class NdkConfig {
     this.webSocketReconnectMaximumStep = 4,
     this.cashuUserSeedphrase,
     this.autoVerifyMintCounters = false,
-    this.fetchedRangesEnabled = false,
     // ignore: deprecated_member_use_from_same_package
     this.eagerAuth = false,
     this.authCallbackTimeout = RequestDefaults.DEFAULT_AUTH_CALLBACK_TIMEOUT,

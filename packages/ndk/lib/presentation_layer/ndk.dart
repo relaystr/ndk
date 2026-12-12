@@ -8,14 +8,13 @@ import 'package:ndk_core/domain_layer/entities/global_state.dart';
 import '../domain_layer/usecases/accounts/accounts.dart';
 import '../domain_layer/usecases/broadcast/broadcast.dart';
 import '../domain_layer/usecases/bunkers/bunkers.dart';
-import '../domain_layer/usecases/cashu/cashu.dart';
 import '../domain_layer/usecases/cache_eviction/cache_eviction_scheduler.dart';
 import '../domain_layer/usecases/connectivity/connectivity.dart';
+
+import 'package:ndk_blossom/ndk_blossom.dart';
+import 'package:ndk_cashu/ndk_cashu.dart';
+
 import '../domain_layer/usecases/decrypted_event_payloads/decrypted_event_payloads.dart';
-import '../domain_layer/usecases/fetched_ranges/fetched_ranges.dart';
-import '../domain_layer/usecases/files/blossom.dart';
-import '../domain_layer/usecases/files/blossom_user_server_list.dart';
-import '../domain_layer/usecases/files/files.dart';
 import '../domain_layer/usecases/follows/follows.dart';
 import '../domain_layer/usecases/gift_wrap/gift_wrap.dart';
 import '../domain_layer/usecases/lists/lists.dart';
@@ -199,11 +198,6 @@ class Ndk {
   /// Wallet combining all wallet accounts \
   @experimental
   Wallets get wallets => _initialization.wallets;
-
-  /// Fetched ranges tracking
-  /// Track which time ranges have been fetched from which relays for each filter
-  @experimental
-  FetchedRanges get fetchedRanges => _initialization.fetchedRanges;
 
   /// NIP-77 Negentropy sync
   /// Efficient set reconciliation for syncing events between client and relay

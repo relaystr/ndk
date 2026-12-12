@@ -19,6 +19,8 @@ on:
         type: choice
         options:
           - ndk
+          - ndk_blossom
+          - ndk_cashu
           - ndk_core
           - ndk_drift
           - ndk_objectbox

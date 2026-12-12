@@ -22,7 +22,6 @@ import 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.d
 import '../../entities/event_filter.dart';
 import '../../entities/request_response.dart';
 import '../../repositories/stores/event_store.dart';
-import '../fetched_ranges/fetched_ranges.dart';
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
 import 'event_store_cache_reader.dart';
@@ -92,13 +91,6 @@ class PipelineRequestRunner {
   final EventVerifier _eventVerifier;
   final List<EventFilter> _eventOutFilters;
   final VerifiedEventMemCache _verifiedEventIds;
-  FetchedRanges? _fetchedRanges;
-  final void Function(
-    RequestDescriptor descriptor,
-    Map<String, int> oldestByRelay,
-    Map<String, RelayRequestOutcome> outcomes,
-  )
-  _recordFetchedRanges;
 
   late final RequestPipeline _pipeline;
 
@@ -113,9 +105,7 @@ class PipelineRequestRunner {
     required this._eventVerifier,
     required this._eventOutFilters,
     required this._verifiedEventIds,
-    required this._fetchedRanges,
     required List<String> bootstrapRelays,
-    required this._recordFetchedRanges,
   }) : _eventStore = eventStore {
     _pipeline = RequestPipeline(
       cacheStage: CacheStage(reader: EventStoreCacheReader(eventStore)),
@@ -135,8 +125,6 @@ class PipelineRequestRunner {
   }
 
   bool get hasActiveRequests => _handles.isNotEmpty;
-
-  set fetchedRanges(FetchedRanges? value) => _fetchedRanges = value;
 
   NdkResponse run(NdkRequest request) {
     final state = RequestState(request);
@@ -180,7 +168,6 @@ class PipelineRequestRunner {
 
     final networkInput = StreamController<Nip01Event>.broadcast();
     final cacheInput = StreamController<Nip01Event>.broadcast();
-    final oldestNetworkEventByRelay = <String, int>{};
 
     final verifiedNetworkStream = VerifyEventStream(
       unverifiedStreamInput: networkInput.stream,
@@ -193,21 +180,8 @@ class PipelineRequestRunner {
       writeToCache: request.cacheWrite,
     );
 
-    final trackedNetworkStream = _fetchedRanges == null
-        ? preparedNetworkStream
-        : preparedNetworkStream.map((event) {
-            // ignore: deprecated_member_use
-            for (final source in event.sources) {
-              final oldest = oldestNetworkEventByRelay[source];
-              if (oldest == null || event.createdAt < oldest) {
-                oldestNetworkEventByRelay[source] = event.createdAt;
-              }
-            }
-            return event;
-          });
-
     StreamResponseCleaner(
-      inputStreams: [trackedNetworkStream, cacheInput.stream],
+      inputStreams: [preparedNetworkStream, cacheInput.stream],
       trackingSet: state.returnedIds,
       outController: state.controller,
       eventOutFilters: _eventOutFilters,
@@ -230,13 +204,6 @@ class PipelineRequestRunner {
     );
 
     state.controller.done.then((_) {
-      if (_fetchedRanges != null) {
-        _recordFetchedRanges(
-          descriptor,
-          oldestNetworkEventByRelay,
-          outcomes.snapshot,
-        );
-      }
       _globalState.inFlightRequests.remove(state.id);
       _handles.remove(request.id);
       _outcomes.remove(request.id);

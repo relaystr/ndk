@@ -2,15 +2,14 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 
-import '../data_layer/repositories/cashu_seed_secret_generator/dart_cashu_key_derivation.dart';
 import '../data_layer/repositories/wallets/wallets_repo_stub.dart';
 import '../shared/net/user_agent.dart';
 
 import 'package:ndk_core/data_layer/data_sources/http_request.dart';
+import 'package:ndk_blossom/data_layer/repositories/blossom/blossom_impl.dart';
+import 'package:ndk_blossom/ndk_blossom.dart';
+import 'package:ndk_cashu/ndk_cashu.dart';
 
-import '../data_layer/io/file_io_platform.dart';
-import '../data_layer/repositories/blossom/blossom_impl.dart';
-import '../data_layer/repositories/cashu/cashu_repo_impl.dart';
 import '../data_layer/repositories/lnurl_http_impl.dart';
 import '../data_layer/repositories/nip_05_http_impl.dart';
 
@@ -25,13 +24,10 @@ import '../domain_layer/entities/jit_engine_relay_connectivity_data.dart';
 
 import 'package:ndk_core/domain_layer/entities/relay_connectivity.dart';
 
-import '../domain_layer/entities/wallet/providers/cashu/cashu_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/nwc/nwc_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/lnurl/lnurl_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/bolt12/bolt12_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/lnbits/lnbits_wallet_provider.dart';
-import '../domain_layer/repositories/blossom.dart';
-import '../domain_layer/repositories/cashu_repo.dart';
 import '../domain_layer/repositories/lnurl_transport.dart';
 import '../domain_layer/repositories/nip_05_repo.dart';
 import '../domain_layer/repositories/wallets_repo.dart';
@@ -42,17 +38,13 @@ import '../domain_layer/usecases/broadcast/pending_broadcast_delivery.dart';
 import '../domain_layer/usecases/bunkers/bunkers.dart';
 import '../domain_layer/usecases/cache_eviction/cache_eviction_scheduler.dart';
 import '../domain_layer/usecases/cache_read/cache_read.dart';
-import '../domain_layer/usecases/cashu/cashu.dart';
-import '../domain_layer/usecases/cashu/cashu_mint_recommendations.dart';
+import '../domain_layer/usecases/cashu/cashu_adapters.dart';
 import '../domain_layer/usecases/connectivity/connectivity.dart';
 import '../domain_layer/usecases/decrypted_event_payloads/decrypted_event_payloads.dart';
 
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 
-import '../domain_layer/usecases/fetched_ranges/fetched_ranges.dart';
-import '../domain_layer/usecases/files/blossom.dart';
-import '../domain_layer/usecases/files/blossom_user_server_list.dart';
-import '../domain_layer/usecases/files/files.dart';
+import '../domain_layer/usecases/files/blossom_adapters.dart';
 import '../domain_layer/usecases/follows/follows.dart';
 import '../domain_layer/usecases/gift_wrap/gift_wrap.dart';
 import '../domain_layer/usecases/jit_engine/jit_engine.dart';
@@ -132,7 +124,6 @@ class Initialization {
   late DecryptedEventPayloads decryptedEventPayloads;
   late Cashu cashu;
   late Wallets wallets;
-  late FetchedRanges fetchedRanges;
   CacheEvictionScheduler? cacheEvictionScheduler;
   late ProofOfWork proofOfWork;
   late TrustedAssertions trustedAssertions;
@@ -263,9 +254,7 @@ class Initialization {
         eventVerifier: _ndkConfig.eventVerifier,
         eventOutFilters: _ndkConfig.eventOutFilters,
         verifiedEventIds: requests.verifiedEventIds,
-        fetchedRanges: null,
         bootstrapRelays: _ndkConfig.bootstrapRelays,
-        recordFetchedRanges: requests.recordPipelineFetchedRanges,
       );
     }
 
@@ -332,7 +321,9 @@ class Initialization {
       cashuStore: _ndkConfig.cache,
       cashuUserSeedphrase: _ndkConfig.cashuUserSeedphrase,
       cashuKeyDerivation: DartCashuKeyDerivation(),
-      mintRecommendations: CashuMintRecommendations(requests: requests),
+      mintRecommendations: CashuMintRecommendations(
+        requests: CashuRequestsAdapter(requests),
+      ),
       autoVerifyMintCounters: _ndkConfig.autoVerifyMintCounters,
     );
 
@@ -404,15 +395,16 @@ class Initialization {
 
     zaps = Zaps(requests: requests, nwc: nwc, lnurl: lnurl);
 
+    final BlossomAccounts blossomAccounts = BlossomAccountsAdapter(accounts);
     blossomUserServerList = BlossomUserServerList(
-      requests: requests,
-      broadcast: broadcast,
-      accounts: accounts,
+      requests: BlossomRequestsAdapter(requests),
+      broadcast: BlossomBroadcastAdapter(broadcast),
+      accounts: blossomAccounts,
     );
 
     blossom = Blossom(
       blossomRepository: blossomRepository,
-      accounts: accounts,
+      accounts: blossomAccounts,
       blossomUserServerList: blossomUserServerList,
       eventSignerFactory: _ndkConfig.eventSignerFactory,
       authHandler: _ndkConfig.authHandler,
@@ -426,13 +418,6 @@ class Initialization {
       requests: requests,
     );
     software = Software(requests: requests);
-
-    fetchedRanges = FetchedRanges(filterFetchedRangeStore: _ndkConfig.cache);
-
-    // Connect fetchedRanges to requests for automatic range recording (if enabled)
-    if (_ndkConfig.fetchedRangesEnabled) {
-      requests.fetchedRanges = fetchedRanges;
-    }
 
     giftWrap = GiftWrap(
       accounts: accounts,

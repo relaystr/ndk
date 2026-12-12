@@ -10,8 +10,9 @@ import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/domain_layer/entities/pending_signer_request.dart';
 import 'package:ndk_core/domain_layer/entities/auth_policy.dart';
 
-import '../../entities/signer_request_cancelled_exception.dart';
-import '../../entities/signer_request_rejected_exception.dart';
+import 'package:ndk_core/domain_layer/entities/signer_request_cancelled_exception.dart';
+import 'package:ndk_core/domain_layer/entities/signer_request_rejected_exception.dart';
+
 import '../../repositories/stores/event_store.dart';
 import '../../repositories/stores/event_delivery_store.dart';
 

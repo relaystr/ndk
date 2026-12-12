@@ -18,7 +18,6 @@ import 'data_layer/db/object_box/schema/db_cashu_keyset.dart';
 import 'data_layer/db/object_box/schema/db_cashu_mint_info.dart';
 import 'data_layer/db/object_box/schema/db_cashu_proof.dart';
 import 'data_layer/db/object_box/schema/db_cashu_secret_counter.dart';
-import 'data_layer/db/object_box/schema/db_filter_fetched_range_record.dart';
 import 'data_layer/db/object_box/schema/db_key_value.dart';
 import 'data_layer/db/object_box/schema/db_nip_01_event.dart';
 import 'data_layer/db/object_box/schema/db_nip_05.dart';
@@ -141,48 +140,6 @@ final _entities = <obx_int.ModelEntity>[
       obx_int.ModelProperty(
         id: const obx_int.IdUid(4, 4472929077271832689),
         name: 'counter',
-        type: 6,
-        flags: 0,
-      ),
-    ],
-    relations: <obx_int.ModelRelation>[],
-    backlinks: <obx_int.ModelBacklink>[],
-  ),
-  obx_int.ModelEntity(
-    id: const obx_int.IdUid(4, 7018303747071848120),
-    name: 'DbFilterFetchedRangeRecord',
-    lastPropertyId: const obx_int.IdUid(5, 7933414869525867708),
-    flags: 0,
-    properties: <obx_int.ModelProperty>[
-      obx_int.ModelProperty(
-        id: const obx_int.IdUid(1, 3959249927312790140),
-        name: 'dbId',
-        type: 6,
-        flags: 1,
-      ),
-      obx_int.ModelProperty(
-        id: const obx_int.IdUid(2, 6585722689210680447),
-        name: 'filterHash',
-        type: 9,
-        flags: 2048,
-        indexId: const obx_int.IdUid(3, 4695290788863289853),
-      ),
-      obx_int.ModelProperty(
-        id: const obx_int.IdUid(3, 3847573764092868494),
-        name: 'relayUrl',
-        type: 9,
-        flags: 2048,
-        indexId: const obx_int.IdUid(4, 1555687676696483641),
-      ),
-      obx_int.ModelProperty(
-        id: const obx_int.IdUid(4, 2292201467265882588),
-        name: 'rangeStart',
-        type: 6,
-        flags: 0,
-      ),
-      obx_int.ModelProperty(
-        id: const obx_int.IdUid(5, 7933414869525867708),
-        name: 'rangeEnd',
         type: 6,
         flags: 0,
       ),
@@ -710,8 +667,12 @@ obx_int.ModelDefinition getObjectBoxModel() {
     lastIndexId: const obx_int.IdUid(5, 8083061451592629115),
     lastRelationId: const obx_int.IdUid(0, 0),
     lastSequenceId: const obx_int.IdUid(0, 0),
-    retiredEntityUids: const [3682591720006600703, 1919098435759190214],
-    retiredIndexUids: const [],
+    retiredEntityUids: const [
+      3682591720006600703,
+      1919098435759190214,
+      7018303747071848120,
+    ],
+    retiredIndexUids: const [4695290788863289853, 1555687676696483641],
     retiredPropertyUids: const [
       7780742043370837153,
       8602175201301812817,
@@ -741,6 +702,11 @@ obx_int.ModelDefinition getObjectBoxModel() {
       9036410895671859279,
       3929789748611864129,
       2030042811439309784,
+      3959249927312790140,
+      6585722689210680447,
+      3847573764092868494,
+      2292201467265882588,
+      7933414869525867708,
     ],
     retiredRelationUids: const [],
     modelVersion: 5,
@@ -889,66 +855,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
         return object;
       },
     ),
-    DbFilterFetchedRangeRecord:
-        obx_int.EntityDefinition<DbFilterFetchedRangeRecord>(
-          model: _entities[2],
-          toOneRelations: (DbFilterFetchedRangeRecord object) => [],
-          toManyRelations: (DbFilterFetchedRangeRecord object) => {},
-          getId: (DbFilterFetchedRangeRecord object) => object.dbId,
-          setId: (DbFilterFetchedRangeRecord object, int id) {
-            object.dbId = id;
-          },
-          objectToFB: (DbFilterFetchedRangeRecord object, fb.Builder fbb) {
-            final filterHashOffset = fbb.writeString(object.filterHash);
-            final relayUrlOffset = fbb.writeString(object.relayUrl);
-            fbb.startTable(6);
-            fbb.addInt64(0, object.dbId);
-            fbb.addOffset(1, filterHashOffset);
-            fbb.addOffset(2, relayUrlOffset);
-            fbb.addInt64(3, object.rangeStart);
-            fbb.addInt64(4, object.rangeEnd);
-            fbb.finish(fbb.endTable());
-            return object.dbId;
-          },
-          objectFromFB: (obx.Store store, ByteData fbData) {
-            final buffer = fb.BufferContext(fbData);
-            final rootOffset = buffer.derefObject(0);
-            final filterHashParam = const fb.StringReader(
-              asciiOptimization: true,
-            ).vTableGet(buffer, rootOffset, 6, '');
-            final relayUrlParam = const fb.StringReader(asciiOptimization: true)
-                .vTableGet(buffer, rootOffset, 8, '');
-            final rangeStartParam = const fb.Int64Reader().vTableGet(
-              buffer,
-              rootOffset,
-              10,
-              0,
-            );
-            final rangeEndParam = const fb.Int64Reader().vTableGet(
-              buffer,
-              rootOffset,
-              12,
-              0,
-            );
-            final object =
-                DbFilterFetchedRangeRecord(
-                    filterHash: filterHashParam,
-                    relayUrl: relayUrlParam,
-                    rangeStart: rangeStartParam,
-                    rangeEnd: rangeEndParam,
-                  )
-                  ..dbId = const fb.Int64Reader().vTableGet(
-                    buffer,
-                    rootOffset,
-                    4,
-                    0,
-                  );
-
-            return object;
-          },
-        ),
     DbNip01Event: obx_int.EntityDefinition<DbNip01Event>(
-      model: _entities[3],
+      model: _entities[2],
       toOneRelations: (DbNip01Event object) => [],
       toManyRelations: (DbNip01Event object) => {},
       getId: (DbNip01Event object) => object.dbId,
@@ -1045,7 +953,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
       },
     ),
     DbNip05: obx_int.EntityDefinition<DbNip05>(
-      model: _entities[4],
+      model: _entities[3],
       toOneRelations: (DbNip05 object) => [],
       toManyRelations: (DbNip05 object) => {},
       getId: (DbNip05 object) => object.dbId,
@@ -1104,7 +1012,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
       },
     ),
     DbRelaySet: obx_int.EntityDefinition<DbRelaySet>(
-      model: _entities[5],
+      model: _entities[4],
       toOneRelations: (DbRelaySet object) => [],
       toManyRelations: (DbRelaySet object) => {},
       getId: (DbRelaySet object) => object.dbId,
@@ -1169,7 +1077,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
       },
     ),
     DbUserRelayList: obx_int.EntityDefinition<DbUserRelayList>(
-      model: _entities[6],
+      model: _entities[5],
       toOneRelations: (DbUserRelayList object) => [],
       toManyRelations: (DbUserRelayList object) => {},
       getId: (DbUserRelayList object) => object.dbId,
@@ -1218,7 +1126,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
       },
     ),
     DbWallet: obx_int.EntityDefinition<DbWallet>(
-      model: _entities[7],
+      model: _entities[6],
       toOneRelations: (DbWallet object) => [],
       toManyRelations: (DbWallet object) => {},
       getId: (DbWallet object) => object.dbId,
@@ -1273,7 +1181,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
       },
     ),
     DbWalletCahsuKeyset: obx_int.EntityDefinition<DbWalletCahsuKeyset>(
-      model: _entities[8],
+      model: _entities[7],
       toOneRelations: (DbWalletCahsuKeyset object) => [],
       toManyRelations: (DbWalletCahsuKeyset object) => {},
       getId: (DbWalletCahsuKeyset object) => object.dbId,
@@ -1343,7 +1251,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
       },
     ),
     DbWalletCashuProof: obx_int.EntityDefinition<DbWalletCashuProof>(
-      model: _entities[9],
+      model: _entities[8],
       toOneRelations: (DbWalletCashuProof object) => [],
       toManyRelations: (DbWalletCashuProof object) => {},
       getId: (DbWalletCashuProof object) => object.dbId,
@@ -1394,7 +1302,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
       },
     ),
     DbWalletTransaction: obx_int.EntityDefinition<DbWalletTransaction>(
-      model: _entities[10],
+      model: _entities[9],
       toOneRelations: (DbWalletTransaction object) => [],
       toManyRelations: (DbWalletTransaction object) => {},
       getId: (DbWalletTransaction object) => object.dbId,
@@ -1480,7 +1388,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
       },
     ),
     DbKeyValue: obx_int.EntityDefinition<DbKeyValue>(
-      model: _entities[11],
+      model: _entities[10],
       toOneRelations: (DbKeyValue object) => [],
       toManyRelations: (DbKeyValue object) => {},
       getId: (DbKeyValue object) => object.dbId,
@@ -1603,90 +1511,61 @@ class DbCashuSecretCounter_ {
   );
 }
 
-/// [DbFilterFetchedRangeRecord] entity fields to define ObjectBox queries.
-class DbFilterFetchedRangeRecord_ {
-  /// See [DbFilterFetchedRangeRecord.dbId].
-  static final dbId = obx.QueryIntegerProperty<DbFilterFetchedRangeRecord>(
-    _entities[2].properties[0],
-  );
-
-  /// See [DbFilterFetchedRangeRecord.filterHash].
-  static final filterHash = obx.QueryStringProperty<DbFilterFetchedRangeRecord>(
-    _entities[2].properties[1],
-  );
-
-  /// See [DbFilterFetchedRangeRecord.relayUrl].
-  static final relayUrl = obx.QueryStringProperty<DbFilterFetchedRangeRecord>(
-    _entities[2].properties[2],
-  );
-
-  /// See [DbFilterFetchedRangeRecord.rangeStart].
-  static final rangeStart =
-      obx.QueryIntegerProperty<DbFilterFetchedRangeRecord>(
-        _entities[2].properties[3],
-      );
-
-  /// See [DbFilterFetchedRangeRecord.rangeEnd].
-  static final rangeEnd = obx.QueryIntegerProperty<DbFilterFetchedRangeRecord>(
-    _entities[2].properties[4],
-  );
-}
-
 /// [DbNip01Event] entity fields to define ObjectBox queries.
 class DbNip01Event_ {
   /// See [DbNip01Event.dbId].
   static final dbId = obx.QueryIntegerProperty<DbNip01Event>(
-    _entities[3].properties[0],
+    _entities[2].properties[0],
   );
 
   /// See [DbNip01Event.nostrId].
   static final nostrId = obx.QueryStringProperty<DbNip01Event>(
-    _entities[3].properties[1],
+    _entities[2].properties[1],
   );
 
   /// See [DbNip01Event.pubKey].
   static final pubKey = obx.QueryStringProperty<DbNip01Event>(
-    _entities[3].properties[2],
+    _entities[2].properties[2],
   );
 
   /// See [DbNip01Event.createdAt].
   static final createdAt = obx.QueryIntegerProperty<DbNip01Event>(
-    _entities[3].properties[3],
+    _entities[2].properties[3],
   );
 
   /// See [DbNip01Event.kind].
   static final kind = obx.QueryIntegerProperty<DbNip01Event>(
-    _entities[3].properties[4],
+    _entities[2].properties[4],
   );
 
   /// See [DbNip01Event.content].
   static final content = obx.QueryStringProperty<DbNip01Event>(
-    _entities[3].properties[5],
+    _entities[2].properties[5],
   );
 
   /// See [DbNip01Event.sig].
   static final sig = obx.QueryStringProperty<DbNip01Event>(
-    _entities[3].properties[6],
+    _entities[2].properties[6],
   );
 
   /// See [DbNip01Event.validSig].
   static final validSig = obx.QueryBooleanProperty<DbNip01Event>(
-    _entities[3].properties[7],
+    _entities[2].properties[7],
   );
 
   /// See [DbNip01Event.sources].
   static final sources = obx.QueryStringVectorProperty<DbNip01Event>(
-    _entities[3].properties[8],
+    _entities[2].properties[8],
   );
 
   /// See [DbNip01Event.tagsPacked].
   static final tagsPacked = obx.QueryStringVectorProperty<DbNip01Event>(
-    _entities[3].properties[9],
+    _entities[2].properties[9],
   );
 
   /// See [DbNip01Event.tagsIndex].
   static final tagsIndex = obx.QueryStringVectorProperty<DbNip01Event>(
-    _entities[3].properties[10],
+    _entities[2].properties[10],
   );
 }
 
@@ -1694,32 +1573,32 @@ class DbNip01Event_ {
 class DbNip05_ {
   /// See [DbNip05.dbId].
   static final dbId = obx.QueryIntegerProperty<DbNip05>(
-    _entities[4].properties[0],
+    _entities[3].properties[0],
   );
 
   /// See [DbNip05.pubKey].
   static final pubKey = obx.QueryStringProperty<DbNip05>(
-    _entities[4].properties[1],
+    _entities[3].properties[1],
   );
 
   /// See [DbNip05.nip05].
   static final nip05 = obx.QueryStringProperty<DbNip05>(
-    _entities[4].properties[2],
+    _entities[3].properties[2],
   );
 
   /// See [DbNip05.valid].
   static final valid = obx.QueryBooleanProperty<DbNip05>(
-    _entities[4].properties[3],
+    _entities[3].properties[3],
   );
 
   /// See [DbNip05.networkFetchTime].
   static final networkFetchTime = obx.QueryIntegerProperty<DbNip05>(
-    _entities[4].properties[4],
+    _entities[3].properties[4],
   );
 
   /// See [DbNip05.relays].
   static final relays = obx.QueryStringVectorProperty<DbNip05>(
-    _entities[4].properties[5],
+    _entities[3].properties[5],
   );
 }
 
@@ -1727,42 +1606,42 @@ class DbNip05_ {
 class DbRelaySet_ {
   /// See [DbRelaySet.dbId].
   static final dbId = obx.QueryIntegerProperty<DbRelaySet>(
-    _entities[5].properties[0],
+    _entities[4].properties[0],
   );
 
   /// See [DbRelaySet.id].
   static final id = obx.QueryStringProperty<DbRelaySet>(
-    _entities[5].properties[1],
+    _entities[4].properties[1],
   );
 
   /// See [DbRelaySet.name].
   static final name = obx.QueryStringProperty<DbRelaySet>(
-    _entities[5].properties[2],
+    _entities[4].properties[2],
   );
 
   /// See [DbRelaySet.pubKey].
   static final pubKey = obx.QueryStringProperty<DbRelaySet>(
-    _entities[5].properties[3],
+    _entities[4].properties[3],
   );
 
   /// See [DbRelaySet.relayMinCountPerPubkey].
   static final relayMinCountPerPubkey = obx.QueryIntegerProperty<DbRelaySet>(
-    _entities[5].properties[4],
+    _entities[4].properties[4],
   );
 
   /// See [DbRelaySet.direction].
   static final direction = obx.QueryStringProperty<DbRelaySet>(
-    _entities[5].properties[5],
+    _entities[4].properties[5],
   );
 
   /// See [DbRelaySet.relaysMapJson].
   static final relaysMapJson = obx.QueryStringProperty<DbRelaySet>(
-    _entities[5].properties[6],
+    _entities[4].properties[6],
   );
 
   /// See [DbRelaySet.fallbackToBootstrapRelays].
   static final fallbackToBootstrapRelays = obx.QueryBooleanProperty<DbRelaySet>(
-    _entities[5].properties[7],
+    _entities[4].properties[7],
   );
 }
 
@@ -1770,27 +1649,27 @@ class DbRelaySet_ {
 class DbUserRelayList_ {
   /// See [DbUserRelayList.dbId].
   static final dbId = obx.QueryIntegerProperty<DbUserRelayList>(
-    _entities[6].properties[0],
+    _entities[5].properties[0],
   );
 
   /// See [DbUserRelayList.pubKey].
   static final pubKey = obx.QueryStringProperty<DbUserRelayList>(
-    _entities[6].properties[1],
+    _entities[5].properties[1],
   );
 
   /// See [DbUserRelayList.createdAt].
   static final createdAt = obx.QueryIntegerProperty<DbUserRelayList>(
-    _entities[6].properties[2],
+    _entities[5].properties[2],
   );
 
   /// See [DbUserRelayList.refreshedTimestamp].
   static final refreshedTimestamp = obx.QueryIntegerProperty<DbUserRelayList>(
-    _entities[6].properties[3],
+    _entities[5].properties[3],
   );
 
   /// See [DbUserRelayList.relaysJson].
   static final relaysJson = obx.QueryStringProperty<DbUserRelayList>(
-    _entities[6].properties[4],
+    _entities[5].properties[4],
   );
 }
 
@@ -1798,32 +1677,32 @@ class DbUserRelayList_ {
 class DbWallet_ {
   /// See [DbWallet.dbId].
   static final dbId = obx.QueryIntegerProperty<DbWallet>(
-    _entities[7].properties[0],
+    _entities[6].properties[0],
   );
 
   /// See [DbWallet.id].
   static final id = obx.QueryStringProperty<DbWallet>(
-    _entities[7].properties[1],
+    _entities[6].properties[1],
   );
 
   /// See [DbWallet.type].
   static final type = obx.QueryStringProperty<DbWallet>(
-    _entities[7].properties[2],
+    _entities[6].properties[2],
   );
 
   /// See [DbWallet.supportedUnits].
   static final supportedUnits = obx.QueryStringVectorProperty<DbWallet>(
-    _entities[7].properties[3],
+    _entities[6].properties[3],
   );
 
   /// See [DbWallet.name].
   static final name = obx.QueryStringProperty<DbWallet>(
-    _entities[7].properties[4],
+    _entities[6].properties[4],
   );
 
   /// See [DbWallet.metadataJsonString].
   static final metadataJsonString = obx.QueryStringProperty<DbWallet>(
-    _entities[7].properties[5],
+    _entities[6].properties[5],
   );
 }
 
@@ -1831,43 +1710,43 @@ class DbWallet_ {
 class DbWalletCahsuKeyset_ {
   /// See [DbWalletCahsuKeyset.dbId].
   static final dbId = obx.QueryIntegerProperty<DbWalletCahsuKeyset>(
-    _entities[8].properties[0],
+    _entities[7].properties[0],
   );
 
   /// See [DbWalletCahsuKeyset.id].
   static final id = obx.QueryStringProperty<DbWalletCahsuKeyset>(
-    _entities[8].properties[1],
+    _entities[7].properties[1],
   );
 
   /// See [DbWalletCahsuKeyset.mintUrl].
   static final mintUrl = obx.QueryStringProperty<DbWalletCahsuKeyset>(
-    _entities[8].properties[2],
+    _entities[7].properties[2],
   );
 
   /// See [DbWalletCahsuKeyset.unit].
   static final unit = obx.QueryStringProperty<DbWalletCahsuKeyset>(
-    _entities[8].properties[3],
+    _entities[7].properties[3],
   );
 
   /// See [DbWalletCahsuKeyset.active].
   static final active = obx.QueryBooleanProperty<DbWalletCahsuKeyset>(
-    _entities[8].properties[4],
+    _entities[7].properties[4],
   );
 
   /// See [DbWalletCahsuKeyset.inputFeePPK].
   static final inputFeePPK = obx.QueryIntegerProperty<DbWalletCahsuKeyset>(
-    _entities[8].properties[5],
+    _entities[7].properties[5],
   );
 
   /// See [DbWalletCahsuKeyset.mintKeyPairs].
   static final mintKeyPairs =
       obx.QueryStringVectorProperty<DbWalletCahsuKeyset>(
-        _entities[8].properties[6],
+        _entities[7].properties[6],
       );
 
   /// See [DbWalletCahsuKeyset.fetchedAt].
   static final fetchedAt = obx.QueryIntegerProperty<DbWalletCahsuKeyset>(
-    _entities[8].properties[7],
+    _entities[7].properties[7],
   );
 }
 
@@ -1875,32 +1754,32 @@ class DbWalletCahsuKeyset_ {
 class DbWalletCashuProof_ {
   /// See [DbWalletCashuProof.dbId].
   static final dbId = obx.QueryIntegerProperty<DbWalletCashuProof>(
-    _entities[9].properties[0],
+    _entities[8].properties[0],
   );
 
   /// See [DbWalletCashuProof.keysetId].
   static final keysetId = obx.QueryStringProperty<DbWalletCashuProof>(
-    _entities[9].properties[1],
+    _entities[8].properties[1],
   );
 
   /// See [DbWalletCashuProof.amount].
   static final amount = obx.QueryIntegerProperty<DbWalletCashuProof>(
-    _entities[9].properties[2],
+    _entities[8].properties[2],
   );
 
   /// See [DbWalletCashuProof.secret].
   static final secret = obx.QueryStringProperty<DbWalletCashuProof>(
-    _entities[9].properties[3],
+    _entities[8].properties[3],
   );
 
   /// See [DbWalletCashuProof.unblindedSig].
   static final unblindedSig = obx.QueryStringProperty<DbWalletCashuProof>(
-    _entities[9].properties[4],
+    _entities[8].properties[4],
   );
 
   /// See [DbWalletCashuProof.state].
   static final state = obx.QueryStringProperty<DbWalletCashuProof>(
-    _entities[9].properties[5],
+    _entities[8].properties[5],
   );
 }
 
@@ -1908,75 +1787,73 @@ class DbWalletCashuProof_ {
 class DbWalletTransaction_ {
   /// See [DbWalletTransaction.dbId].
   static final dbId = obx.QueryIntegerProperty<DbWalletTransaction>(
-    _entities[10].properties[0],
+    _entities[9].properties[0],
   );
 
   /// See [DbWalletTransaction.id].
   static final id = obx.QueryStringProperty<DbWalletTransaction>(
-    _entities[10].properties[1],
+    _entities[9].properties[1],
   );
 
   /// See [DbWalletTransaction.walletId].
   static final walletId = obx.QueryStringProperty<DbWalletTransaction>(
-    _entities[10].properties[2],
+    _entities[9].properties[2],
   );
 
   /// See [DbWalletTransaction.changeAmount].
   static final changeAmount = obx.QueryIntegerProperty<DbWalletTransaction>(
-    _entities[10].properties[3],
+    _entities[9].properties[3],
   );
 
   /// See [DbWalletTransaction.unit].
   static final unit = obx.QueryStringProperty<DbWalletTransaction>(
-    _entities[10].properties[4],
+    _entities[9].properties[4],
   );
 
   /// See [DbWalletTransaction.walletType].
   static final walletType = obx.QueryStringProperty<DbWalletTransaction>(
-    _entities[10].properties[5],
+    _entities[9].properties[5],
   );
 
   /// See [DbWalletTransaction.state].
   static final state = obx.QueryStringProperty<DbWalletTransaction>(
-    _entities[10].properties[6],
+    _entities[9].properties[6],
   );
 
   /// See [DbWalletTransaction.completionMsg].
   static final completionMsg = obx.QueryStringProperty<DbWalletTransaction>(
-    _entities[10].properties[7],
+    _entities[9].properties[7],
   );
 
   /// See [DbWalletTransaction.transactionDate].
   static final transactionDate = obx.QueryIntegerProperty<DbWalletTransaction>(
-    _entities[10].properties[8],
+    _entities[9].properties[8],
   );
 
   /// See [DbWalletTransaction.initiatedDate].
   static final initiatedDate = obx.QueryIntegerProperty<DbWalletTransaction>(
-    _entities[10].properties[9],
+    _entities[9].properties[9],
   );
 
   /// See [DbWalletTransaction.metadataJsonString].
   static final metadataJsonString =
-      obx.QueryStringProperty<DbWalletTransaction>(
-        _entities[10].properties[10],
-      );
+      obx.QueryStringProperty<DbWalletTransaction>(_entities[9].properties[10]);
 }
 
 /// [DbKeyValue] entity fields to define ObjectBox queries.
 class DbKeyValue_ {
   /// See [DbKeyValue.dbId].
   static final dbId = obx.QueryIntegerProperty<DbKeyValue>(
-    _entities[11].properties[0],
+    _entities[10].properties[0],
   );
 
   /// See [DbKeyValue.key].
   static final key = obx.QueryStringProperty<DbKeyValue>(
-    _entities[11].properties[1],
+    _entities[10].properties[1],
   );
 
   /// See [DbKeyValue.value].
   static final value = obx.QueryStringProperty<DbKeyValue>(
-    _entities[11].properties[2],
+    _entities[10].properties[2],
   );
 }

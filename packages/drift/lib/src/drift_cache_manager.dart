@@ -2,9 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_keyset.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_mint_info.dart';
-import 'package:ndk/domain_layer/entities/cashu/cashu_proof.dart';
 import 'package:ndk/domain_layer/entities/nip_05.dart';
 import 'package:ndk/domain_layer/entities/nip_65.dart';
 import 'package:ndk_core/domain_layer/entities/pubkey_mapping.dart';
@@ -1020,123 +1017,6 @@ class DriftCacheManager extends WalletsRepo implements CacheManager {
   }
 
   // =====================
-  // Filter Fetched Ranges
-  // =====================
-
-  @override
-  Future<void> saveFilterFetchedRangeRecord(
-    FilterFetchedRangeRecord record,
-  ) async {
-    await _db
-        .into(_db.filterFetchedRangeRecords)
-        .insertOnConflictUpdate(
-          FilterFetchedRangeRecordsCompanion.insert(
-            key: record.key,
-            filterHash: record.filterHash,
-            relayUrl: record.relayUrl,
-            rangeStart: record.rangeStart,
-            rangeEnd: record.rangeEnd,
-          ),
-        );
-  }
-
-  @override
-  Future<void> saveFilterFetchedRangeRecords(
-    List<FilterFetchedRangeRecord> records,
-  ) async {
-    await _db.batch((batch) {
-      batch.insertAllOnConflictUpdate(
-        _db.filterFetchedRangeRecords,
-        records
-            .map(
-              (record) => FilterFetchedRangeRecordsCompanion.insert(
-                key: record.key,
-                filterHash: record.filterHash,
-                relayUrl: record.relayUrl,
-                rangeStart: record.rangeStart,
-                rangeEnd: record.rangeEnd,
-              ),
-            )
-            .toList(),
-      );
-    });
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecords(
-    String filterHash,
-  ) async {
-    final rows = await (_db.select(
-      _db.filterFetchedRangeRecords,
-    )..where((t) => t.filterHash.equals(filterHash))).get();
-    return rows.map(_filterFetchedRangeRecordFromRow).toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecordsByRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    final rows =
-        await (_db.select(_db.filterFetchedRangeRecords)..where(
-              (t) =>
-                  t.filterHash.equals(filterHash) & t.relayUrl.equals(relayUrl),
-            ))
-            .get();
-    return rows.map(_filterFetchedRangeRecordFromRow).toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>>
-  loadFilterFetchedRangeRecordsByRelayUrl(String relayUrl) async {
-    final rows = await (_db.select(
-      _db.filterFetchedRangeRecords,
-    )..where((t) => t.relayUrl.equals(relayUrl))).get();
-    return rows.map(_filterFetchedRangeRecordFromRow).toList();
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecords(String filterHash) async {
-    await (_db.delete(
-      _db.filterFetchedRangeRecords,
-    )..where((t) => t.filterHash.equals(filterHash))).go();
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByFilterAndRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    await (_db.delete(_db.filterFetchedRangeRecords)..where(
-          (t) => t.filterHash.equals(filterHash) & t.relayUrl.equals(relayUrl),
-        ))
-        .go();
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByRelay(String relayUrl) async {
-    await (_db.delete(
-      _db.filterFetchedRangeRecords,
-    )..where((t) => t.relayUrl.equals(relayUrl))).go();
-  }
-
-  @override
-  Future<void> removeAllFilterFetchedRangeRecords() async {
-    await _db.delete(_db.filterFetchedRangeRecords).go();
-  }
-
-  FilterFetchedRangeRecord _filterFetchedRangeRecordFromRow(
-    DbFilterFetchedRangeRecord row,
-  ) {
-    return FilterFetchedRangeRecord(
-      filterHash: row.filterHash,
-      relayUrl: row.relayUrl,
-      rangeStart: row.rangeStart,
-      rangeEnd: row.rangeEnd,
-    );
-  }
-
-  // =====================
   // Deprecated Search Events
   // =====================
 
@@ -2048,7 +1928,7 @@ class DriftCacheManager extends WalletsRepo implements CacheManager {
     );
     final metadata = jsonDecode(row.metadataJson) as Map<String, dynamic>;
 
-    return WalletTransaction.toTransactionType(
+    return WalletTransactionFactory.toTransactionType(
       id: row.id,
       walletId: row.walletId,
       changeAmount: row.changeAmount,
@@ -2071,7 +1951,6 @@ class DriftCacheManager extends WalletsRepo implements CacheManager {
       _db.delete(_db.userRelayLists).go(),
       _db.delete(_db.relaySets).go(),
       _db.delete(_db.nip05s).go(),
-      _db.delete(_db.filterFetchedRangeRecords).go(),
       _db.delete(_db.eventSourcesTable).go(),
       _db.delete(_db.eventDeliveryRecordsTable).go(),
       _db.delete(_db.relayDeliveryTargetsTable).go(),

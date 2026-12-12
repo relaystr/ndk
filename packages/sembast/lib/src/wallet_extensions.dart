@@ -17,7 +17,7 @@ extension WalletTransactionExtension on WalletTransaction {
   }
 
   static WalletTransaction fromJsonStorage(Map<String, Object?> json) {
-    return WalletTransaction.toTransactionType(
+    return WalletTransactionFactory.toTransactionType(
       id: json['id'] as String,
       walletId: json['walletId'] as String,
       changeAmount: json['changeAmount'] as int,

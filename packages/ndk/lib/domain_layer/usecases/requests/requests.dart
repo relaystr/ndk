@@ -32,11 +32,9 @@ import 'package:ndk_core/domain_layer/repositories/event_verifier.dart';
 
 import 'verified_event_cache.dart';
 import '../cache_read/cache_read.dart';
-import '../fetched_ranges/fetched_ranges.dart';
 
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
-import 'package:ndk_core/domain_layer/entities/request_pipeline/request_pipeline_entities.dart';
 
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
@@ -78,7 +76,6 @@ class Requests {
   final Duration _defaultQueryTimeout;
   final bool _debugMode;
   PipelineRequestRunner? _pipelineRunner;
-  FetchedRanges? _fetchedRanges;
 
   /// ids of events whose signature was already checked by this [Ndk]
   /// instance, so repeat delivery across relays/requests skips re-verifying
@@ -189,42 +186,8 @@ class Requests {
     return visible.any((candidate) => candidate.id == event.id) ? event : null;
   }
 
-  /// Records fetched ranges from the pipeline path. The pipeline reports one
-  /// outcome per relay; the descriptor carries the filters that were routed.
-  void recordPipelineFetchedRanges(
-    RequestDescriptor descriptor,
-    Map<String, int> oldestByRelay,
-    Map<String, RelayRequestOutcome> outcomes,
-  ) {
-    if (_fetchedRanges == null) return;
-
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    for (final entry in outcomes.entries) {
-      if (entry.value.status != RelayRequestStatus.eose) continue;
-      final relayUrl = entry.key;
-      final oldestEvent = oldestByRelay[relayUrl];
-      for (final filter in descriptor.filters) {
-        int since = filter.since ?? 0;
-        final int until = filter.until ?? now;
-        if (oldestEvent != null) since = oldestEvent;
-        _fetchedRanges!.addRange(
-          filter: filter,
-          relayUrl: relayUrl,
-          since: since,
-          until: until,
-        );
-      }
-    }
-  }
-
   /// Injects the optional websocket-coordinator-backed request runner.
   set pipelineRunner(PipelineRequestRunner? runner) => _pipelineRunner = runner;
-
-  /// Set the fetched ranges tracker for automatic range recording
-  set fetchedRanges(FetchedRanges? fetchedRanges) {
-    _fetchedRanges = fetchedRanges;
-    _pipelineRunner?.fetchedRanges = fetchedRanges;
-  }
 
   /// Performs a low-level Nostr query
   ///
@@ -488,39 +451,13 @@ class Requests {
       writeToCache: request.cacheWrite,
     );
 
-    // only the oldest timestamp per relay is needed, buffering the events
-    // themselves would grow unbounded on long-lived subscriptions
-    final oldestNetworkEventByRelay = <String, int>{};
-    final trackedNetworkStream = _fetchedRanges == null
-        ? preparedNetworkStream
-        : preparedNetworkStream.map((event) {
-            // ignore: deprecated_member_use
-            for (final source in event.sources) {
-              final oldest = oldestNetworkEventByRelay[source];
-              if (oldest == null || event.createdAt < oldest) {
-                oldestNetworkEventByRelay[source] = event.createdAt;
-              }
-            }
-            return event;
-          });
-
     // register listener
     StreamResponseCleaner(
-      inputStreams: [trackedNetworkStream, state.cacheController.stream],
+      inputStreams: [preparedNetworkStream, state.cacheController.stream],
       trackingSet: state.returnedIds,
       outController: state.controller,
       eventOutFilters: _eventOutFilters,
     )();
-
-    // Record fetched ranges once the response stream is closed, meaning the
-    // network stream has been fully drained. Closing on networkController.done
-    // would run before verification finished pushing events downstream.
-    state.controller.done.then((_) {
-      // a request closed early drops the events it had not verified yet, and
-      // those were never stored: claim no coverage rather than claim theirs
-      if (!verifyEventStream.verifiedAllReceived) return;
-      _recordFetchedRanges(state, oldestNetworkEventByRelay);
-    });
 
     // cleanup on close
     // use done future for replay subject
@@ -785,51 +722,5 @@ class Requests {
       relayOutcomesStream: () => relayOutcomesSubject.stream,
       relayOutcomesDone: relayOutcomesDone.future,
     );
-  }
-
-  /// Records fetched ranges for each relay that received EOSE
-  /// - If events received: coverage starts at the oldest event received
-  /// - If no events: use the filter bounds (0 to now when unbounded)
-  ///
-  /// [oldestEventByRelay] must only reflect events received from relays during
-  /// this request. Cache hits would make the recorded range claim coverage the
-  /// relay never actually served.
-  void _recordFetchedRanges(
-    RequestState state,
-    Map<String, int> oldestEventByRelay,
-  ) {
-    if (_fetchedRanges == null) return;
-
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
-    for (final entry in state.requests.entries) {
-      final relayUrl = entry.key.url;
-      final relayState = entry.value;
-
-      if (!relayState.receivedEOSE) continue;
-
-      final oldestEvent = oldestEventByRelay[relayUrl];
-
-      // Record fetched range for each filter sent to this relay
-      for (final filter in relayState.filters) {
-        int since = filter.since ?? 0;
-        final int until = filter.until ?? now;
-
-        if (oldestEvent != null) {
-          // A relay can cap a response below the requested limit, or with no
-          // limit in the filter at all (NIP-11 max_limit, which we don't read),
-          // so a full response is indistinguishable from a truncated one. Only
-          // claim coverage down to the oldest event received.
-          since = oldestEvent;
-        }
-
-        _fetchedRanges!.addRange(
-          filter: filter,
-          relayUrl: relayUrl,
-          since: since,
-          until: until,
-        );
-      }
-    }
   }
 }
