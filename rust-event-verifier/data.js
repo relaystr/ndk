@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796919189490,
+  "lastUpdate": 1797088833658,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3532,6 +3532,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1329084,
             "range": "1321588-1342586",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8121b9af109de74c15cdaedd3fc34c874e93c806",
+          "message": "Merge pull request #977 from relaystr/ci/shard-tests\n\nchore(ci): shard tests",
+          "timestamp": "2026-12-12T16:18:38+01:00",
+          "tree_id": "75c1dd2630d00a93d0a6aa15b783fce8dd9ab457",
+          "url": "https://github.com/relaystr/ndk/commit/8121b9af109de74c15cdaedd3fc34c874e93c806"
+        },
+        "date": 1797088831760,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 49397.4,
+            "range": "49193-52148",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1546582,
+            "range": "1541486-1592936",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
