@@ -216,12 +216,12 @@ class RelayManager<T> {
   Future<bool> _waitForTransportOpen(
     NostrTransport transport, {
     required int timeoutSeconds,
-    bool Function()? stillOwned,
+    bool Function()? keepWaiting,
   }) async {
     final deadline = DateTime.now().add(Duration(seconds: timeoutSeconds));
 
     while (DateTime.now().isBefore(deadline)) {
-      if (stillOwned?.call() == false) return false;
+      if (keepWaiting?.call() == false) return false;
       if (transport.isOpen()) {
         return true;
       }
@@ -232,7 +232,7 @@ class RelayManager<T> {
         // keep polling isOpen() until the overall timeout expires
       }
 
-      if (stillOwned?.call() == false) return false;
+      if (keepWaiting?.call() == false) return false;
       if (transport.isOpen()) {
         return true;
       }
@@ -246,11 +246,15 @@ class RelayManager<T> {
   /// Connects to a relay to the relay pool.
   /// Returns a tuple with the first element being a boolean indicating success \\
   /// and the second element being a string with the error message if any.
+  ///
+  /// [failFast] gives up at the first error the transport reports, instead of
+  /// letting it retry until [connectTimeout].
   Future<Tuple<bool, String>> connectRelay({
     required String dirtyUrl,
     required ConnectionSource connectionSource,
     String? authPubkey,
     int connectTimeout = DEFAULT_WEB_SOCKET_CONNECT_TIMEOUT,
+    bool failFast = false,
   }) async {
     String? url = cleanRelayUrl(dirtyUrl);
     if (url == null) {
@@ -353,7 +357,8 @@ class RelayManager<T> {
       final opened = await _waitForTransportOpen(
         transport,
         timeoutSeconds: connectTimeout,
-        stillOwned: ownsTransport,
+        keepWaiting: () =>
+            ownsTransport() && !(failFast && transportError != null),
       );
       if (!opened || !ownsTransport()) {
         throw TimeoutException(
@@ -1062,11 +1067,14 @@ class RelayManager<T> {
   /// A new binding is first put to [authHandler], with [pausing] paused while
   /// it decides. A connection that already exists was agreed to when it was
   /// first opened, so reconnecting it does not ask again.
+  ///
+  /// [failFast] works as in [connectRelay].
   Future<RelayConnectivity?> openConnectionAs(
     String url,
     Account account, {
     ConnectionSource connectionSource = ConnectionSource.explicit,
     int connectTimeout = DEFAULT_WEB_SOCKET_CONNECT_TIMEOUT,
+    bool failFast = false,
     TimeoutPausable? pausing,
   }) async {
     if (!account.signer.canSign()) {
@@ -1090,6 +1098,7 @@ class RelayManager<T> {
       connectionSource: connectionSource,
       authPubkey: account.pubkey,
       connectTimeout: connectTimeout,
+      failFast: failFast,
     );
     final connectivity = globalState.relays[key];
     if (!connected.first || connectivity == null) {
@@ -1175,11 +1184,14 @@ class RelayManager<T> {
   /// too: a broadcast that requires an identity must not even open the
   /// anonymous connection, because a socket we opened is one the relay saw,
   /// whether or not anything was sent on it.
+  ///
+  /// A relay gets [connectTimeout] seconds to open, unless the transport
+  /// reports an error first.
   Future<RelayConnectivity?> connectionForBroadcast(
     String url,
     AuthPolicy? auth, {
     ConnectionSource connectionSource = ConnectionSource.broadcastSpecific,
-    int connectTimeout = DEFAULT_WEB_SOCKET_CONNECT_TIMEOUT,
+    int connectTimeout = BROADCAST_CONNECT_TIMEOUT,
     TimeoutPausable? pausing,
   }) async {
     if (auth is AuthPolicyRequire) {
@@ -1194,6 +1206,7 @@ class RelayManager<T> {
         auth.account,
         connectionSource: connectionSource,
         connectTimeout: connectTimeout,
+        failFast: true,
         pausing: pausing,
       );
     }
@@ -1203,6 +1216,7 @@ class RelayManager<T> {
         dirtyUrl: url,
         connectionSource: connectionSource,
         connectTimeout: connectTimeout,
+        failFast: true,
       );
       if (!connected.first) {
         Logger.log.w(() => "Could not connect to $url: ${connected.second}");

@@ -8,15 +8,21 @@ class _Relay implements NostrTransport {
   final List<Nip01Event> stored;
   final List<List<dynamic>> received = [];
   final _incoming = StreamController<dynamic>.broadcast();
-  bool _open = true;
+  bool _open = false;
 
-  _Relay(this.stored);
+  _Relay(this.stored, {Duration? opensAfter = Duration.zero}) {
+    ready = opensAfter == null
+        ? Completer<void>().future
+        : Future.delayed(opensAfter, () {
+            _open = !_incoming.isClosed;
+          });
+  }
 
   List<String> get receivedTypes =>
       received.map((m) => m[0] as String).toList();
 
   @override
-  Future<void> ready = Future.value();
+  late Future<void> ready;
 
   @override
   bool isOpen() => _open;
@@ -68,6 +74,8 @@ class _Relay implements NostrTransport {
 class _Relays implements NostrTransportFactory {
   final Map<String, List<Nip01Event>> stored;
   final Map<String, _Relay> opened = {};
+  final Map<String, Duration> opensAfter = {};
+  final Set<String> refused = {};
 
   _Relays([this.stored = const {}]);
 
@@ -76,7 +84,16 @@ class _Relays implements NostrTransportFactory {
     String url, {
     Function? onReconnect,
     Function(int?, Object?, String?)? onDisconnect,
-  }) => opened[url] = _Relay(stored[url] ?? const []);
+  }) {
+    final refuses = refused.contains(url);
+    if (refuses) {
+      Future(() => onDisconnect?.call(null, 'connection refused', null));
+    }
+    return opened[url] = _Relay(
+      stored[url] ?? const [],
+      opensAfter: refuses ? null : opensAfter[url] ?? Duration.zero,
+    );
+  }
 }
 
 const _bootstrap = 'wss://bootstrap.test';
@@ -179,6 +196,44 @@ void main() {
     final sent = relays.opened[_a]!.received.single[1] as Map;
     expect(sent['sig'], isNotNull);
     expect(relays.opened[_bootstrap]!.receivedTypes, isNot(contains('EVENT')));
+  });
+
+  test('a broadcast waits for a relay that is slow to connect', () async {
+    start();
+    relays.opensAfter[_a] = const Duration(milliseconds: 1500);
+    final event = note('hello');
+    final state = broadcastOf(event);
+
+    final responses = await engine
+        .handleEventBroadcast(
+          nostrEvent: event,
+          signer: signer,
+          broadcastState: state,
+          specificRelays: [_a],
+        )
+        .broadcastDoneFuture;
+
+    expect(responses.single.broadcastSuccessful, isTrue);
+  });
+
+  test('a broadcast does not wait for a relay that refuses', () async {
+    start();
+    relays.refused.add(_a);
+    final event = note('hello');
+    final state = broadcastOf(event);
+    final stopwatch = Stopwatch()..start();
+
+    final responses = await engine
+        .handleEventBroadcast(
+          nostrEvent: event,
+          signer: signer,
+          broadcastState: state,
+          specificRelays: [_a],
+        )
+        .broadcastDoneFuture;
+
+    expect(responses.single.broadcastSuccessful, isFalse);
+    expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
   });
 
   test('a broadcast that names no relay goes to bootstrap', () async {

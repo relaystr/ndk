@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
@@ -46,6 +49,70 @@ void main() async {
     tearDown(() async {
       await ndk.destroy();
       await relay0.stopServer();
+    });
+
+    test('specific relays: waits for a relay slow to connect', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        if (!WebSocketTransformer.isUpgradeRequest(request)) {
+          request.response.statusCode = HttpStatus.notFound;
+          await request.response.close();
+          return;
+        }
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen((data) {
+          final message = jsonDecode(data as String) as List<dynamic>;
+          if (message[0] == 'EVENT') {
+            socket.add(jsonEncode(['OK', message[1]['id'], true, '']));
+          }
+        });
+      });
+      ndk.accounts.loginPrivateKey(
+        pubkey: key0.publicKey,
+        privkey: key0.privateKey!,
+      );
+
+      final responses = await ndk.broadcast
+          .broadcast(
+            nostrEvent: Nip01Event(
+              pubKey: key0.publicKey,
+              kind: Nip01Event.kTextNodeKind,
+              tags: [],
+              content: 'slow relay',
+            ),
+            specificRelays: ['ws://localhost:${server.port}'],
+          )
+          .broadcastDoneFuture;
+
+      expect(responses.single.broadcastSuccessful, isTrue);
+    });
+
+    test('specific relays: does not wait for a relay that refuses', () async {
+      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = closed.port;
+      await closed.close();
+      ndk.accounts.loginPrivateKey(
+        pubkey: key0.publicKey,
+        privkey: key0.privateKey!,
+      );
+      final stopwatch = Stopwatch()..start();
+
+      final responses = await ndk.broadcast
+          .broadcast(
+            nostrEvent: Nip01Event(
+              pubKey: key0.publicKey,
+              kind: Nip01Event.kTextNodeKind,
+              tags: [],
+              content: 'refused',
+            ),
+            specificRelays: ['ws://localhost:$port'],
+          )
+          .broadcastDoneFuture;
+
+      expect(responses.single.broadcastSuccessful, isFalse);
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
     });
 
     test('broadcast 2 events', () async {
