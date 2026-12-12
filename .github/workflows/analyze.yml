@@ -12,64 +12,8 @@ concurrency:
 
 jobs:
   analyze:
-    name: Analyze ${{ matrix.package }}
+    name: Analyze packages
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - package: ./packages/ndk
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: flutter analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/ndk_blossom
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: dart analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/ndk_cashu
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: dart analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/ndk_core
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: dart analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/ndk_cache_manager_test_suite
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: flutter analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/objectbox
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: flutter analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/drift
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: flutter analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/sembast
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: dart analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/cli
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: dart analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/sqlite3
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: dart analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/ndk_flutter
-            pub_get_directory: .
-            pub_get_command: dart pub get
-            analyze_command: flutter analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/bc_ur
-            pub_get_directory: ./packages/bc_ur
-            pub_get_command: dart pub get
-            analyze_command: dart analyze --fatal-infos --fatal-warnings .
-          - package: ./packages/sample-app
-            pub_get_directory: ./packages/sample-app
-            pub_get_command: flutter pub get
-            analyze_command: flutter analyze --fatal-infos --fatal-warnings .
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -84,9 +28,33 @@ jobs:
           architecture: x64
 
       - name: Install dependencies
-        working-directory: ${{ matrix.pub_get_directory }}
-        run: ${{ matrix.pub_get_command }}
+        run: |
+          set -e
+          dart pub get
+          (cd packages/bc_ur && dart pub get)
+          (cd packages/sample-app && flutter pub get)
 
-      - name: Analyze package
-        working-directory: ${{ matrix.package }}
-        run: ${{ matrix.analyze_command }}
+      - name: Analyze packages
+        run: |
+          set -e
+          run() {
+            local dir="$1"
+            shift
+            echo "::group::Analyze $dir"
+            (cd "$dir" && "$@")
+            echo "::endgroup::"
+          }
+
+          run packages/ndk flutter analyze --fatal-infos --fatal-warnings .
+          run packages/ndk_blossom dart analyze --fatal-infos --fatal-warnings .
+          run packages/ndk_cashu dart analyze --fatal-infos --fatal-warnings .
+          run packages/ndk_core dart analyze --fatal-infos --fatal-warnings .
+          run packages/ndk_cache_manager_test_suite flutter analyze --fatal-infos --fatal-warnings .
+          run packages/objectbox flutter analyze --fatal-infos --fatal-warnings .
+          run packages/drift flutter analyze --fatal-infos --fatal-warnings .
+          run packages/sembast dart analyze --fatal-infos --fatal-warnings .
+          run packages/cli dart analyze --fatal-infos --fatal-warnings .
+          run packages/sqlite3 dart analyze --fatal-infos --fatal-warnings .
+          run packages/ndk_flutter flutter analyze --fatal-infos --fatal-warnings .
+          run packages/bc_ur dart analyze --fatal-infos --fatal-warnings .
+          run packages/sample-app flutter analyze --fatal-infos --fatal-warnings .
