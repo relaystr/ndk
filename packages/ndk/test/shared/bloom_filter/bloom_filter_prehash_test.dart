@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:developer';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
-import 'package:ndk/entities.dart';
 import 'package:ndk/shared/bloom_filter/bloom_filter_prehash.dart';
-import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
+
+/// random sufficent for the test and faster then secp256k1
+String _randomId(Random random) =>
+    List.generate(64, (_) => random.nextInt(16).toRadixString(16)).join();
 
 void main() {
   group('BloomFilterPrehash', () {
@@ -163,17 +166,9 @@ void main() {
       );
 
       // Add numItems different items
+      final random = Random(1);
       for (int i = 0; i < numItems; i++) {
-        final keypair = Bip340.generatePrivateKey();
-        final ndkEvent = Nip01Event(
-          createdAt: 0,
-          pubKey: keypair.publicKey,
-          content: "hi$i",
-          kind: 1,
-          tags: [],
-        );
-
-        filter.add(ndkEvent.id);
+        filter.add(_randomId(random));
       }
 
       // Test with a different set of items to check false positive rate
@@ -181,16 +176,9 @@ void main() {
       final testSize = 1000;
 
       for (int i = 0; i < testSize; i++) {
-        final keypair = Bip340.generatePrivateKey();
-        final testItem = Nip01Event(
-          createdAt: 0,
-          pubKey: keypair.publicKey,
-          content: "hi$i",
-          kind: 1,
-          tags: [],
-        );
+        final testItem = _randomId(random);
 
-        if (filter.contains(testItem.id)) {
+        if (filter.contains(testItem)) {
           falsePositives++;
         }
       }
