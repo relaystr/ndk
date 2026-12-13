@@ -1048,7 +1048,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'Scanne einen unterstützten Wallet-QR-Code, füge Verbindungsdaten ein oder verbinde dich über eine Wallet-App.';
 
   @override
-  String get scanWalletQrCode => 'Wallet-QR-Code scannen';
+  String get scanWalletQrCode => 'QR scannen';
 
   @override
   String get connectWithWallet => 'Mit einer Wallet verbinden';

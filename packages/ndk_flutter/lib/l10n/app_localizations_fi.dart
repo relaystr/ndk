@@ -1046,7 +1046,7 @@ class AppLocalizationsFi extends AppLocalizations {
       'Skannaa tuetun lompakon QR-koodi, liitä sen tiedot tai yhdistä lompakkosovelluksella.';
 
   @override
-  String get scanWalletQrCode => 'Skannaa lompakon QR-koodi';
+  String get scanWalletQrCode => 'Skannaa QR';
 
   @override
   String get connectWithWallet => 'Yhdistä lompakkoon';

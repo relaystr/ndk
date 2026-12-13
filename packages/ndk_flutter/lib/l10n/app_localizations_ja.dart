@@ -1034,7 +1034,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '対応するウォレットのQRコードをスキャンするか、接続情報を貼り付けるか、ウォレットアプリから接続します。';
 
   @override
-  String get scanWalletQrCode => 'ウォレットのQRコードをスキャン';
+  String get scanWalletQrCode => 'QRをスキャン';
 
   @override
   String get connectWithWallet => 'ウォレットに接続';

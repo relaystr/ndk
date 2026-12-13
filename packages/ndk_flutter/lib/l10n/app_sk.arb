@@ -25,7 +25,7 @@
   "walletNameOptional": "Názov peňaženky (voliteľné)",
   "fetchingWalletConnectionInfo": "Načítavajú sa údaje pripojenia peňaženky…",
   "addWalletDescription": "Naskenujte podporovaný QR kód peňaženky, vložte údaje alebo sa pripojte cez aplikáciu peňaženky.",
-  "scanWalletQrCode": "Naskenovať QR kód peňaženky",
+  "scanWalletQrCode": "Skenovať QR",
   "connectWithWallet": "Pripojiť peňaženku",
   "chooseWalletApp": "Vybrať aplikáciu peňaženky",
   "oneClickConnect": "Pripojiť jedným kliknutím",

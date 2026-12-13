@@ -25,7 +25,7 @@
   "walletNameOptional": "ウォレット名（任意）",
   "fetchingWalletConnectionInfo": "ウォレットの接続情報を取得中…",
   "addWalletDescription": "対応するウォレットのQRコードをスキャンするか、接続情報を貼り付けるか、ウォレットアプリから接続します。",
-  "scanWalletQrCode": "ウォレットのQRコードをスキャン",
+  "scanWalletQrCode": "QRをスキャン",
   "connectWithWallet": "ウォレットに接続",
   "chooseWalletApp": "ウォレットアプリを選択",
   "oneClickConnect": "1クリック接続",

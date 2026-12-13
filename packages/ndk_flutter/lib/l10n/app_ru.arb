@@ -25,7 +25,7 @@
   "walletNameOptional": "Название кошелька (необязательно)",
   "fetchingWalletConnectionInfo": "Получение данных подключения кошелька…",
   "addWalletDescription": "Отсканируйте поддерживаемый QR-код кошелька, вставьте данные или подключитесь через приложение кошелька.",
-  "scanWalletQrCode": "Сканировать QR-код кошелька",
+  "scanWalletQrCode": "Сканировать QR",
   "connectWithWallet": "Подключить кошелёк",
   "chooseWalletApp": "Выбрать приложение кошелька",
   "oneClickConnect": "Подключить в 1 клик",

@@ -1042,7 +1042,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Scan any supported wallet QR code, paste its details, or connect through a wallet app.';
 
   @override
-  String get scanWalletQrCode => 'Scan wallet QR code';
+  String get scanWalletQrCode => 'Scan QR';
 
   @override
   String get connectWithWallet => 'Connect with a wallet';

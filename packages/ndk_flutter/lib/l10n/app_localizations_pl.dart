@@ -1049,7 +1049,7 @@ class AppLocalizationsPl extends AppLocalizations {
       'Zeskanuj obsługiwany kod QR portfela, wklej dane lub połącz się przez aplikację portfela.';
 
   @override
-  String get scanWalletQrCode => 'Skanuj kod QR portfela';
+  String get scanWalletQrCode => 'Skanuj QR';
 
   @override
   String get connectWithWallet => 'Połącz z portfelem';

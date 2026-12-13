@@ -1305,7 +1305,7 @@
   "@addWalletDescription": {
     "description": "Description for the unified add wallet flow"
   },
-  "scanWalletQrCode": "Scan wallet QR code",
+  "scanWalletQrCode": "Scan QR",
   "@scanWalletQrCode": {
     "description": "Button for opening the universal wallet QR scanner"
   },

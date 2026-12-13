@@ -1051,7 +1051,7 @@ class AppLocalizationsIt extends AppLocalizations {
       'Scansiona un codice QR di un portafoglio supportato, incolla i dati o connettiti tramite un\'app portafoglio.';
 
   @override
-  String get scanWalletQrCode => 'Scansiona QR del portafoglio';
+  String get scanWalletQrCode => 'Scansiona QR';
 
   @override
   String get connectWithWallet => 'Connetti un portafoglio';
