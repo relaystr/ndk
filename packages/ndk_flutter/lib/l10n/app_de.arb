@@ -25,7 +25,7 @@
   "walletNameOptional": "Wallet-Name (optional)",
   "fetchingWalletConnectionInfo": "Wallet-Verbindungsdaten werden abgerufen…",
   "addWalletDescription": "Scanne einen unterstützten Wallet-QR-Code, füge Verbindungsdaten ein oder verbinde dich über eine Wallet-App.",
-  "scanWalletQrCode": "Wallet-QR-Code scannen",
+  "scanWalletQrCode": "QR scannen",
   "connectWithWallet": "Mit einer Wallet verbinden",
   "chooseWalletApp": "Wallet-App auswählen",
   "oneClickConnect": "Mit 1 Klick verbinden",

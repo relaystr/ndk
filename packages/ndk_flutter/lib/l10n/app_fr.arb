@@ -25,7 +25,7 @@
   "walletNameOptional": "Nom du portefeuille (facultatif)",
   "fetchingWalletConnectionInfo": "Récupération des informations de connexion du portefeuille…",
   "addWalletDescription": "Scannez un QR code de portefeuille compatible, collez ses informations ou connectez-vous via une application de portefeuille.",
-  "scanWalletQrCode": "Scanner le QR code du portefeuille",
+  "scanWalletQrCode": "Scanner QR",
   "connectWithWallet": "Connecter un portefeuille",
   "chooseWalletApp": "Choisir une application de portefeuille",
   "oneClickConnect": "Connexion en 1 clic",

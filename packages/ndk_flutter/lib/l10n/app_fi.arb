@@ -25,7 +25,7 @@
   "walletNameOptional": "Lompakon nimi (valinnainen)",
   "fetchingWalletConnectionInfo": "Haetaan lompakon yhteystietoja…",
   "addWalletDescription": "Skannaa tuetun lompakon QR-koodi, liitä sen tiedot tai yhdistä lompakkosovelluksella.",
-  "scanWalletQrCode": "Skannaa lompakon QR-koodi",
+  "scanWalletQrCode": "Skannaa QR",
   "connectWithWallet": "Yhdistä lompakkoon",
   "chooseWalletApp": "Valitse lompakkosovellus",
   "oneClickConnect": "Yhdistä yhdellä napsautuksella",

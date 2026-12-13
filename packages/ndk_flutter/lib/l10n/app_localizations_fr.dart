@@ -1049,7 +1049,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Scannez un QR code de portefeuille compatible, collez ses informations ou connectez-vous via une application de portefeuille.';
 
   @override
-  String get scanWalletQrCode => 'Scanner le QR code du portefeuille';
+  String get scanWalletQrCode => 'Scanner QR';
 
   @override
   String get connectWithWallet => 'Connecter un portefeuille';

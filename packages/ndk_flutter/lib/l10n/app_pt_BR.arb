@@ -25,7 +25,7 @@
   "walletNameOptional": "Nome da carteira (opcional)",
   "fetchingWalletConnectionInfo": "Obtendo informações de conexão da carteira…",
   "addWalletDescription": "Escaneie o código QR de uma carteira compatível, cole os dados ou conecte por um aplicativo de carteira.",
-  "scanWalletQrCode": "Escanear QR da carteira",
+  "scanWalletQrCode": "Escanear QR",
   "connectWithWallet": "Conectar com uma carteira",
   "chooseWalletApp": "Escolher aplicativo de carteira",
   "oneClickConnect": "Conexão com 1 clique",

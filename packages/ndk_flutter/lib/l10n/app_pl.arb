@@ -25,7 +25,7 @@
   "walletNameOptional": "Nazwa portfela (opcjonalna)",
   "fetchingWalletConnectionInfo": "Pobieranie danych połączenia portfela…",
   "addWalletDescription": "Zeskanuj obsługiwany kod QR portfela, wklej dane lub połącz się przez aplikację portfela.",
-  "scanWalletQrCode": "Skanuj kod QR portfela",
+  "scanWalletQrCode": "Skanuj QR",
   "connectWithWallet": "Połącz z portfelem",
   "chooseWalletApp": "Wybierz aplikację portfela",
   "oneClickConnect": "Połącz jednym kliknięciem",

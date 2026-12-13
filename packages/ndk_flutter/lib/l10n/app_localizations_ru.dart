@@ -1047,7 +1047,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Отсканируйте поддерживаемый QR-код кошелька, вставьте данные или подключитесь через приложение кошелька.';
 
   @override
-  String get scanWalletQrCode => 'Сканировать QR-код кошелька';
+  String get scanWalletQrCode => 'Сканировать QR';
 
   @override
   String get connectWithWallet => 'Подключить кошелёк';

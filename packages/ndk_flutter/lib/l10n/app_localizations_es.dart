@@ -1049,7 +1049,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Escanea un código QR de cartera compatible, pega sus datos o conéctate mediante una aplicación de cartera.';
 
   @override
-  String get scanWalletQrCode => 'Escanear QR de cartera';
+  String get scanWalletQrCode => 'Escanear QR';
 
   @override
   String get connectWithWallet => 'Conectar con una cartera';

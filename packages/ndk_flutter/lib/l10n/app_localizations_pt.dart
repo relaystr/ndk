@@ -1053,7 +1053,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Digitalize o código QR de uma carteira compatível, cole os dados ou ligue através de uma aplicação de carteira.';
 
   @override
-  String get scanWalletQrCode => 'Digitalizar QR da carteira';
+  String get scanWalletQrCode => 'Digitalizar QR';
 
   @override
   String get connectWithWallet => 'Ligar a uma carteira';
@@ -2917,7 +2917,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
       'Escaneie o código QR de uma carteira compatível, cole os dados ou conecte por um aplicativo de carteira.';
 
   @override
-  String get scanWalletQrCode => 'Escanear QR da carteira';
+  String get scanWalletQrCode => 'Escanear QR';
 
   @override
   String get connectWithWallet => 'Conectar com uma carteira';

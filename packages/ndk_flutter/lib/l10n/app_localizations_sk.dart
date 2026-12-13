@@ -1046,7 +1046,7 @@ class AppLocalizationsSk extends AppLocalizations {
       'Naskenujte podporovaný QR kód peňaženky, vložte údaje alebo sa pripojte cez aplikáciu peňaženky.';
 
   @override
-  String get scanWalletQrCode => 'Naskenovať QR kód peňaženky';
+  String get scanWalletQrCode => 'Skenovať QR';
 
   @override
   String get connectWithWallet => 'Pripojiť peňaženku';

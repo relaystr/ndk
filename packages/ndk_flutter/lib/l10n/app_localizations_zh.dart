@@ -1031,7 +1031,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addWalletDescription => '扫描受支持的钱包二维码、粘贴连接信息，或通过钱包应用连接。';
 
   @override
-  String get scanWalletQrCode => '扫描钱包二维码';
+  String get scanWalletQrCode => '扫描二维码';
 
   @override
   String get connectWithWallet => '连接钱包';
