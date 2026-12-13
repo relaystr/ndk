@@ -76,16 +76,9 @@ request is shown as a QR code to scan from Allod's Send screen, with a link to
 [allod.me](https://allod.me) for running a node and getting the app. Allod also handles
 the NWC-07 one-click connect (`nostrnwc://connect`), so it is listed there too.
 
-On Android 11 and later, an app only sees other apps it declares. Add a `<queries>` block
-to your AndroidManifest so the wallet buttons can find installed wallets:
-
-```xml
-<queries>
-    <package android:name="me.allod" />
-    <package android:name="me.allod.debug" />
-    <package android:name="com.getalby.mobile" />
-</queries>
-```
+On Android 11 and later, an app only sees other apps it declares. `ndk_flutter` declares
+Allod and Alby Go in its own `AndroidManifest.xml`, which is merged into your app's manifest,
+so no extra setup is needed for the wallet buttons to find them.
 
 Wallet-auth requests include `state`. For compatibility with deployed Alby implementations,
 responses and info events may omit it; a present but mismatched state is always rejected.

@@ -1,7 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Required on Android 11+ to detect and launch a NIP-55 external signer
-         via the nostrsigner: scheme. -->
+    <!-- Required on Android 11+ to detect and launch wallet apps (Allod, Alby Go)
+         and a NIP-55 external signer via the nostrsigner: scheme. Merged into
+         the host app's manifest. -->
     <queries>
+        <package android:name="me.allod" />
+        <package android:name="me.allod.debug" />
         <package android:name="com.getalby.mobile" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
