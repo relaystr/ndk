@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797088833658,
+  "lastUpdate": 1797122217048,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3570,6 +3570,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1546582,
             "range": "1541486-1592936",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "frnandu@atomicmail.io",
+            "name": "frnandu",
+            "username": "frnandu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc7e3b3ce4fc49eb762272366b96bfd41334a2ca",
+          "message": "Merge pull request #978 from relaystr/frnandu/wallet-allod-improvements\n\nfix(ndk_flutter): open installed Allod app and tidy wallet chooser",
+          "timestamp": "2026-12-13T01:35:08+01:00",
+          "tree_id": "c783375bb0dba300b0a59d214d8e4c77bb333fef",
+          "url": "https://github.com/relaystr/ndk/commit/cc7e3b3ce4fc49eb762272366b96bfd41334a2ca"
+        },
+        "date": 1797122214978,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 43185,
+            "range": "43107-45388",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 1321342,
+            "range": "1315076-1325930",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
