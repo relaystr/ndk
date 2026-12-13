@@ -79,6 +79,8 @@ the NWC-07 one-click connect (`nostrnwc://connect`), so it is listed there too.
 On Android 11 and later, an app only sees other apps it declares. `ndk_flutter` declares
 Allod and Alby Go in its own `AndroidManifest.xml`, which is merged into your app's manifest,
 so no extra setup is needed for the wallet buttons to find them.
+The debug build `me.allod.debug` is not declared there; to open it, add it to your app's own
+`<queries>` block.
 
 Wallet-auth requests include `state`. For compatibility with deployed Alby implementations,
 responses and info events may omit it; a present but mismatched state is always rejected.

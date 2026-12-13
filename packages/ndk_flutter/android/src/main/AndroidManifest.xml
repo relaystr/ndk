@@ -4,7 +4,6 @@
          the host app's manifest. -->
     <queries>
         <package android:name="me.allod" />
-        <package android:name="me.allod.debug" />
         <package android:name="com.getalby.mobile" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
