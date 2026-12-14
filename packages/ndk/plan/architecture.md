@@ -102,7 +102,7 @@ Rules: ports expose only `domain` types; adapters translate wire formats in
   (`*_native.dart` / `*_stub.dart` for verifiers and signers), so web builds
   stay compilable.
 - The Rust code lives in `rust/`, is wired through `lib/src/rust_lib.dart` and
-  `hook/build.dart`, and is built with `melos run build`.
+  `hook/build.dart`.
 - Platform differences stay in `data_layer` / conditional imports; the domain
   never branches on `dart.library.*`.
 
