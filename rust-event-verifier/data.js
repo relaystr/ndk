@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797122217048,
+  "lastUpdate": 1797260729219,
   "repoUrl": "https://github.com/relaystr/ndk",
   "entries": {
     "Rust event verifier": [
@@ -3608,6 +3608,44 @@ window.BENCHMARK_DATA = {
             "name": "RustEventVerifier.verify.large_event",
             "value": 1321342,
             "range": "1315076-1325930",
+            "unit": "ns/op",
+            "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "58687994+1-leo@users.noreply.github.com",
+            "name": "Leo",
+            "username": "1-leo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9428771f95a3f4ee897d3b1d9c53fb413cd9eee5",
+          "message": "Merge pull request #979 from relaystr/chore/agent-instructions\n\nchore: agent intstructions",
+          "timestamp": "2026-12-14T16:03:49+01:00",
+          "tree_id": "eaf4296e32b41211cf685e3267b6728e3279af11",
+          "url": "https://github.com/relaystr/ndk/commit/9428771f95a3f4ee897d3b1d9c53fb413cd9eee5"
+        },
+        "date": 1797260726935,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "RustEventVerifier.verify",
+            "value": 30227.2,
+            "range": "29756-31651",
+            "unit": "ns/op",
+            "extra": "9 samples x 5000 operations after 1000 warmup operations"
+          },
+          {
+            "name": "RustEventVerifier.verify.large_event",
+            "value": 879350,
+            "range": "840664-903068",
             "unit": "ns/op",
             "extra": "9 samples x 500 operations after 100 warmup operations; 200 tags with 1 KiB values, 64 KiB content"
           }
