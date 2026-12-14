@@ -10,25 +10,6 @@ host (`ndk`) wires it up.
 
 ## 1. Overview
 
-```
-        ┌───────────────────────────────────────────────────────────┐
-        │ lib/ndk_blossom.dart        public barrel / API surface    │  L3
-        └──────────────────────────┬────────────────────────────────┘
-        ┌──────────────────────────▼────────────────────────────────┐
-        │ lib/domain_layer/           entities (value types),        │  L1
-        │                             ports (interfaces),            │
-        │                             usecases/files/ (business)     │
-        └──────────────────────────┬────────────────────────────────┘
-        ┌──────────────────────────▼────────────────────────────────┐
-        │ lib/data_layer/             BlossomRepository adapter      │  L2
-        │                             (HTTP, BUD-*) + conditional    │
-        │                             file IO (native / web / stub)  │
-        └──────────────────────────┬────────────────────────────────┘
-        ┌──────────────────────────▼────────────────────────────────┐
-        │ lib/config/                 compile-time constants         │  L0
-        └───────────────────────────────────────────────────────────┘
-```
-
 Dependencies point **downward only**. The domain knows only its ports;
 `data_layer` implements them and is the only layer allowed to do I/O.
 
