@@ -8,30 +8,6 @@ apps import `package:ndk/ndk.dart` (and `entities.dart`) and nothing else.
 
 ## 1. Overview
 
-```
-        ┌───────────────────────────────────────────────────────────┐
-        │ lib/ndk.dart                public barrel / API surface    │  L4
-        │ lib/entities.dart           re-exports core + feature types│
-        └──────────────────────────┬────────────────────────────────┘
-        ┌──────────────────────────▼────────────────────────────────┐
-        │ lib/presentation_layer/     Ndk facade, NdkConfig,         │  L3
-        │                             Initialization (composition)   │
-        └──────────────────────────┬────────────────────────────────┘
-        ┌──────────────────────────▼────────────────────────────────┐
-        │ lib/domain_layer/           entities (value types),        │  L1
-        │                             ports (interfaces),            │
-        │                             usecases/<feature>             │
-        └──────────────────────────┬────────────────────────────────┘
-        ┌──────────────────────────▼────────────────────────────────┐
-        │ lib/data_layer/             adapters implementing ports:   │  L2
-        │                             cache, signers, verifiers,     │
-        │                             wallets, http (LNURL/NIP-05)   │
-        └──────────────────────────┬────────────────────────────────┘
-        ┌──────────────────────────▼────────────────────────────────┐
-        │ lib/shared/ + lib/config/ + lib/src/                       │  L0
-        │   internal NIP helpers, event filters, defaults, version   │
-        └───────────────────────────────────────────────────────────┘
-```
 
 Dependencies point **downward only**. `presentation_layer` may also import
 `domain_layer` directly (skip-level downward); `data_layer` implements
