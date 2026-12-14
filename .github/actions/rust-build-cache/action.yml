@@ -1,0 +1,28 @@
+name: Cache ndk Rust build
+description: >-
+  Restore the native-asset build hook output and cargo registry so the ndk Rust
+  bridge is not rebuilt from scratch in every job.
+
+runs:
+  using: composite
+  steps:
+    - name: Cache native asset build hook
+      uses: actions/cache@v4
+      with:
+        path: |
+          .dart_tool/hooks_runner
+          .dart_tool/native_assets
+          .dart_tool/native_assets_builder
+        key: ${{ runner.os }}-${{ runner.arch }}-rust-hook-${{ hashFiles('packages/ndk/rust/Cargo.lock', 'packages/ndk/rust/Cargo.toml', 'packages/ndk/rust/src/**', 'packages/ndk/hook/build.dart') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-rust-hook-
+
+    - name: Cache cargo registry
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: ${{ runner.os }}-cargo-registry-${{ hashFiles('packages/ndk/rust/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-registry-

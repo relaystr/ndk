@@ -4,6 +4,10 @@ on: [push, workflow_dispatch]
 env:
   FLUTTER_VERSION: "3.50.1"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   release-pr-title:
     runs-on: ubuntu-latest
@@ -24,6 +28,7 @@ jobs:
         working-directory: ./packages/ndk
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-build-cache
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -62,6 +67,7 @@ jobs:
         working-directory: ./packages/ndk
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-build-cache
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -80,6 +86,7 @@ jobs:
         working-directory: ./packages/ndk_blossom
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-build-cache
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -99,6 +106,7 @@ jobs:
         working-directory: ./packages/ndk_cashu
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-build-cache
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -145,6 +153,7 @@ jobs:
         working-directory: ./packages/cli
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-build-cache
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -163,6 +172,7 @@ jobs:
         working-directory: ./packages/ndk_flutter
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-build-cache
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
