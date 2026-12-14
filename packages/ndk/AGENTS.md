@@ -8,6 +8,8 @@ touch nothing else.
 Read [`plan/architecture.md`](plan/architecture.md) before touching structure — it
 is the source of truth for layers, ports/adapters and the dependency rule.
 
+Read the respective nip https://github.com/nostr-protocol/nips when implementing a new nostr feature
+
 
 ## Never crash
 
