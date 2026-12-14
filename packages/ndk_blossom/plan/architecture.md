@@ -82,9 +82,12 @@ calls.
 
 ## 6. Concurrency & platform boundaries
 
-- Async everywhere; file reads and uploads are chunked/streamed so a large blob
-  is never fully buffered in memory (`dataStreamFactory` may be called more than
-  once).
+- Async everywhere. File uploads (`uploadBlobFromFile` / `uploadFromFile`) read
+  the file incrementally and stream chunks from disk, so large files are not
+  fully buffered in memory (`dataStreamFactory` may be called more than once).
+- `uploadBlob` accepts a `Uint8List` and sends that list as one stream event;
+  it does not add transport chunking. Direct callers with large uploads should
+  use the file-upload path.
 - Platform code is isolated in `data_layer/io/` behind conditional imports
   (`file_io_stub.dart` / `file_io_native.dart` / `file_io_web.dart`); the domain
   never branches on `dart.library.*`.
