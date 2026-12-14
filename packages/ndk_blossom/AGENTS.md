@@ -23,9 +23,13 @@ path, and fix a crash before building on top of it.
   or a stream `addError` — never swallow and never die.
 - **All external data is hostile** (HTTP status/headers, redirects, `BUD-*`
   JSON, range responses, advertised content lengths, file-system IO): validate
-  the status and `sha256` before trusting bytes, reject a body whose hash does
-  not match the requested blob, bound every collection, cap sizes, enforce
-  timeouts, and tolerate missing/unknown fields.
+  response status and range semantics before trusting bytes. For a full-blob
+  response, verify its body against the requested `sha256`. For range responses
+  from `_chunkedBlobStream`, validate each response as the requested range;
+  don't compare an individual partial body's hash with the complete blob's
+  `sha256`. Verify the assembled blob against that `sha256` before trusting it
+  as complete. Bound every collection, cap sizes, enforce timeouts, and tolerate
+  missing/unknown fields.
 - **Prove it:** every crash fix lands with a regression test against the mock
   server in `test/mocks/mock_blossom_server.dart`; malformed-response and
   bad-hash paths stay green as the adapter grows.
