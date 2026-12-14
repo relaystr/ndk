@@ -29,9 +29,18 @@ Future<void> main() async {
   );
   final verifier = RustEventVerifier();
 
-  final results = <Map<String, Object>>[
+  final results = <String, List<Map<String, Object>>>{};
+
+  void add(String name, Map<String, double> latency) {
+    (results[name] ??= []).add({
+      'measures': {'latency': latency},
+    });
+  }
+
+  add(
+    'RustEventVerifier.verify',
     await _benchmark(verifier, event, name: 'RustEventVerifier.verify'),
-  ];
+  );
 
   // Build and sign the larger fixture outside the timed verification loops.
   final largeTags = List.generate(
@@ -55,14 +64,14 @@ Future<void> main() async {
     content: largeContent,
     sig: Bip340.sign(largeId, keyPair.privateKey!),
   );
-  results.add(
+  add(
+    'RustEventVerifier.verify.large_event',
     await _benchmark(
       verifier,
       largeEvent,
       name: 'RustEventVerifier.verify.large_event',
       warmupIterations: 100,
       sampleIterations: 500,
-      details: '; 200 tags with 1 KiB values, 64 KiB content',
     ),
   );
 
@@ -70,13 +79,12 @@ Future<void> main() async {
   print(jsonEncode(results));
 }
 
-Future<Map<String, Object>> _benchmark(
+Future<Map<String, double>> _benchmark(
   RustEventVerifier verifier,
   Nip01Event event, {
   required String name,
   int warmupIterations = _warmupIterations,
   int sampleIterations = _sampleIterations,
-  String details = '',
 }) async {
   for (var iteration = 0; iteration < warmupIterations; iteration++) {
     if (!await verifier.verify(event)) {
@@ -97,15 +105,10 @@ Future<Map<String, Object>> _benchmark(
   }
 
   samples.sort();
-  final medianNanosecondsPerOperation = samples[samples.length ~/ 2];
   return {
-    'name': name,
-    'unit': 'ns/op',
-    'value': medianNanosecondsPerOperation,
-    'range':
-        '${samples.first.toStringAsFixed(0)}-${samples.last.toStringAsFixed(0)}',
-    'extra':
-        '$_sampleCount samples x $sampleIterations operations after '
-        '$warmupIterations warmup operations$details',
+    'min': samples.first,
+    'median': samples[samples.length ~/ 2],
+    'mean': samples.reduce((a, b) => a + b) / samples.length,
+    'max': samples.last,
   };
 }

@@ -1,0 +1,105 @@
+name: Benchmarks (PR)
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+env:
+  FLUTTER_VERSION: "3.50.1"
+  BENCHER_PROJECT: ndk
+  BENCHER_TESTBED: ubuntu-latest
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+concurrency:
+  group: benchmarks-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-event-verifier:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/ndk
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          architecture: x64
+          cache: true
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Run benchmark
+        run: dart run tool/benchmark_rust_event_verifier.dart > benchmark-results.json
+
+      - uses: bencherdev/bencher@main
+
+      - name: Track PR benchmark with Bencher
+        run: |
+          bencher run \
+            --project "$BENCHER_PROJECT" \
+            --key '${{ secrets.BENCHER_API_KEY }}' \
+            --branch "$GITHUB_HEAD_REF" \
+            --hash '${{ github.event.pull_request.head.sha }}' \
+            --start-point "$GITHUB_BASE_REF" \
+            --start-point-hash '${{ github.event.pull_request.base.sha }}' \
+            --start-point-clone-thresholds \
+            --start-point-reset \
+            --testbed "$BENCHER_TESTBED" \
+            --adapter json \
+            --file benchmark-results.json \
+            --ci-id rust-event-verifier \
+            --github-actions '${{ secrets.GITHUB_TOKEN }}'
+
+  request-pipeline:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          architecture: x64
+          cache: true
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Run benchmark
+        run: dart run tools/benchmark_request_pipeline.dart --bmf=benchmark-results.json
+
+      - uses: bencherdev/bencher@main
+
+      - name: Track PR benchmark with Bencher
+        run: |
+          bencher run \
+            --project "$BENCHER_PROJECT" \
+            --key '${{ secrets.BENCHER_API_KEY }}' \
+            --branch "$GITHUB_HEAD_REF" \
+            --hash '${{ github.event.pull_request.head.sha }}' \
+            --start-point "$GITHUB_BASE_REF" \
+            --start-point-hash '${{ github.event.pull_request.base.sha }}' \
+            --start-point-clone-thresholds \
+            --start-point-reset \
+            --testbed "$BENCHER_TESTBED" \
+            --adapter json \
+            --file benchmark-results.json \
+            --ci-id request-pipeline \
+            --github-actions '${{ secrets.GITHUB_TOKEN }}'
