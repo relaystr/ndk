@@ -13,6 +13,7 @@
 //   --timeout=MS     query timeout used by the scenarios (default 500)
 //   --slow-connect=MS simulated slow-relay connect delay (default 1500)
 //   --json=PATH      also write the JSON report to PATH
+//   --bmf=PATH       write Bencher Metric Format JSON to PATH
 //   --assert         exit non-zero when a scenario regresses
 //   --help           print this help
 //
@@ -378,6 +379,35 @@ Future<Map<String, dynamic>> _measure(
   };
 }
 
+Map<String, Object> _toBmf(Map<String, dynamic> report) {
+  final benchmarks = <String, List<Map<String, Object>>>{};
+  for (final raw in report['scenarios'] as List) {
+    final scenario = raw as Map<String, dynamic>;
+    final measures = <String, Map<String, double>>{
+      'latency': _latencyNs(scenario['terminal_ms'] as Map<String, dynamic>),
+      'deliveries': {'value': (scenario['deliveries'] as num).toDouble()},
+      'distinct-sources': {
+        'value': (scenario['distinct_sources'] as num).toDouble(),
+      },
+    };
+    final dispatch = scenario['dispatch_ms'] as Map<String, dynamic>?;
+    if (dispatch != null) {
+      measures['dispatch-latency'] = _latencyNs(dispatch);
+    }
+    benchmarks[scenario['scenario'] as String] = [
+      {'measures': measures},
+    ];
+  }
+  return benchmarks;
+}
+
+Map<String, double> _latencyNs(Map<String, dynamic> stats) => {
+      for (final entry in stats.entries)
+        _metricName(entry.key): (entry.value as num).toDouble() * 1000000,
+    };
+
+String _metricName(String key) => key == 'p50' ? 'median' : key;
+
 Map<String, dynamic> _parseArgs(List<String> args) {
   final parsed = <String, dynamic>{
     'iterations': 50,
@@ -401,6 +431,8 @@ Map<String, dynamic> _parseArgs(List<String> args) {
       parsed['slowConnect'] = int.parse(arg.split('=').last);
     } else if (arg.startsWith('--json=')) {
       parsed['json'] = arg.split('=').last;
+    } else if (arg.startsWith('--bmf=')) {
+      parsed['bmf'] = arg.split('=').last;
     } else {
       stderr.writeln('Unknown option: $arg');
       parsed['help'] = true;
@@ -423,6 +455,7 @@ void _printHelp() {
   stdout.writeln(
       '  --slow-connect=MS simulated slow-relay connect (default 1500)');
   stdout.writeln('  --json=PATH      also write the JSON report to PATH');
+  stdout.writeln('  --bmf=PATH       write Bencher Metric Format JSON to PATH');
   stdout.writeln('  --assert         exit non-zero when a scenario regresses');
   stdout.writeln('  --help           print this help');
 }
@@ -512,6 +545,15 @@ Future<void> main(List<String> args) async {
     await file.parent.create(recursive: true);
     await file.writeAsString('$encoded\n');
     stderr.writeln('Wrote $jsonPath');
+  }
+
+  final bmfPath = options['bmf'] as String?;
+  if (bmfPath != null) {
+    final bmf = const JsonEncoder.withIndent('  ').convert(_toBmf(report));
+    final file = File(bmfPath);
+    await file.parent.create(recursive: true);
+    await file.writeAsString('$bmf\n');
+    stderr.writeln('Wrote $bmfPath');
   }
 
   if (options['assert'] == true) {

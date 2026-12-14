@@ -46,3 +46,29 @@ melos run build          # native libs (Rust bridge, XCFramework, .tar.gz)
 
 Bump versions with `melos version`; its pre-commit hook updates
 `packages/ndk/lib/src/version.dart`.
+
+## Benchmarks (bencher.dev)
+
+
+### Adding a metric
+
+Bencher discovers whatever the runner emits, in two parts:
+
+1. **Emit it** — add a key under `measures` in the runner. Use canonical metric
+   names so Bencher picks sensible defaults: `mean`, `median`, `min`, `max`,
+   `p90`, `p99` (use `median`, not `p50`), and `value` for a single number.
+   `latency` is nanoseconds.
+2. **Watch it (optional)** — add threshold flags to the `bencher run` command in
+   `benchmarks-base.yml`; PRs inherit them via `--start-point-clone-thresholds`.
+   Use `--threshold-upper-boundary` when larger is worse (latency) and
+   `--threshold-lower-boundary` when smaller is worse (throughput):
+
+   ```yaml
+   --threshold-measure throughput \
+   --threshold-metric value \
+   --threshold-test percentage \
+   --threshold-lower-boundary 0.10 \
+   ```
+
+`0.10` means "warn when 10% past the historical value". To track a metric without
+alerting on it, emit it and skip the flags.
