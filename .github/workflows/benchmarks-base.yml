@@ -58,10 +58,11 @@ jobs:
             --file benchmark-results.json \
             --ci-id rust-event-verifier \
             --threshold-measure latency \
-            --threshold-metric median \
-            --threshold-test percentage \
+            --threshold-metric min \
+            --threshold-test delta_iqr \
             --threshold-max-sample-size 64 \
-            --threshold-upper-boundary 0.10 \
+            --threshold-lower-boundary _ \
+            --threshold-upper-boundary 2.0 \
             --thresholds-reset \
             --error-on-alert \
             --github-actions '${{ secrets.GITHUB_TOKEN }}'
@@ -102,10 +103,29 @@ jobs:
             --file benchmark-results.json \
             --ci-id request-pipeline \
             --threshold-measure latency \
-            --threshold-metric median \
-            --threshold-test percentage \
+            --threshold-metric min \
+            --threshold-test delta_iqr \
             --threshold-max-sample-size 64 \
-            --threshold-upper-boundary 0.10 \
+            --threshold-lower-boundary _ \
+            --threshold-upper-boundary 2.0 \
+            --threshold-measure dispatch-latency \
+            --threshold-metric min \
+            --threshold-test delta_iqr \
+            --threshold-max-sample-size 64 \
+            --threshold-lower-boundary _ \
+            --threshold-upper-boundary 2.0 \
+            --threshold-measure deliveries \
+            --threshold-metric value \
+            --threshold-test delta_iqr \
+            --threshold-max-sample-size 64 \
+            --threshold-lower-boundary 1.0 \
+            --threshold-upper-boundary _ \
+            --threshold-measure distinct-sources \
+            --threshold-metric value \
+            --threshold-test delta_iqr \
+            --threshold-max-sample-size 64 \
+            --threshold-lower-boundary 1.0 \
+            --threshold-upper-boundary _ \
             --thresholds-reset \
             --error-on-alert \
             --github-actions '${{ secrets.GITHUB_TOKEN }}'
