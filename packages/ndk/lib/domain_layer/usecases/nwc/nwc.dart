@@ -289,39 +289,54 @@ class Nwc {
       Map<String, dynamic> data;
       data = json.decode(decrypted);
       NwcResponse? response;
-      // Some wallets (e.g. rizful) reply to failures with a non-spec
-      // `result_type: "error"` and `result: null`; surface the error instead
-      // of dropping the reply and letting the request time out.
-      if (data['error'] != null || data['result'] == null) {
-        response = NwcResponse(resultType: data['result_type'] ?? 'error');
-      } else if (data.containsKey("result")) {
-        if (data['result_type'] == NwcMethod.GET_INFO.name) {
-          response = GetInfoResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.GET_BALANCE.name) {
-          response = GetBalanceResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.GET_BUDGET.name) {
-          response = GetBudgetResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.MAKE_INVOICE.name ||
-            data['result_type'] == NwcMethod.MAKE_HOLD_INVOICE.name) {
-          response = MakeInvoiceResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.PAY_INVOICE.name) {
-          response = PayInvoiceResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.PAY.name) {
-          response = PayResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.RECEIVE.name) {
-          response = ReceiveResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.LIST_TRANSACTIONS.name) {
-          response = ListTransactionsResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.LOOKUP_INVOICE.name) {
-          response = LookupInvoiceResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.CANCEL_HOLD_INVOICE.name ||
-            data['result_type'] == NwcMethod.SETTLE_HOLD_INVOICE.name) {
-          response = NwcResponse(
-            resultType: data['result_type'],
-          ); // Generic response
+      try {
+        // Some wallets (e.g. rizful) reply to failures with a non-spec
+        // `result_type: "error"` and `result: null`; surface the error instead
+        // of dropping the reply and letting the request time out.
+        if (data['error'] != null || data['result'] == null) {
+          response = NwcResponse(resultType: data['result_type'] ?? 'error');
+        } else if (data.containsKey("result")) {
+          if (data['result_type'] == NwcMethod.GET_INFO.name) {
+            response = GetInfoResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.GET_BALANCE.name) {
+            response = GetBalanceResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.GET_BUDGET.name) {
+            response = GetBudgetResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.MAKE_INVOICE.name ||
+              data['result_type'] == NwcMethod.MAKE_HOLD_INVOICE.name) {
+            response = MakeInvoiceResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.PAY_INVOICE.name) {
+            response = PayInvoiceResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.PAY.name) {
+            response = PayResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.RECEIVE.name) {
+            response = ReceiveResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.LIST_TRANSACTIONS.name) {
+            response = ListTransactionsResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.LOOKUP_INVOICE.name) {
+            response = LookupInvoiceResponse.deserialize(data);
+          } else if (data['result_type'] ==
+                  NwcMethod.CANCEL_HOLD_INVOICE.name ||
+              data['result_type'] == NwcMethod.SETTLE_HOLD_INVOICE.name) {
+            response = NwcResponse(
+              resultType: data['result_type'],
+            ); // Generic response
+          }
+        } else {
+          response = NwcResponse(resultType: data['result_type']);
         }
-      } else {
-        response = NwcResponse(resultType: data['result_type']);
+      } catch (e) {
+        // A reply the typed parser rejects (e.g. a wallet omitting an optional
+        // field) must fail this request now, not leave it to time out with the
+        // exception lost in the stream listener. The payload stays out of the
+        // message: it can hold invoices and preimages.
+        Logger.log.w(
+          () => "nwc response ${data['result_type']} not parsed: $e",
+        );
+        response =
+            NwcResponse(resultType: data['result_type']?.toString() ?? 'error')
+              ..errorCode = 'INVALID_RESPONSE'
+              ..errorMessage = 'could not parse wallet reply: $e';
       }
       if (response != null) {
         // The payload (invoices, preimages, balances) stays out of the logs.

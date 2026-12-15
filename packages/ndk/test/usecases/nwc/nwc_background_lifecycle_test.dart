@@ -33,7 +33,7 @@ class _Requests implements Requests {
             pubKey: _walletPubkey,
             kind: 13194,
             tags: [],
-            content: 'get_info get_balance pay_invoice',
+            content: 'get_info get_balance pay_invoice lookup_invoice',
           );
         })(),
       );
@@ -74,6 +74,7 @@ class _Broadcast implements Broadcast {
   final sent = <Nip01Event>[];
   bool fail = false;
   bool autoReply = true;
+  Map<String, dynamic> lookupResult = {};
   Completer<void>? ackGate;
   _Broadcast(this.requests);
 
@@ -117,6 +118,7 @@ class _Broadcast implements Broadcast {
     final result = switch (method) {
       'get_balance' => {'balance': 12000},
       'pay_invoice' => {'preimage': 'preimage'},
+      'lookup_invoice' => lookupResult,
       _ => {
         'methods': ['get_info', 'get_balance', 'pay_invoice'],
         'notifications': [],
@@ -215,6 +217,49 @@ void main() {
       broadcast.reply(broadcast.sent.single);
       expect((await payment).preimage, 'preimage');
       expect(requests.active, isEmpty);
+    },
+  );
+
+  test(
+    'lookup of a failed payment that omits optional fields resolves',
+    () async {
+      final connection = await nwc.connect(_uri);
+      broadcast.lookupResult = {
+        'type': 'outgoing',
+        'state': 'failed',
+        'payment_hash': 'hash',
+        'amount': 1000,
+        'fees_paid': 0,
+        'created_at': 1700000000,
+      };
+      final response = await nwc.lookupInvoice(
+        connection,
+        invoice: 'lnbc-test',
+      );
+      expect(response.state, 'failed');
+      expect(response.preimage, isNull);
+    },
+  );
+
+  test(
+    'an unparsable reply fails the request at once, not by timeout',
+    () async {
+      final connection = await nwc.connect(_uri);
+      // payment_hash is required; the reply cannot be parsed without it.
+      broadcast.lookupResult = {'type': 'outgoing'};
+      await expectLater(
+        nwc
+            .lookupInvoice(connection, invoice: 'lnbc-test')
+            .timeout(const Duration(seconds: 5)),
+        throwsA(
+          predicate(
+            (e) =>
+                e.toString().contains('INVALID_RESPONSE') &&
+                !e.toString().contains('Timed out'),
+          ),
+        ),
+      );
+      expect(connection.isClosed, isFalse);
     },
   );
 

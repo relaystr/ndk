@@ -7,20 +7,21 @@ class LookupInvoiceResponse extends NwcResponse {
   /// The type of the invoice "incoming" for invoices, "outgoing" for payments.
   final String type;
 
-  /// The bolt11 invoice.
-  final String invoice;
+  /// The bolt11 invoice, optional.
+  final String? invoice;
 
   /// The state of the payment, can be "pending", "settled", "expired" (for invoices) or "failed" (for payments), optional
   final String? state;
 
-  /// The description of the invoice.
-  final String description;
+  /// The description of the invoice, optional.
+  final String? description;
 
-  /// The hash of the invoice description.
-  final String descriptionHash;
+  /// The hash of the invoice description, optional.
+  final String? descriptionHash;
 
-  /// The preimage of the invoice.
-  final String preimage;
+  /// The preimage of the invoice. Optional: wallets leave it out until the
+  /// payment has settled (e.g. for a failed or pending outgoing payment).
+  final String? preimage;
 
   /// The payment hash of the invoice.
   final String paymentHash;
@@ -34,8 +35,8 @@ class LookupInvoiceResponse extends NwcResponse {
   /// The timestamp when the invoice/payment was created.
   final int createdAt;
 
-  /// The timestamp when the invoice/payment expires.
-  final int expiresAt;
+  /// The timestamp when the invoice/payment expires, optional.
+  final int? expiresAt;
 
   /// The timestamp when the invoice was settled (optional).
   final int? settledAt;
@@ -45,15 +46,15 @@ class LookupInvoiceResponse extends NwcResponse {
 
   LookupInvoiceResponse({
     required this.type,
-    required this.invoice,
-    required this.description,
-    required this.descriptionHash,
-    required this.preimage,
+    this.invoice,
+    this.description,
+    this.descriptionHash,
+    this.preimage,
     required this.paymentHash,
     required this.amount,
     required this.feesPaid,
     required this.createdAt,
-    required this.expiresAt,
+    this.expiresAt,
     this.state,
     this.settledAt,
     this.settleDeadline,
@@ -69,15 +70,15 @@ class LookupInvoiceResponse extends NwcResponse {
 
     return LookupInvoiceResponse(
       type: result['type'] as String,
-      invoice: result['invoice'] as String,
-      description: result['description'] as String,
-      descriptionHash: result['description_hash'] as String,
-      preimage: result['preimage'] as String,
+      invoice: result['invoice'] as String?,
+      description: result['description'] as String?,
+      descriptionHash: result['description_hash'] as String?,
+      preimage: result['preimage'] as String?,
       paymentHash: result['payment_hash'] as String,
       amount: result['amount'] as int,
-      feesPaid: result['fees_paid'] as int,
+      feesPaid: (result['fees_paid'] as int?) ?? 0,
       createdAt: result['created_at'] as int,
-      expiresAt: result['expires_at'] as int,
+      expiresAt: result['expires_at'] as int?,
       settledAt: result['settled_at'] as int?, // optional
       settleDeadline: result['settle_deadline'] as int?, // optional
       state: result['state'] as String?, // optional
