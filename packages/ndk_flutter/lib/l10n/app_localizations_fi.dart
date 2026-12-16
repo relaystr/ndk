@@ -1,5 +1,8 @@
+// ignore_for_file: deprecated_member_use
+
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1043,7 +1046,7 @@ class AppLocalizationsFi extends AppLocalizations {
       'Skannaa tuetun lompakon QR-koodi, liitä sen tiedot tai yhdistä lompakkosovelluksella.';
 
   @override
-  String get scanWalletQrCode => 'Skannaa lompakon QR-koodi';
+  String get scanWalletQrCode => 'Skannaa QR';
 
   @override
   String get connectWithWallet => 'Yhdistä lompakkoon';
@@ -1191,6 +1194,18 @@ class AppLocalizationsFi extends AppLocalizations {
   @override
   String get albyGoQrScanInstructions =>
       'Napauta Alby Go -sovelluksessa Lähetä ja skannaa sitten tämä QR-koodi.';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'Napauta Allod-sovelluksessa Lähetä ja skannaa sitten tämä QR-koodi.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Uusi $walletName-käyttäjä? Aja oma solmu ja hae sovellus: $site';
+  }
 
   @override
   String get manualOption => 'Manuaalinen';

@@ -1,5 +1,8 @@
+// ignore_for_file: deprecated_member_use
+
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1048,7 +1051,7 @@ class AppLocalizationsIt extends AppLocalizations {
       'Scansiona un codice QR di un portafoglio supportato, incolla i dati o connettiti tramite un\'app portafoglio.';
 
   @override
-  String get scanWalletQrCode => 'Scansiona QR del portafoglio';
+  String get scanWalletQrCode => 'Scansiona QR';
 
   @override
   String get connectWithWallet => 'Connetti un portafoglio';
@@ -1197,6 +1200,18 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get albyGoQrScanInstructions =>
       'In Alby Go, tocca “Invia”, quindi scansiona questo codice QR.';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'In Allod, tocca “Invia”, quindi scansiona questo codice QR.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Nuovo su $walletName? Avvia un nodo e scarica l\'app su $site';
+  }
 
   @override
   String get manualOption => 'Manuale';

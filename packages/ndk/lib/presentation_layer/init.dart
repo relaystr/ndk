@@ -2,28 +2,32 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 
-import '../data_layer/repositories/cashu_seed_secret_generator/dart_cashu_key_derivation.dart';
 import '../data_layer/repositories/wallets/wallets_repo_stub.dart';
 import '../shared/net/user_agent.dart';
-import '../data_layer/data_sources/http_request.dart';
-import '../data_layer/io/file_io_platform.dart';
-import '../data_layer/repositories/blossom/blossom_impl.dart';
-import '../data_layer/repositories/cashu/cashu_repo_impl.dart';
+
+import 'package:ndk_core/data_layer/data_sources/http_request.dart';
+import 'package:ndk_blossom/data_layer/repositories/blossom/blossom_impl.dart';
+import 'package:ndk_blossom/ndk_blossom.dart';
+import 'package:ndk_cashu/ndk_cashu.dart';
+
 import '../data_layer/repositories/lnurl_http_impl.dart';
 import '../data_layer/repositories/nip_05_http_impl.dart';
-import '../data_layer/repositories/relay_info_http_impl.dart';
-import '../data_layer/repositories/nostr_transport/websocket_client_nostr_transport_factory.dart';
-import '../domain_layer/entities/global_state.dart';
-import '../domain_layer/entities/connection_source.dart';
+
+import 'package:ndk_core/data_layer/repositories/relay_info_http_impl.dart';
+import 'package:ndk_core/data_layer/repositories/nostr_transport/websocket_client_nostr_transport_factory.dart';
+import 'package:ndk_core/domain_layer/entities/global_state.dart';
+import 'package:ndk_core/domain_layer/entities/connection_source.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_auth.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart';
+
 import '../domain_layer/entities/jit_engine_relay_connectivity_data.dart';
-import '../domain_layer/entities/relay_connectivity.dart';
-import '../domain_layer/entities/wallet/providers/cashu/cashu_wallet_provider.dart';
+
+import 'package:ndk_core/domain_layer/entities/relay_connectivity.dart';
+
 import '../domain_layer/entities/wallet/providers/nwc/nwc_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/lnurl/lnurl_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/bolt12/bolt12_wallet_provider.dart';
 import '../domain_layer/entities/wallet/providers/lnbits/lnbits_wallet_provider.dart';
-import '../domain_layer/repositories/blossom.dart';
-import '../domain_layer/repositories/cashu_repo.dart';
 import '../domain_layer/repositories/lnurl_transport.dart';
 import '../domain_layer/repositories/nip_05_repo.dart';
 import '../domain_layer/repositories/wallets_repo.dart';
@@ -34,15 +38,13 @@ import '../domain_layer/usecases/broadcast/pending_broadcast_delivery.dart';
 import '../domain_layer/usecases/bunkers/bunkers.dart';
 import '../domain_layer/usecases/cache_eviction/cache_eviction_scheduler.dart';
 import '../domain_layer/usecases/cache_read/cache_read.dart';
-import '../domain_layer/usecases/cashu/cashu.dart';
-import '../domain_layer/usecases/cashu/cashu_mint_recommendations.dart';
+import '../domain_layer/usecases/cashu/cashu_adapters.dart';
 import '../domain_layer/usecases/connectivity/connectivity.dart';
 import '../domain_layer/usecases/decrypted_event_payloads/decrypted_event_payloads.dart';
-import '../domain_layer/usecases/engines/network_engine.dart';
-import '../domain_layer/usecases/fetched_ranges/fetched_ranges.dart';
-import '../domain_layer/usecases/files/blossom.dart';
-import '../domain_layer/usecases/files/blossom_user_server_list.dart';
-import '../domain_layer/usecases/files/files.dart';
+
+import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
+
+import '../domain_layer/usecases/files/blossom_adapters.dart';
 import '../domain_layer/usecases/follows/follows.dart';
 import '../domain_layer/usecases/gift_wrap/gift_wrap.dart';
 import '../domain_layer/usecases/jit_engine/jit_engine.dart';
@@ -54,9 +56,12 @@ import '../domain_layer/usecases/dms/dms.dart';
 import '../domain_layer/usecases/nip77/nip77.dart';
 import '../domain_layer/usecases/nwc/nwc.dart';
 import '../domain_layer/usecases/proof_of_work/proof_of_work.dart';
-import '../domain_layer/usecases/relay_manager.dart';
+
+import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
+
 import '../domain_layer/usecases/relay_sets/relay_sets.dart';
 import '../domain_layer/usecases/relay_sets_engine.dart';
+import '../domain_layer/usecases/requests/pipeline_request_runner.dart';
 import '../domain_layer/usecases/requests/requests.dart';
 import '../domain_layer/usecases/search/search.dart';
 import '../domain_layer/usecases/software/software.dart';
@@ -64,7 +69,9 @@ import '../domain_layer/usecases/ta/trusted_assertions.dart';
 import '../domain_layer/usecases/user_relay_lists/user_relay_lists.dart';
 import '../domain_layer/usecases/wallets/wallets.dart';
 import '../domain_layer/usecases/zaps/zaps.dart';
-import '../shared/logger/logger.dart';
+
+import 'package:ndk_core/shared/logger/logger.dart';
+
 import 'ndk_config.dart';
 
 /// this class is used to inject all the dependencies \
@@ -81,6 +88,11 @@ class Initialization {
 
   late final WebSocketClientNostrTransportFactory
   _webSocketNostrTransportFactory;
+
+  /// Standalone transport/auth stack for the request pipeline. These are null
+  /// on the legacy path and never share state with [relayManager].
+  PipelineRelayPool? _pipelineRelayPool;
+  PipelineAuth? _pipelineAuth;
 
   /// state obj
 
@@ -112,7 +124,6 @@ class Initialization {
   late DecryptedEventPayloads decryptedEventPayloads;
   late Cashu cashu;
   late Wallets wallets;
-  late FetchedRanges fetchedRanges;
   CacheEvictionScheduler? cacheEvictionScheduler;
   late ProofOfWork proofOfWork;
   late TrustedAssertions trustedAssertions;
@@ -126,11 +137,11 @@ class Initialization {
 
   /// [NdkConfig] is user defined
   /// [GlobalState] global state object that schuld stay in memory
-  Initialization({
-    required NdkConfig ndkConfig,
-    required GlobalState globalState,
-  }) : _globalState = globalState,
-       _ndkConfig = ndkConfig {
+  Initialization({required NdkConfig ndkConfig, required this._globalState})
+    : _ndkConfig = ndkConfig {
+    // first, so what the use cases log while they are built respects it
+    Logger.setLogLevel(_ndkConfig.logLevel);
+
     final userAgent = ndkConfig.userAgent;
     if (userAgent != null) configureDefaultUserAgent(userAgent);
 
@@ -141,6 +152,27 @@ class Initialization {
     );
 
     accounts = Accounts(_ndkConfig.eventSignerFactory);
+
+    if (_ndkConfig.useRequestPipeline) {
+      // The pipeline owns its own connections and auth state. RelayManager is
+      // not used by this path at all, not even as a transport bridge.
+      final pool = PipelineRelayPool(
+        transportFactory: _webSocketNostrTransportFactory,
+        blockedRelays: _globalState.blockedRelays,
+      );
+      final auth = PipelineAuth(
+        accounts: accounts,
+        authHandler: _ndkConfig.authHandler,
+        authCallbackTimeout: _ndkConfig.authCallbackTimeout,
+        openConnection: (key, {source = ConnectionSource.explicit}) =>
+            pool.connect(key, connectionSource: source),
+        sendAuthEvent: pool.sendAuth,
+        generationOf: pool.generationOf,
+      );
+      pool.attachAuth(auth);
+      _pipelineRelayPool = pool;
+      _pipelineAuth = auth;
+    }
 
     switch (_ndkConfig.engine) {
       case NdkEngine.RELAY_SETS:
@@ -155,8 +187,8 @@ class Initialization {
         );
 
         engine = RelaySetsEngine(
-          cacheManager: _ndkConfig.cache,
-          globalState: _globalState,
+          eventStore: _ndkConfig.cache,
+          userRelayListStore: _ndkConfig.cache,
           relayManager: relayManager,
           bootstrapRelays: _ndkConfig.bootstrapRelays,
         );
@@ -198,14 +230,14 @@ class Initialization {
     ///   use cases
     cacheRead = CacheRead(_ndkConfig.cache);
     decryptedEventPayloads = DecryptedEventPayloads(
-      cacheManager: _ndkConfig.cache,
+      decryptedEventPayloadStore: _ndkConfig.cache,
     );
 
     requests = Requests(
       defaultQueryTimeout: _ndkConfig.defaultQueryTimeout,
       globalState: _globalState,
       cacheRead: cacheRead,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
       networkEngine: engine,
       relayManager: relayManager,
       eventVerifier: _ndkConfig.eventVerifier,
@@ -213,24 +245,39 @@ class Initialization {
       debugMode: _ndkConfig.debugMode,
     );
 
+    if (_ndkConfig.useRequestPipeline) {
+      requests.pipelineRunner = PipelineRequestRunner(
+        globalState: _globalState,
+        pool: _pipelineRelayPool!,
+        auth: _pipelineAuth!,
+        eventStore: _ndkConfig.cache,
+        eventVerifier: _ndkConfig.eventVerifier,
+        eventOutFilters: _ndkConfig.eventOutFilters,
+        verifiedEventIds: requests.verifiedEventIds,
+        bootstrapRelays: _ndkConfig.bootstrapRelays,
+      );
+    }
+
     final broadcastSender = BroadcastSender(
       globalState: _globalState,
       networkEngine: engine,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
       accounts: accounts,
       considerDonePercent: _ndkConfig.defaultBroadcastConsiderDonePercent,
       timeout: _ndkConfig.defaultBroadcastTimeout,
       saveToCache: _ndkConfig.defaultBroadcastSaveToCache,
     );
     pendingBroadcastDelivery = PendingBroadcastDelivery(
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
+      eventDeliveryStore: _ndkConfig.cache,
       broadcastSender: broadcastSender,
       accounts: accounts,
     );
     broadcast = Broadcast(
       broadcastSender: broadcastSender,
       accounts: accounts,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
+      eventDeliveryStore: _ndkConfig.cache,
       pendingDelivery: pendingBroadcastDelivery,
     );
     if (_ndkConfig.pendingDeliveryRetriesEnabled) {
@@ -253,7 +300,10 @@ class Initialization {
       requests: requests,
       broadcast: broadcast,
       eventSignerFactory: _ndkConfig.eventSignerFactory,
-      waitForRequestSent: relayManager.waitForRequestSent,
+      // The pipeline sends REQs on its own connections, never RelayManager's.
+      waitForRequestSent: _ndkConfig.useRequestPipeline
+          ? _pipelineRelayPool!.waitForRequestSent
+          : relayManager.waitForRequestSent,
     );
 
     if (_ndkConfig.walletsRepo == null) {
@@ -268,10 +318,12 @@ class Initialization {
     cashu = Cashu(
       cashuRepo: cashuRepo,
       walletsRepo: _ndkConfig.walletsRepo!,
-      cacheManager: _ndkConfig.cache,
+      cashuStore: _ndkConfig.cache,
       cashuUserSeedphrase: _ndkConfig.cashuUserSeedphrase,
       cashuKeyDerivation: DartCashuKeyDerivation(),
-      mintRecommendations: CashuMintRecommendations(requests: requests),
+      mintRecommendations: CashuMintRecommendations(
+        requests: CashuRequestsAdapter(requests),
+      ),
       autoVerifyMintCounters: _ndkConfig.autoVerifyMintCounters,
     );
 
@@ -287,28 +339,31 @@ class Initialization {
 
     follows = Follows(
       requests: requests,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
+      contactListStore: _ndkConfig.cache,
       broadcast: broadcast,
       accounts: accounts,
     );
 
     metadatas = Metadatas(
       requests: requests,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
+      metadataStore: _ndkConfig.cache,
       broadcast: broadcast,
       accounts: accounts,
     );
 
     userRelayLists = UserRelayLists(
       requests: requests,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
+      userRelayListStore: _ndkConfig.cache,
       broadcast: broadcast,
       accounts: accounts,
     );
 
     lists = Lists(
       requests: requests,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
       broadcast: broadcast,
       accounts: accounts,
       eventSignerFactory: _ndkConfig.eventSignerFactory,
@@ -316,14 +371,14 @@ class Initialization {
     );
 
     relaySets = RelaySets(
-      cacheManager: _ndkConfig.cache,
+      userRelayListStore: _ndkConfig.cache,
       userRelayLists: userRelayLists,
       relayManager: relayManager,
       blockedRelays: _globalState.blockedRelays,
     );
 
     nip05 = Nip05Usecase(
-      database: _ndkConfig.cache,
+      nip05Store: _ndkConfig.cache,
       nip05Repository: nip05repository,
     );
 
@@ -340,15 +395,16 @@ class Initialization {
 
     zaps = Zaps(requests: requests, nwc: nwc, lnurl: lnurl);
 
+    final BlossomAccounts blossomAccounts = BlossomAccountsAdapter(accounts);
     blossomUserServerList = BlossomUserServerList(
-      requests: requests,
-      broadcast: broadcast,
-      accounts: accounts,
+      requests: BlossomRequestsAdapter(requests),
+      broadcast: BlossomBroadcastAdapter(broadcast),
+      accounts: blossomAccounts,
     );
 
     blossom = Blossom(
       blossomRepository: blossomRepository,
-      accounts: accounts,
+      accounts: blossomAccounts,
       blossomUserServerList: blossomUserServerList,
       eventSignerFactory: _ndkConfig.eventSignerFactory,
       authHandler: _ndkConfig.authHandler,
@@ -356,15 +412,12 @@ class Initialization {
 
     files = Files(blossom: blossom);
 
-    search = Search(cacheManager: _ndkConfig.cache, requests: requests);
+    search = Search(
+      eventStore: _ndkConfig.cache,
+      metadataStore: _ndkConfig.cache,
+      requests: requests,
+    );
     software = Software(requests: requests);
-
-    fetchedRanges = FetchedRanges(cacheManager: _ndkConfig.cache);
-
-    // Connect fetchedRanges to requests for automatic range recording (if enabled)
-    if (_ndkConfig.fetchedRangesEnabled) {
-      requests.fetchedRanges = fetchedRanges;
-    }
 
     giftWrap = GiftWrap(
       accounts: accounts,
@@ -378,7 +431,7 @@ class Initialization {
       broadcast: broadcast,
       giftWrap: giftWrap,
       userRelayLists: userRelayLists,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
       eventVerifier: _ndkConfig.eventVerifier,
     );
 
@@ -399,7 +452,7 @@ class Initialization {
     nip77 = Nip77(
       globalState: _globalState,
       relayManager: relayManager,
-      cacheManager: _ndkConfig.cache,
+      eventStore: _ndkConfig.cache,
     );
 
     // Wire up NIP-77 handlers
@@ -421,9 +474,6 @@ class Initialization {
         runOnStartup: _ndkConfig.runCacheEvictionOnStartup,
       )..start();
     }
-
-    /// set the user configured log level
-    Logger.setLogLevel(_ndkConfig.logLevel);
   }
 
   /// Close all active NIP-77 negotiations
@@ -435,6 +485,9 @@ class Initialization {
     await cacheEvictionScheduler?.stop();
     await pendingBroadcastDelivery.stop();
     await _relayConnectivitySubscription?.cancel();
+    await _pipelineAuth?.dispose();
+    await _pipelineRelayPool?.closeAll();
+    _httpRequestDS.abortPending();
   }
 
   void _handleRelayConnectivityUpdate(List<RelayConnectivity> connections) {

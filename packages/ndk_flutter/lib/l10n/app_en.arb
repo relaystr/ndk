@@ -1305,7 +1305,7 @@
   "@addWalletDescription": {
     "description": "Description for the unified add wallet flow"
   },
-  "scanWalletQrCode": "Scan wallet QR code",
+  "scanWalletQrCode": "Scan QR",
   "@scanWalletQrCode": {
     "description": "Button for opening the universal wallet QR scanner"
   },
@@ -1465,6 +1465,26 @@
   "albyGoQrScanInstructions": "In Alby Go, tap Send, then scan this QR code.",
   "@albyGoQrScanInstructions": {
     "description": "Instructions shown beside the Alby Go wallet authorization QR code"
+  },
+  "allodOption": "Allod",
+  "@allodOption": {
+    "description": "Label for the Allod wallet option"
+  },
+  "allodQrScanInstructions": "In Allod, tap Send, then scan this QR code.",
+  "@allodQrScanInstructions": {
+    "description": "Instructions shown beside the Allod wallet authorization QR code"
+  },
+  "walletAppInfoLink": "New to {walletName}? Run a node and get the app at {site}",
+  "@walletAppInfoLink": {
+    "description": "Link shown with a wallet's QR code when its app is not installed",
+    "placeholders": {
+      "walletName": {
+        "type": "String"
+      },
+      "site": {
+        "type": "String"
+      }
+    }
   },
   "manualOption": "Manual",
   "@manualOption": {

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_flutter/l10n/app_localizations.dart';
@@ -787,9 +787,8 @@ class _ReleaseSummaryTileState extends State<_ReleaseSummaryTile> {
         final commentCount = awaitingResults
             ? '—'
             : '${social.comments.length}';
-        final secondaryStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        );
+        final secondaryStyle = Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
         return ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(

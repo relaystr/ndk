@@ -2,32 +2,43 @@ import 'dart:async';
 
 import 'package:rxdart/rxdart.dart';
 
-import '../../../config/request_defaults.dart';
+import 'package:ndk_core/config/request_defaults.dart';
+
 import '../../../shared/helpers/bounded_lru_set.dart';
-import '../../../shared/logger/logger.dart';
-import '../../../shared/nips/nip01/event_kind_classification.dart';
-import '../../../shared/nips/nip01/helpers.dart';
-import '../../entities/account.dart';
+
+import 'package:ndk_core/shared/logger/logger.dart';
+import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
+import 'package:ndk_core/shared/nips/nip01/helpers.dart';
+import 'package:ndk_core/domain_layer/entities/account.dart';
+
 import '../../entities/event_filter.dart';
-import '../../entities/filter.dart';
-import '../../entities/global_state.dart';
-import '../../entities/ndk_request.dart';
-import '../../entities/nip_01_event.dart';
-import '../../entities/auth_policy.dart';
-import '../../entities/relay_connectivity.dart';
-import '../../entities/relay_set.dart';
-import '../../entities/relay_request_outcome.dart';
+
+import 'package:ndk_core/domain_layer/entities/filter.dart';
+import 'package:ndk_core/domain_layer/entities/global_state.dart';
+import 'package:ndk_core/domain_layer/entities/ndk_request.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/auth_policy.dart';
+import 'package:ndk_core/domain_layer/entities/relay_connectivity.dart';
+import 'package:ndk_core/domain_layer/entities/relay_set.dart';
+import 'package:ndk_core/domain_layer/entities/relay_request_outcome.dart';
+
 import '../../entities/request_response.dart';
-import '../../entities/request_state.dart';
-import '../../repositories/cache_manager.dart';
-import '../../repositories/event_verifier.dart';
+
+import 'package:ndk_core/domain_layer/entities/request_state.dart';
+
+import '../../repositories/stores/event_store.dart';
+
+import 'package:ndk_core/domain_layer/repositories/event_verifier.dart';
+
 import 'verified_event_cache.dart';
 import '../cache_read/cache_read.dart';
-import '../fetched_ranges/fetched_ranges.dart';
-import '../engines/network_engine.dart';
-import '../relay_manager.dart';
+
+import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
+import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
+
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
+import 'pipeline_request_runner.dart';
 import 'verify_event_stream.dart';
 
 /// Internal state for tracking pagination progress on a single relay
@@ -57,14 +68,14 @@ class Requests {
 
   final GlobalState _globalState;
   final CacheRead _cacheRead;
-  final CacheManager _cacheManager;
+  final EventStore _eventStore;
   final NetworkEngine _engine;
   final RelayManager _relayManager;
   final EventVerifier _eventVerifier;
   final List<EventFilter> _eventOutFilters;
   final Duration _defaultQueryTimeout;
   final bool _debugMode;
-  FetchedRanges? _fetchedRanges;
+  PipelineRequestRunner? _pipelineRunner;
 
   /// ids of events whose signature was already checked by this [Ndk]
   /// instance, so repeat delivery across relays/requests skips re-verifying
@@ -72,30 +83,26 @@ class Requests {
 
   /// Creates a new [Requests] instance
   ///
-  /// [globalState] The global state of the application \
-  /// [cacheRead] The cache reader for retrieving cached events \
-  /// [cacheManager] The cache used to persist network-delivered events \
+  /// [_globalState] The global state of the application \
+  /// [_cacheRead] The cache reader for retrieving cached events \
+  /// [_eventStore] The store used to persist network-delivered events \
   /// [networkEngine] The engine for handling network requests \
-  /// [eventVerifier] The verifier for validating Nostr events
+  /// [_eventVerifier] The verifier for validating Nostr events
   Requests({
-    required GlobalState globalState,
-    required CacheRead cacheRead,
-    required CacheManager cacheManager,
+    required this._globalState,
+    required this._cacheRead,
+    required this._eventStore,
     required NetworkEngine networkEngine,
-    required RelayManager relayManager,
-    required EventVerifier eventVerifier,
-    required List<EventFilter> eventOutFilters,
-    required Duration defaultQueryTimeout,
-    bool debugMode = false,
-  }) : _engine = networkEngine,
-       _relayManager = relayManager,
-       _cacheManager = cacheManager,
-       _cacheRead = cacheRead,
-       _globalState = globalState,
-       _eventVerifier = eventVerifier,
-       _eventOutFilters = eventOutFilters,
-       _defaultQueryTimeout = defaultQueryTimeout,
-       _debugMode = debugMode;
+    required this._relayManager,
+    required this._eventVerifier,
+    required this._eventOutFilters,
+    required this._defaultQueryTimeout,
+    this._debugMode = false,
+    this._pipelineRunner,
+  }) : _engine = networkEngine;
+
+  /// Signature-verification reuse state shared with the pipeline runner.
+  VerifiedEventMemCache get verifiedEventIds => _verifiedEventIds;
 
   /// Clears signature-verification reuse state owned by this NDK instance.
   void clearVerifiedEventCache() => _verifiedEventIds.clear();
@@ -147,7 +154,7 @@ class Requests {
       await existingPersistence;
     } else if (persistedEventIds.add(event.id)) {
       final persistence = Future<void>.sync(() async {
-        await _cacheManager.saveEventIfAbsent(event);
+        await _eventStore.saveEventIfAbsent(event);
       });
       persistenceInFlight[event.id] = persistence;
       try {
@@ -161,9 +168,11 @@ class Requests {
         }
       }
     }
+    // ignore: deprecated_member_use
     if (event.sources.isNotEmpty) {
-      await _cacheManager.addEventSources(
+      await _eventStore.addEventSources(
         eventId: event.id,
+        // ignore: deprecated_member_use
         relayUrls: event.sources.toSet(),
       );
     }
@@ -172,14 +181,13 @@ class Requests {
       return event;
     }
 
-    final visible = await _cacheManager.loadEvents(ids: [event.id], limit: 1);
+    final visible = await _eventStore.loadEvents(ids: [event.id], limit: 1);
 
     return visible.any((candidate) => candidate.id == event.id) ? event : null;
   }
 
-  /// Set the fetched ranges tracker for automatic range recording
-  set fetchedRanges(FetchedRanges? fetchedRanges) =>
-      _fetchedRanges = fetchedRanges;
+  /// Injects the optional websocket-coordinator-backed request runner.
+  set pipelineRunner(PipelineRequestRunner? runner) => _pipelineRunner = runner;
 
   /// Performs a low-level Nostr query
   ///
@@ -192,6 +200,7 @@ class Requests {
   /// [cacheWrite] Whether to write results to cache \
   /// [timeout] An optional timeout in seconds for the query if not set ndk default will be used \
   /// [explicitRelays] A list of specific relays to use, bypassing inbox/outbox \
+  /// [hintedRelays] Relays hinted to routing policy (preferences/seeds), distinct from explicitRelays \
   /// [desiredCoverage] The number of relays per pubkey to query, default: 2 \
   /// [timeoutCallbackUserFacing] A user facing timeout callback, this callback should be given to the lib user \
   /// [timeoutCallback] An internal timeout callback, this callback should be used for internal error handling \
@@ -215,6 +224,7 @@ class Requests {
     Function()? timeoutCallbackUserFacing,
     Function()? timeoutCallback,
     Iterable<String>? explicitRelays,
+    Iterable<String>? hintedRelays,
     int? desiredCoverage,
     AuthPolicy? auth,
     @Deprecated(
@@ -247,6 +257,7 @@ class Requests {
         timeoutCallbackUserFacing: timeoutCallbackUserFacing,
         timeoutCallback: timeoutCallback,
         explicitRelays: explicitRelays,
+        hintedRelays: hintedRelays,
         desiredCoverage: desiredCoverage,
         auth: effectiveAuth,
       );
@@ -264,6 +275,7 @@ class Requests {
         timeoutCallbackUserFacing: timeoutCallbackUserFacing,
         timeoutCallback: timeoutCallback,
         explicitRelays: explicitRelays,
+        hintedRelays: hintedRelays,
         desiredCoverage:
             desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
         auth: effectiveAuth,
@@ -281,6 +293,7 @@ class Requests {
   /// [cacheRead] Whether to read from cache \
   /// [cacheWrite] Whether to write results to cache \
   /// [explicitRelays] A list of specific relays to use, bypassing inbox/outbox \
+  /// [hintedRelays] Relays hinted to routing policy (preferences/seeds), distinct from explicitRelays \
   /// [desiredCoverage] The number of relays per pubkey to subscribe to, default: 2 \
   /// [auth] which identity this subscription may be attributed to on relays (NIP-42), see [AuthPolicy] \
   /// [authenticateAs] @deprecated use [auth] instead; [auth] wins when both are given \
@@ -298,6 +311,7 @@ class Requests {
     bool cacheRead = false,
     bool cacheWrite = false,
     Iterable<String>? explicitRelays,
+    Iterable<String>? hintedRelays,
     int? desiredCoverage,
     AuthPolicy? auth,
     @Deprecated(
@@ -321,6 +335,7 @@ class Requests {
         cacheRead: cacheRead,
         cacheWrite: cacheWrite,
         explicitRelays: explicitRelays,
+        hintedRelays: hintedRelays,
         desiredCoverage:
             desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
         auth: effectiveAuth,
@@ -330,6 +345,11 @@ class Requests {
 
   /// Closes a Nostr network subscription
   Future<void> closeSubscription(String subId, {String debugLabel = ""}) async {
+    if (_pipelineRunner != null &&
+        await _pipelineRunner!.close(subId, reason: debugLabel)) {
+      return;
+    }
+
     final state = _globalState.inFlightRequests[subId];
 
     if (state == null) {
@@ -363,6 +383,9 @@ class Requests {
 
   /// Close all subscriptions
   Future<void> closeAllSubscription() async {
+    if (_pipelineRunner != null) {
+      await _pipelineRunner!.closeAll();
+    }
     await Future.wait(
       _globalState.inFlightRequests.values.map(
         (state) => closeSubscription(state.id),
@@ -379,6 +402,16 @@ class Requests {
   ///
   /// Returns an [NdkResponse] containing the request results
   NdkResponse requestNostrEvent(NdkRequest request) {
+    // A required identity nobody can sign for has no connection to go out on;
+    // the legacy path already short-circuits that case without opening sockets.
+    final auth = request.auth;
+    final canUsePipeline =
+        _pipelineRunner != null &&
+        !(auth is AuthPolicyRequire && !auth.account.signer.canSign());
+    if (canUsePipeline) {
+      return _pipelineRunner!.run(request);
+    }
+
     final state = RequestState(request);
 
     final response = NdkResponse(
@@ -404,46 +437,27 @@ class Requests {
     };
 
     // register event verification - removes invalid events from the stream
-    final verifiedNetworkStream = VerifyEventStream(
+    final verifyEventStream = VerifyEventStream(
       unverifiedStreamInput: state.networkController.stream,
       eventVerifier: _eventVerifier,
       verifiedEventCache: _verifiedEventIds,
-    )();
+      // stop verifying once the request timed out or was closed
+      cancelSignal: state.aborted,
+    );
+    final verifiedNetworkStream = verifyEventStream();
 
     final preparedNetworkStream = _prepareNetworkStream(
       verifiedNetworkStream,
       writeToCache: request.cacheWrite,
     );
 
-    // only the oldest timestamp per relay is needed, buffering the events
-    // themselves would grow unbounded on long-lived subscriptions
-    final oldestNetworkEventByRelay = <String, int>{};
-    final trackedNetworkStream = _fetchedRanges == null
-        ? preparedNetworkStream
-        : preparedNetworkStream.map((event) {
-            for (final source in event.sources) {
-              final oldest = oldestNetworkEventByRelay[source];
-              if (oldest == null || event.createdAt < oldest) {
-                oldestNetworkEventByRelay[source] = event.createdAt;
-              }
-            }
-            return event;
-          });
-
     // register listener
     StreamResponseCleaner(
-      inputStreams: [trackedNetworkStream, state.cacheController.stream],
+      inputStreams: [preparedNetworkStream, state.cacheController.stream],
       trackingSet: state.returnedIds,
       outController: state.controller,
       eventOutFilters: _eventOutFilters,
     )();
-
-    // Record fetched ranges once the response stream is closed, meaning the
-    // network stream has been fully drained. Closing on networkController.done
-    // would run before verification finished pushing events downstream.
-    state.controller.done.then((_) {
-      _recordFetchedRanges(state, oldestNetworkEventByRelay);
-    });
 
     // cleanup on close
     // use done future for replay subject
@@ -519,6 +533,7 @@ class Requests {
     Function()? timeoutCallbackUserFacing,
     Function()? timeoutCallback,
     Iterable<String>? explicitRelays,
+    Iterable<String>? hintedRelays,
     int? desiredCoverage,
     AuthPolicy? auth,
   }) {
@@ -569,6 +584,7 @@ class Requests {
           timeoutCallbackUserFacing: timeoutCallbackUserFacing,
           timeoutCallback: timeoutCallback,
           explicitRelays: explicitRelays,
+          hintedRelays: hintedRelays,
           desiredCoverage:
               desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
           auth: auth,
@@ -587,6 +603,7 @@ class Requests {
         }
 
         // Track oldest timestamp per relay
+        // ignore: deprecated_member_use
         for (final relay in event.sources) {
           final state = relayState.putIfAbsent(
             relay,
@@ -647,6 +664,7 @@ class Requests {
               timeoutCallbackUserFacing: timeoutCallbackUserFacing,
               timeoutCallback: timeoutCallback,
               explicitRelays: [relay],
+              hintedRelays: hintedRelays,
               desiredCoverage: 1,
               auth: auth,
             ),
@@ -704,51 +722,5 @@ class Requests {
       relayOutcomesStream: () => relayOutcomesSubject.stream,
       relayOutcomesDone: relayOutcomesDone.future,
     );
-  }
-
-  /// Records fetched ranges for each relay that received EOSE
-  /// - If events received: coverage starts at the oldest event received
-  /// - If no events: use the filter bounds (0 to now when unbounded)
-  ///
-  /// [oldestEventByRelay] must only reflect events received from relays during
-  /// this request. Cache hits would make the recorded range claim coverage the
-  /// relay never actually served.
-  void _recordFetchedRanges(
-    RequestState state,
-    Map<String, int> oldestEventByRelay,
-  ) {
-    if (_fetchedRanges == null) return;
-
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
-    for (final entry in state.requests.entries) {
-      final relayUrl = entry.key.url;
-      final relayState = entry.value;
-
-      if (!relayState.receivedEOSE) continue;
-
-      final oldestEvent = oldestEventByRelay[relayUrl];
-
-      // Record fetched range for each filter sent to this relay
-      for (final filter in relayState.filters) {
-        int since = filter.since ?? 0;
-        final int until = filter.until ?? now;
-
-        if (oldestEvent != null) {
-          // A relay can cap a response below the requested limit, or with no
-          // limit in the filter at all (NIP-11 max_limit, which we don't read),
-          // so a full response is indistinguishable from a truncated one. Only
-          // claim coverage down to the oldest event received.
-          since = oldestEvent;
-        }
-
-        _fetchedRanges!.addRange(
-          filter: filter,
-          relayUrl: relayUrl,
-          since: since,
-          until: until,
-        );
-      }
-    }
   }
 }

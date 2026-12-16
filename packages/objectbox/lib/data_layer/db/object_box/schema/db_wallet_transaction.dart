@@ -69,7 +69,7 @@ class DbWalletTransaction {
   }
 
   ndk_entities.WalletTransaction toNdk() {
-    final ndkM = ndk_entities.WalletTransaction.toTransactionType(
+    final ndkM = ndk_entities.WalletTransactionFactory.toTransactionType(
       id: id,
       walletId: walletId,
       changeAmount: changeAmount,

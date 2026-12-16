@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_flutter/l10n/app_localizations.dart';
@@ -86,7 +86,10 @@ Future<AppLocalizations> openWalletInput(
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('en'),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         body: Builder(
@@ -309,6 +312,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+  testWidgets('desktop wallet chooser offers Allod QR connection', (
+    tester,
+  ) async {
+    final l10n = await openWalletInput(tester);
+    await tester.tap(find.text(l10n.chooseWallet));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.allodOption));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.walletConnectionFinishIn('Allod')), findsOneWidget);
+    expect(find.text(l10n.allodQrScanInstructions), findsOneWidget);
+    expect(
+      find.text(l10n.walletAppInfoLink('Allod', 'allod.me')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(l10n.cancel).last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('web presets preserve host callback and provider discovery', (
     tester,
   ) async {

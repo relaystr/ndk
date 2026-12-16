@@ -1,5 +1,8 @@
+// ignore_for_file: deprecated_member_use
+
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1050,7 +1053,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Digitalize o código QR de uma carteira compatível, cole os dados ou ligue através de uma aplicação de carteira.';
 
   @override
-  String get scanWalletQrCode => 'Digitalizar QR da carteira';
+  String get scanWalletQrCode => 'Digitalizar QR';
 
   @override
   String get connectWithWallet => 'Ligar a uma carteira';
@@ -1199,6 +1202,18 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get albyGoQrScanInstructions =>
       'No Alby Go, toque em «Enviar» e depois leia este código QR.';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'No Allod, toque em «Enviar» e depois leia este código QR.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Novo no $walletName? Execute um nó e obtenha a app em $site';
+  }
 
   @override
   String get manualOption => 'Manual';
@@ -2902,7 +2917,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
       'Escaneie o código QR de uma carteira compatível, cole os dados ou conecte por um aplicativo de carteira.';
 
   @override
-  String get scanWalletQrCode => 'Escanear QR da carteira';
+  String get scanWalletQrCode => 'Escanear QR';
 
   @override
   String get connectWithWallet => 'Conectar com uma carteira';
@@ -3051,6 +3066,18 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get albyGoQrScanInstructions =>
       'No Alby Go, toque em “Enviar” e escaneie este código QR.';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'No Allod, toque em “Enviar” e depois escaneie este código QR.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Novo no $walletName? Rode um nó e baixe o app em $site';
+  }
 
   @override
   String get manualOption => 'Manual';

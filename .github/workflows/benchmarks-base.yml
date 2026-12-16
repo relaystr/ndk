@@ -1,0 +1,131 @@
+name: Benchmarks (base)
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: "3.50.1"
+  BENCHER_PROJECT: ndk
+  BENCHER_TESTBED: ubuntu-latest
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: benchmarks-base-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-event-verifier:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/ndk
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-build-cache
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          architecture: x64
+          cache: true
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Run benchmark
+        run: dart run tool/benchmark_rust_event_verifier.dart > benchmark-results.json
+
+      - uses: bencherdev/bencher@main
+
+      - name: Track base branch benchmark with Bencher
+        run: |
+          bencher run \
+            --project "$BENCHER_PROJECT" \
+            --key '${{ secrets.BENCHER_API_KEY }}' \
+            --branch "$GITHUB_REF_NAME" \
+            --testbed "$BENCHER_TESTBED" \
+            --adapter json \
+            --file benchmark-results.json \
+            --ci-id rust-event-verifier \
+            --threshold-measure latency \
+            --threshold-metric min \
+            --threshold-test delta_iqr \
+            --threshold-max-sample-size 64 \
+            --threshold-lower-boundary _ \
+            --threshold-upper-boundary 2.0 \
+            --thresholds-reset \
+            --error-on-alert \
+            --github-actions '${{ secrets.GITHUB_TOKEN }}'
+
+  request-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-build-cache
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          architecture: x64
+          cache: true
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Run benchmark
+        run: dart run tools/benchmark_request_pipeline.dart --bmf=benchmark-results.json
+
+      - uses: bencherdev/bencher@main
+
+      - name: Track base branch benchmark with Bencher
+        run: |
+          bencher run \
+            --project "$BENCHER_PROJECT" \
+            --key '${{ secrets.BENCHER_API_KEY }}' \
+            --branch "$GITHUB_REF_NAME" \
+            --testbed "$BENCHER_TESTBED" \
+            --adapter json \
+            --file benchmark-results.json \
+            --ci-id request-pipeline \
+            --threshold-measure latency \
+            --threshold-metric min \
+            --threshold-test delta_iqr \
+            --threshold-max-sample-size 64 \
+            --threshold-lower-boundary _ \
+            --threshold-upper-boundary 2.0 \
+            --threshold-measure dispatch-latency \
+            --threshold-metric min \
+            --threshold-test delta_iqr \
+            --threshold-max-sample-size 64 \
+            --threshold-lower-boundary _ \
+            --threshold-upper-boundary 2.0 \
+            --threshold-measure deliveries \
+            --threshold-metric value \
+            --threshold-test delta_iqr \
+            --threshold-max-sample-size 64 \
+            --threshold-lower-boundary 1.0 \
+            --threshold-upper-boundary _ \
+            --threshold-measure distinct-sources \
+            --threshold-metric value \
+            --threshold-test delta_iqr \
+            --threshold-max-sample-size 64 \
+            --threshold-lower-boundary 1.0 \
+            --threshold-upper-boundary _ \
+            --thresholds-reset \
+            --error-on-alert \
+            --github-actions '${{ secrets.GITHUB_TOKEN }}'

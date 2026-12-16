@@ -1,6 +1,6 @@
-import 'package:ndk/domain_layer/entities/nip_01_event.dart';
-import 'package:ndk/domain_layer/entities/pending_signer_request.dart';
-import 'package:ndk/domain_layer/repositories/event_signer.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/pending_signer_request.dart';
+import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
 
 /// A wrapper signer that adds a delay to simulate slow signing
 /// (like NIP-46, NIP-55, etc.) where user interaction is required.
@@ -8,9 +8,7 @@ class MockSlowSigner implements EventSigner {
   final EventSigner _innerSigner;
   final Duration _delay;
 
-  MockSlowSigner({required EventSigner innerSigner, required Duration delay})
-    : _innerSigner = innerSigner,
-      _delay = delay;
+  MockSlowSigner({required this._innerSigner, required this._delay});
 
   @override
   bool get requiresInteractiveSigning =>
@@ -38,12 +36,14 @@ class MockSlowSigner implements EventSigner {
   @override
   Future<String?> decrypt(String msg, String destPubKey) async {
     await Future.delayed(_delay);
+    // ignore: deprecated_member_use
     return _innerSigner.decrypt(msg, destPubKey);
   }
 
   @override
   Future<String?> encrypt(String msg, String destPubKey) async {
     await Future.delayed(_delay);
+    // ignore: deprecated_member_use
     return _innerSigner.encrypt(msg, destPubKey);
   }
 

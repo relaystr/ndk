@@ -4,9 +4,10 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
-import 'package:ndk/data_layer/data_sources/http_request.dart';
-import 'package:ndk/data_layer/repositories/relay_info_http_impl.dart';
-import 'package:ndk/domain_layer/entities/relay_info.dart';
+import 'package:ndk_core/data_layer/data_sources/http_request.dart';
+import 'package:ndk_core/data_layer/repositories/relay_info_http_impl.dart';
+import 'package:ndk_core/domain_layer/entities/relay_info.dart';
+import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
 /// Keep production HTTPS mapping while routing test requests to local HTTP.
@@ -104,9 +105,8 @@ void main() {
       client.close();
       await server.close(force: true);
     });
-    final info = await RelayInfoHttpRepoImpl(
-      httpDS: HttpRequestDS(client),
-    ).getRelayInfo('wss://127.0.0.1:${server.port}');
+    final info = await RelayInfoHttpRepoImpl(httpDS: HttpRequestDS(client))
+        .getRelayInfo('wss://127.0.0.1:${server.port}');
     expect(info?.name, 'Test relay ⚡');
     expect(info?.supportsNip('11'), isTrue);
     expect(client.aborted, isFalse);
@@ -123,9 +123,8 @@ void main() {
       client.close();
       await server.close(force: true);
     });
-    final info = await RelayInfoHttpRepoImpl(
-      httpDS: HttpRequestDS(client),
-    ).getRelayInfo('wss://127.0.0.1:${server.port}');
+    final info = await RelayInfoHttpRepoImpl(httpDS: HttpRequestDS(client))
+        .getRelayInfo('wss://127.0.0.1:${server.port}');
     expect(info, isNull);
   });
 
@@ -138,11 +137,41 @@ void main() {
     final client = _LoopbackClient();
     addTearDown(() async => server.close(force: true));
     final info = await http.runWithClient(
-      // ignore: deprecated_member_use_from_same_package
+      // ignore: deprecated_member_use
       () => RelayInfo.get('wss://127.0.0.1:${server.port}'),
       () => client,
     );
     expect(info?.name, 'Legacy relay');
     expect(client.closed, isTrue);
+  });
+
+  test('destroying Ndk aborts an unawaited relay info fetch and keeps the '
+      'shared client open', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final peers = <Socket>[];
+    server.listen(peers.add);
+    final client = _LoopbackClient();
+    addTearDown(() async {
+      client.close();
+      for (final peer in peers) {
+        peer.destroy();
+      }
+      await server.close();
+    });
+    final ndk = http.runWithClient(
+      Ndk.emptyBootstrapRelaysConfig,
+      () => client,
+    );
+
+    final info = ndk.connectivity.getRelayInfo(
+      'wss://127.0.0.1:${server.port}',
+    );
+    await ndk.destroy();
+
+    // the relay never answers, so only destroy can settle the fetch before
+    // the 5s repo timeout
+    expect(await info.timeout(const Duration(seconds: 1)), isNull);
+    expect(client.aborted, isTrue);
+    expect(client.closed, isFalse);
   });
 }

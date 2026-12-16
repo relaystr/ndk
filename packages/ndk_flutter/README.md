@@ -85,8 +85,8 @@ Open an Issue
 ## Shared wallet input UI
 
 `NWallets` includes the wallet chooser, paste/manual input, Cashu discovery,
-LNbits setup, connection status/retry screens, and Alby Cloud/Coinos connection
-presets. The presets reuse `albyGoConnectConfig` for the host app name and
+LNbits setup, connection status/retry screens, and Alby Cloud/Coinos/Allod
+connection presets. The presets reuse `albyGoConnectConfig` for the host app name and
 callback URL. Register that callback scheme in your app and forward incoming
 URLs to `NWalletsState.onProtocolUrlReceived`; on mobile resume without a
 callback, call `resumePendingWalletAuth`. Legacy untagged providers are

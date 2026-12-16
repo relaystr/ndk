@@ -1,5 +1,8 @@
+// ignore_for_file: deprecated_member_use
+
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1031,7 +1034,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '対応するウォレットのQRコードをスキャンするか、接続情報を貼り付けるか、ウォレットアプリから接続します。';
 
   @override
-  String get scanWalletQrCode => 'ウォレットのQRコードをスキャン';
+  String get scanWalletQrCode => 'QRをスキャン';
 
   @override
   String get connectWithWallet => 'ウォレットに接続';
@@ -1174,6 +1177,18 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get albyGoQrScanInstructions =>
       'Alby Goで「送信」をタップして、このQRコードをスキャンしてください。';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'Allod で「送金」をタップし、この QR コードをスキャンしてください。';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return '$walletName は初めてですか？ノードの運用とアプリの入手は $site へ';
+  }
 
   @override
   String get manualOption => '手動';

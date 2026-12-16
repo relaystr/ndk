@@ -1,5 +1,8 @@
+// ignore_for_file: deprecated_member_use
+
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1043,7 +1046,7 @@ class AppLocalizationsSk extends AppLocalizations {
       'Naskenujte podporovaný QR kód peňaženky, vložte údaje alebo sa pripojte cez aplikáciu peňaženky.';
 
   @override
-  String get scanWalletQrCode => 'Naskenovať QR kód peňaženky';
+  String get scanWalletQrCode => 'Skenovať QR';
 
   @override
   String get connectWithWallet => 'Pripojiť peňaženku';
@@ -1191,6 +1194,18 @@ class AppLocalizationsSk extends AppLocalizations {
   @override
   String get albyGoQrScanInstructions =>
       'V Alby Go ťuknite na „Odoslať“ a potom naskenujte tento QR kód.';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'V Allod ťuknite na „Odoslať“ a potom naskenujte tento QR kód.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Nový v $walletName? Spustite uzol a stiahnite si aplikáciu na $site';
+  }
 
   @override
   String get manualOption => 'Manuálne';

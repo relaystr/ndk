@@ -176,4 +176,9 @@ class NostrWalletConnectUri extends Equatable {
 
   @override
   List<Object?> get props => [walletPubkey, relays, secret];
+
+  /// Never shows [secret]: this string ends up in logs and error messages.
+  @override
+  String toString() =>
+      'NostrWalletConnectUri($walletPubkey, $relays, secret: <redacted>)';
 }

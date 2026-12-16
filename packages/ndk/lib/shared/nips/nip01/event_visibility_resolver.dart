@@ -1,24 +1,26 @@
 import '../../../domain_layer/entities/event_cache_records.dart';
 import '../../../domain_layer/entities/hidden_event.dart';
-import '../../../domain_layer/entities/nip_01_event.dart';
+
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+
 import '../nip09/deletion.dart';
-import 'event_kind_classification.dart';
+
+import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 
 /// Raw cache read used by [EventVisibilityResolver].
 ///
 /// Implementations must apply the given filters and nothing else: no visibility
 /// rules, no implicit limit.
-typedef RawEventLoader =
-    Future<List<Nip01Event>> Function({
-      List<String>? ids,
-      List<String>? pubKeys,
-      List<int>? kinds,
-      Map<String, List<String>>? tags,
-      int? since,
-      int? until,
-      String? search,
-      int? limit,
-    });
+typedef RawEventLoader = Future<List<Nip01Event>> Function({
+  List<String>? ids,
+  List<String>? pubKeys,
+  List<int>? kinds,
+  Map<String, List<String>>? tags,
+  int? since,
+  int? until,
+  String? search,
+  int? limit,
+});
 
 /// Decides which cached events are visible, and why the others are not.
 ///
@@ -58,7 +60,7 @@ class EventVisibilityResolver {
     return visible;
   }
 
-  /// Implements `CacheManager.loadHiddenEvents` on top of a raw loader.
+  /// Implements `EventStore.loadHiddenEvents` on top of a raw loader.
   Future<List<HiddenEvent>> loadHiddenEvents({
     List<String>? ids,
     List<String>? pubKeys,
@@ -205,14 +207,14 @@ class EventVisibilityResolver {
     for (final entry in replacementGroups.entries) {
       final (author, kind) = entry.key;
       final dTags = entry.value;
-      // Missing and empty d-tags share a conflict domain. A tag filter cannot
-      // find missing tags. ObjectBox also drops whitespace-only index values,
-      // so those uncommon coordinates require an author/kind read as well.
+      // Missing and empty d-tags share a conflict domain, and a tag filter
+      // cannot find a missing tag, so those coordinates need an author/kind
+      // read instead. A whitespace-only d-tag is a real value and stays on the
+      // tag path.
       final useTagFilter =
           EventKindClassification.isParameterizedReplaceableKind(kind) &&
-          dTags.every((value) => value.trim().isNotEmpty);
-      // backends store tag values trimmed, an untrimmed filter matches nothing
-      final values = dTags.map((value) => value.trim()).toSet().toList();
+          dTags.every((value) => value.isNotEmpty);
+      final values = dTags.toSet().toList();
       final batchSize = useTagFilter ? _tagBatchSize : values.length;
       for (var start = 0; start < values.length; start += batchSize) {
         final end = (start + batchSize).clamp(0, values.length);
@@ -222,8 +224,8 @@ class EventVisibilityResolver {
           tags: useTagFilter ? {'d': values.sublist(start, end)} : null,
         );
         for (final event in context) {
-          // The tag index can match a later d-tag or a case/space-normalized
-          // value. NIP-01 coordinates use the exact first d-tag instead.
+          // The tag index can match a later d-tag. NIP-01 coordinates use the
+          // exact first d-tag instead.
           if (conflictKeys.contains(
             EventCacheStateRecord.conflictKeyFor(event),
           )) {

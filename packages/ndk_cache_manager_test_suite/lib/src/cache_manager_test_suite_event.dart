@@ -206,6 +206,118 @@ void _runEventTests(
     expect(loadedEvents.first.pTags.contains('target_pubkey_ptag'), isTrue);
   });
 
+  test('loadEvents tag keys are case-sensitive', () async {
+    final cacheManager = getCacheManager();
+    await cacheManager.removeAllEvents();
+
+    // NIP-22: 'A' points to the root scope, 'a' to the parent item.
+    final rootTagged = Nip01Event(
+      pubKey: 'pubkey_root_tagged',
+      kind: 1111,
+      tags: [
+        ['A', 'shared_address'],
+      ],
+      content: 'root comment',
+      createdAt: 1234567890,
+    );
+    final parentTagged = Nip01Event(
+      pubKey: 'pubkey_parent_tagged',
+      kind: 1111,
+      tags: [
+        ['a', 'shared_address'],
+      ],
+      content: 'reply',
+      createdAt: 1234567891,
+    );
+    await cacheManager.saveEvents([rootTagged, parentTagged]);
+
+    final upperLoaded = await cacheManager.loadEvents(
+      tags: {
+        'A': ['shared_address'],
+      },
+    );
+    final lowerLoaded = await cacheManager.loadEvents(
+      tags: {
+        'a': ['shared_address'],
+      },
+    );
+
+    expect(upperLoaded.map((e) => e.id), [rootTagged.id]);
+    expect(lowerLoaded.map((e) => e.id), [parentTagged.id]);
+  });
+
+  test('loadEvents tag values are case-sensitive', () async {
+    final cacheManager = getCacheManager();
+    await cacheManager.removeAllEvents();
+
+    final upper = Nip01Event(
+      pubKey: 'pubkey_tag_value_case',
+      kind: 30023,
+      tags: [
+        ['d', 'Article-A'],
+      ],
+      content: 'upper',
+      createdAt: 1234567890,
+    );
+    final lower = Nip01Event(
+      pubKey: 'pubkey_tag_value_case',
+      kind: 30023,
+      tags: [
+        ['d', 'article-a'],
+      ],
+      content: 'lower',
+      createdAt: 1234567891,
+    );
+    await cacheManager.saveEvents([upper, lower]);
+
+    final upperLoaded = await cacheManager.loadEvents(
+      tags: {
+        'd': ['Article-A'],
+      },
+    );
+    final lowerLoaded = await cacheManager.loadEvents(
+      tags: {
+        'd': ['article-a'],
+      },
+    );
+
+    expect(upperLoaded.map((e) => e.id), [upper.id]);
+    expect(lowerLoaded.map((e) => e.id), [lower.id]);
+  });
+
+  test('loadEvents tag values keep whitespace', () async {
+    final cacheManager = getCacheManager();
+    await cacheManager.removeAllEvents();
+
+    final padded = Nip01Event(
+      pubKey: 'pubkey_tag_value_space',
+      kind: 30023,
+      tags: [
+        ['d', 'article '],
+      ],
+      content: 'padded',
+      createdAt: 1234567890,
+    );
+    final unpadded = Nip01Event(
+      pubKey: 'pubkey_tag_value_space',
+      kind: 30023,
+      tags: [
+        ['d', 'article'],
+      ],
+      content: 'unpadded',
+      createdAt: 1234567891,
+    );
+    await cacheManager.saveEvents([padded, unpadded]);
+
+    final paddedLoaded = await cacheManager.loadEvents(
+      tags: {
+        'd': ['article '],
+      },
+    );
+
+    expect(paddedLoaded.map((e) => e.id), [padded.id]);
+  });
+
   test('loadEvents with time range filters', () async {
     final cacheManager = getCacheManager();
     await cacheManager.removeAllEvents();
@@ -285,6 +397,97 @@ void _runEventTests(
     expect(loadedEvents.length, equals(1));
     expect(loadedEvents.first.pubKey, equals('pubkey_combined_1'));
     expect(loadedEvents.first.kind, equals(1));
+  });
+
+  test('loadEventIdsWithCreatedAt returns matching events', () async {
+    final cacheManager = getCacheManager();
+    await cacheManager.removeAllEvents();
+
+    Nip01Event note(int kind, String p, int createdAt) => Nip01Event(
+      pubKey: 'pubkey_event_ids',
+      kind: kind,
+      tags: [
+        ['p', p],
+      ],
+      content: 'note $createdAt',
+      createdAt: createdAt,
+    );
+    final older = note(1, 'target', 1000);
+    final newer = note(1, 'target', 2000);
+    await cacheManager.saveEvents([
+      older,
+      newer,
+      note(1, 'other', 3000),
+      note(2, 'target', 4000),
+    ]);
+
+    final filter = Filter(kinds: [1], pTags: ['target']);
+    expect(
+      await cacheManager.loadEventIdsWithCreatedAt(filter),
+      unorderedEquals([
+        (id: older.id, createdAt: 1000),
+        (id: newer.id, createdAt: 2000),
+      ]),
+    );
+
+    filter.limit = 1;
+    expect(await cacheManager.loadEventIdsWithCreatedAt(filter), [
+      (id: newer.id, createdAt: 2000),
+    ]);
+  });
+
+  test('loadEventIdsWithCreatedAt hides what loadEvents hides', () async {
+    final cacheManager = getCacheManager();
+    await cacheManager.removeAllEvents();
+
+    const pubKey = 'author_event_ids';
+    await cacheManager.saveEvents([
+      Nip01Event(
+        id: 'superseded',
+        pubKey: pubKey,
+        kind: 30023,
+        tags: const [
+          ['d', 'article'],
+        ],
+        content: 'version 1',
+        createdAt: 1000,
+      ),
+      Nip01Event(
+        id: 'current',
+        pubKey: pubKey,
+        kind: 30023,
+        tags: const [
+          ['d', 'article'],
+        ],
+        content: 'version 2',
+        createdAt: 2000,
+      ),
+      Nip01Event(
+        id: 'deleted',
+        pubKey: pubKey,
+        kind: 1,
+        tags: const [],
+        content: 'deleted note',
+        createdAt: 1500,
+      ),
+      Nip01Event(
+        id: 'deletion',
+        pubKey: pubKey,
+        kind: 5,
+        tags: const [
+          ['e', 'deleted'],
+        ],
+        content: '',
+        createdAt: 2500,
+      ),
+    ]);
+
+    expect(
+      await cacheManager.loadEventIdsWithCreatedAt(
+        Filter(authors: [pubKey], kinds: [1, 30023]),
+      ),
+      [(id: 'current', createdAt: 2000)],
+    );
   });
 
   test('removeEvent', () async {

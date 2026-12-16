@@ -1,5 +1,8 @@
+// ignore_for_file: deprecated_member_use
+
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1028,7 +1031,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addWalletDescription => '扫描受支持的钱包二维码、粘贴连接信息，或通过钱包应用连接。';
 
   @override
-  String get scanWalletQrCode => '扫描钱包二维码';
+  String get scanWalletQrCode => '扫描二维码';
 
   @override
   String get connectWithWallet => '连接钱包';
@@ -1169,6 +1172,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get albyGoQrScanInstructions => '在 Alby Go 中点击“发送”，然后扫描此二维码。';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions => '在 Allod 中点按“发送”，然后扫描此二维码。';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return '初次使用 $walletName？在 $site 了解如何运行节点并获取应用';
+  }
 
   @override
   String get manualOption => '手动';

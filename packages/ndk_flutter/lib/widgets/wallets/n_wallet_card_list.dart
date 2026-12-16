@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ndk/entities.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
 
@@ -7,8 +7,10 @@ import '../../l10n/app_localizations.dart';
 /// Builds the card used to add a wallet.
 ///
 /// [onTap] is null when no add-wallet action is available.
-typedef AddWalletCardBuilder =
-    Widget Function(BuildContext context, VoidCallback? onTap);
+typedef AddWalletCardBuilder = Widget Function(
+  BuildContext context,
+  VoidCallback? onTap,
+);
 
 /// Reorderable list of wallet cards backed by `ndk.wallets.walletsStream`.
 class NWalletCardList extends StatefulWidget {

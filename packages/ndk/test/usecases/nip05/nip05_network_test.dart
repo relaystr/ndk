@@ -3,7 +3,7 @@ import 'package:test/test.dart';
 import 'package:http/testing.dart';
 import 'package:mockito/annotations.dart';
 import 'package:ndk/config/nip_05_defaults.dart';
-import 'package:ndk/data_layer/data_sources/http_request.dart';
+import 'package:ndk_core/data_layer/data_sources/http_request.dart';
 import 'package:ndk/data_layer/repositories/nip_05_http_impl.dart';
 import 'package:ndk/domain_layer/entities/nip_05.dart';
 import 'package:ndk/domain_layer/entities/nip_05_resolve_result.dart';
@@ -37,7 +37,7 @@ void main() {
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
 
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -62,7 +62,7 @@ void main() {
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
 
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -84,7 +84,7 @@ void main() {
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
 
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -102,7 +102,7 @@ void main() {
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
 
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -121,7 +121,7 @@ void main() {
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
 
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -140,7 +140,7 @@ void main() {
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
 
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -159,7 +159,7 @@ void main() {
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
 
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -178,7 +178,7 @@ void main() {
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
 
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -207,7 +207,7 @@ void main() {
     });
 
     test(
-      'returns true when updatedAt is older than the given duration',
+      'returns true when updatedAt is more recent than the given duration',
       () async {
         final client = MockClient(requestHandler);
 
@@ -215,26 +215,25 @@ void main() {
         final nip05Repos = Nip05HttpRepositoryImpl(
           httpDS: HttpRequestDS(client),
         );
-        // Create a Nip05 object with an old updatedAt timestamp
-        final oldTimestamp =
+        final recentTimestamp =
             (DateTime.now()
                 .subtract(
-                  Duration(seconds: NIP_05_VALID_DURATION.inSeconds - 1),
+                  Duration(seconds: NIP_05_VALID_DURATION.inSeconds - 60),
                 )
                 .millisecondsSinceEpoch ~/
             1000);
 
-        final oldNip05 = Nip05(
+        final recentNip05 = Nip05(
           pubKey: 'test_pubkey',
-          nip05: 'test@example.com',
+          identifier: 'test@example.com',
           valid: true,
-          networkFetchTime: oldTimestamp,
+          networkFetchTime: recentTimestamp,
         );
 
-        await cache.saveNip05(oldNip05);
+        await cache.saveNip05(recentNip05);
 
         Nip05Usecase nip05Usecase = Nip05Usecase(
-          database: cache,
+          nip05Store: cache,
           nip05Repository: nip05Repos,
         );
 
@@ -243,15 +242,12 @@ void main() {
           pubkey: 'test_pubkey',
         );
 
-        expect(
-          result.valid,
-          true,
-        ); // Should return true since the object is older than 5 days
+        expect(result.valid, true);
       },
     );
 
     test(
-      'returns false when updatedAt is more recent than the given duration',
+      'returns false when updatedAt is older than the given duration',
       () async {
         final client = MockClient(requestHandler);
 
@@ -260,12 +256,11 @@ void main() {
           httpDS: HttpRequestDS(client),
         );
         Nip05Usecase nip05Usecase = Nip05Usecase(
-          database: cache,
+          nip05Store: cache,
           nip05Repository: nip05Repos,
         );
 
-        // Create a Nip05 object with a recent updatedAt timestamp
-        final recentTimestamp =
+        final oldTimestamp =
             (DateTime.now()
                 .subtract(
                   Duration(seconds: NIP_05_VALID_DURATION.inSeconds + 200),
@@ -274,22 +269,18 @@ void main() {
             1000);
         final oldNip05 = Nip05(
           pubKey: 'test_pubkey',
-          nip05: 'test@example.com',
+          identifier: 'test@example.com',
           valid: true,
-          networkFetchTime: recentTimestamp,
+          networkFetchTime: oldTimestamp,
         );
 
         await cache.saveNip05(oldNip05);
 
-        // Test with a duration of 5 days
         final result = await nip05Usecase.check(
           nip05: 'test@example.com',
           pubkey: 'test_pubkey',
         );
-        expect(
-          result.valid,
-          false,
-        ); // Should return false since the object is more recent than 5 days
+        expect(result.valid, false);
       },
     );
 
@@ -299,7 +290,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -311,7 +302,7 @@ void main() {
           1000);
       final oldNip05 = Nip05(
         pubKey: 'test_pubkey',
-        nip05: 'test@example.com',
+        identifier: 'test@example.com',
         valid: true,
         networkFetchTime: exactTimestamp,
       );
@@ -329,37 +320,13 @@ void main() {
       ); // Should return false since it's exactly at the limit
     });
 
-    test('test if data is saved even when network fails', () async {
-      final client = MockClient(requestHandlerErr);
-
-      final cache = MemCacheManager();
-      final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
-      Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
-        nip05Repository: nip05Repos,
-      );
-
-      await nip05Usecase.check(
-        nip05: 'test_nip05_cache',
-        pubkey: 'test_pubkey_cache',
-      );
-
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
-      final cacheResult = await cache.loadNip05(pubKey: 'test_pubkey_cache');
-
-      /// check that the timestamp is within 5 seconds of the current time
-      expect(cacheResult!.networkFetchTime, greaterThanOrEqualTo(now - 5));
-      expect(cacheResult.networkFetchTime, lessThanOrEqualTo(now));
-    });
-
     test('test if relays are saved', () async {
       final client = MockClient(requestHandler);
 
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -377,7 +344,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -386,7 +353,7 @@ void main() {
       expect(result, isA<Nip05Found>());
       final found = result as Nip05Found;
       expect(found.data.pubKey, equals('pubkey'));
-      expect(found.data.nip05, equals('username@example.com'));
+      expect(found.data.identifier, equals('username@example.com'));
       expect(found.data.relays, equals(['relay1', 'relay2']));
     });
 
@@ -406,7 +373,7 @@ void main() {
           httpDS: HttpRequestDS(client),
         );
         Nip05Usecase nip05Usecase = Nip05Usecase(
-          database: cache,
+          nip05Store: cache,
           nip05Repository: nip05Repos,
         );
 
@@ -422,7 +389,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -441,7 +408,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -460,7 +427,7 @@ void main() {
         timeout: const Duration(milliseconds: 50),
       );
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -485,7 +452,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -506,7 +473,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -526,7 +493,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -545,7 +512,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -561,7 +528,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -581,7 +548,7 @@ void main() {
           httpDS: HttpRequestDS(client),
         );
         Nip05Usecase nip05Usecase = Nip05Usecase(
-          database: cache,
+          nip05Store: cache,
           nip05Repository: nip05Repos,
         );
 
@@ -596,7 +563,7 @@ void main() {
 
         expect(previous.valid, true);
         expect(switched.valid, false);
-        expect(switched.nip05, 'jack@example.com');
+        expect(switched.identifier, 'jack@example.com');
       },
     );
 
@@ -610,7 +577,7 @@ void main() {
           httpDS: HttpRequestDS(client),
         );
         Nip05Usecase nip05Usecase = Nip05Usecase(
-          database: cache,
+          nip05Store: cache,
           nip05Repository: nip05Repos,
         );
 
@@ -635,7 +602,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -643,7 +610,7 @@ void main() {
       final second = await nip05Usecase.resolve('username@example.com');
 
       expect(requests, 1);
-      expect((first as Nip05Found).data.nip05, 'username@example.com');
+      expect((first as Nip05Found).data.identifier, 'username@example.com');
       expect(second, isA<Nip05Found>());
     });
 
@@ -657,7 +624,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -666,13 +633,135 @@ void main() {
       expect(result, isA<Nip05NotFound>());
     });
 
+    test('resolve() remembers a Nip05NotFound', () async {
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        return http.Response('', 404);
+      });
+
+      final cache = MemCacheManager();
+      final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
+      Nip05Usecase nip05Usecase = Nip05Usecase(
+        nip05Store: cache,
+        nip05Repository: nip05Repos,
+      );
+
+      final first = await nip05Usecase.resolve('me@github.com');
+      final second = await nip05Usecase.resolve('Me@GitHub.com');
+
+      expect(requests, 1);
+      expect(first, isA<Nip05NotFound>());
+      expect(second, isA<Nip05NotFound>());
+    });
+
+    test('resolve() persists a Nip05NotFound', () async {
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        return http.Response('', 404);
+      });
+
+      final cache = MemCacheManager();
+      final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
+      await Nip05Usecase(
+        nip05Store: cache,
+        nip05Repository: nip05Repos,
+      ).resolve('me@github.com');
+      final result = await Nip05Usecase(
+        nip05Store: cache,
+        nip05Repository: nip05Repos,
+      ).resolve('me@github.com');
+
+      expect(requests, 1);
+      expect(result, isA<Nip05NotFound>());
+      expect((await cache.loadNip05('me@github.com'))!.pubKey, isNull);
+    });
+
+    test('resolve() refetches an expired Nip05NotFound', () async {
+      final client = MockClient(requestHandler);
+
+      final cache = MemCacheManager();
+      final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
+      Nip05Usecase nip05Usecase = Nip05Usecase(
+        nip05Store: cache,
+        nip05Repository: nip05Repos,
+      );
+
+      final expiredTimestamp =
+          DateTime.now()
+              .subtract(NIP_05_NOT_FOUND_DURATION)
+              .millisecondsSinceEpoch ~/
+          1000;
+      await cache.saveNip05(
+        Nip05(
+          pubKey: null,
+          identifier: 'username@example.com',
+          networkFetchTime: expiredTimestamp,
+        ),
+      );
+
+      final result = await nip05Usecase.resolve('username@example.com');
+
+      expect(result, isA<Nip05Found>());
+    });
+
+    test('resolve() caches every identifier of a pubkey', () async {
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        return http.Response(
+          '{"names": {"alice": "pubkey", "bob": "pubkey"}}',
+          200,
+        );
+      });
+
+      final cache = MemCacheManager();
+      final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
+      Nip05Usecase nip05Usecase = Nip05Usecase(
+        nip05Store: cache,
+        nip05Repository: nip05Repos,
+      );
+
+      for (final identifier in [
+        'alice@example.com',
+        'bob@example.com',
+        'alice@example.com',
+        'bob@example.com',
+      ]) {
+        expect(await nip05Usecase.resolve(identifier), isA<Nip05Found>());
+      }
+
+      expect(requests, 2);
+    });
+
+    test('resolve() does not remember a Nip05ResolveError', () async {
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        return requestHandlerErr(request);
+      });
+
+      final cache = MemCacheManager();
+      final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
+      Nip05Usecase nip05Usecase = Nip05Usecase(
+        nip05Store: cache,
+        nip05Repository: nip05Repos,
+      );
+
+      await nip05Usecase.resolve('username@example.com');
+      await nip05Usecase.resolve('username@example.com');
+
+      expect(requests, 2);
+    });
+
     test('resolve() returns Nip05ResolveError on HTTP error', () async {
       final client = MockClient(requestHandlerErr);
 
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -692,7 +781,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -707,7 +796,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -720,7 +809,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -741,7 +830,7 @@ void main() {
       final cache = MemCacheManager();
       final nip05Repos = Nip05HttpRepositoryImpl(httpDS: HttpRequestDS(client));
       Nip05Usecase nip05Usecase = Nip05Usecase(
-        database: cache,
+        nip05Store: cache,
         nip05Repository: nip05Repos,
       );
 
@@ -755,7 +844,7 @@ void main() {
           1000);
       final expiredNip05 = Nip05(
         pubKey: 'old_pubkey',
-        nip05: 'username@example.com',
+        identifier: 'username@example.com',
         valid: true,
         networkFetchTime: expiredTimestamp,
       );

@@ -3,8 +3,8 @@ import 'dart:convert';
 
 import 'package:ndk/domain_layer/usecases/nwc/requests/get_budget.dart';
 import 'package:ndk/ndk.dart';
-import 'package:ndk/shared/nips/nip04/nip04.dart';
-import 'package:ndk/shared/nips/nip44/nip44.dart';
+import 'package:ndk_core/shared/nips/nip04/nip04.dart';
+import 'package:ndk_core/shared/nips/nip44/nip44.dart';
 
 import 'consts/nwc_kind.dart';
 import 'consts/transaction_type.dart';
@@ -49,18 +49,14 @@ class Nwc {
   final Future<void> Function(String requestId, Duration timeout)?
   _waitForRequestSent;
 
-  /// Creates the NWC client. [waitForRequestSent] waits for the response REQ
+  /// Creates the NWC client. [_waitForRequestSent] waits for the response REQ
   /// to be sent on a connected transport. NDK supplies this hook automatically.
   Nwc({
-    required Requests requests,
-    required Broadcast broadcast,
-    required LocalEventSignerFactory eventSignerFactory,
-    Future<void> Function(String requestId, Duration timeout)?
-    waitForRequestSent,
-  }) : _requests = requests,
-       _broadcast = broadcast,
-       _eventSignerFactory = eventSignerFactory,
-       _waitForRequestSent = waitForRequestSent;
+    required this._requests,
+    required this._broadcast,
+    required this._eventSignerFactory,
+    this._waitForRequestSent,
+  });
 
   final Map<String, Completer<NwcResponse>> _inflighRequests = {};
   final Map<String, Timer> _inflighRequestTimers = {};
@@ -134,19 +130,21 @@ class Nwc {
 
     Completer<NwcConnection> completer = Completer();
 
-    List<Nip01Event> infoEvent = await _requests
-        .query(
-          name: "nwc-info",
-          explicitRelays: relays,
-          filters: [filter],
-          timeout: timeout ?? Duration(seconds: 20 + relays.length * 5),
-          timeoutCallback: () {
-            onError?.call("timeout");
-          },
-          cacheRead: false,
-          cacheWrite: false,
-        )
-        .future;
+    final infoQuery = _requests.query(
+      name: "nwc-info",
+      explicitRelays: relays,
+      filters: [filter],
+      timeout: timeout ?? Duration(seconds: 20 + relays.length * 5),
+      timeoutCallback: () {
+        onError?.call("timeout");
+      },
+      cacheRead: false,
+      cacheWrite: false,
+    );
+    final List<Nip01Event> infoEvent = await firstInfoEvents(
+      infoQuery.stream,
+      onDone: () => _requests.closeSubscription(infoQuery.requestId),
+    );
     if (infoEvent.isNotEmpty) {
       final event = infoEvent.first;
       final connection = NwcConnection(
@@ -198,7 +196,10 @@ class Nwc {
           }
         }
       }
-      Logger.log.i(() => "NWC ${connection.uri} connected");
+      Logger.log.i(
+        () =>
+            "NWC wallet ${parsedUri.walletPubkey} connected on ${parsedUri.relays}",
+      );
       completer.complete(connection);
     } else {
       onError?.call("not found");
@@ -288,42 +289,61 @@ class Nwc {
       Map<String, dynamic> data;
       data = json.decode(decrypted);
       NwcResponse? response;
-      // Some wallets (e.g. rizful) reply to failures with a non-spec
-      // `result_type: "error"` and `result: null`; surface the error instead
-      // of dropping the reply and letting the request time out.
-      if (data['error'] != null || data['result'] == null) {
-        response = NwcResponse(resultType: data['result_type'] ?? 'error');
-      } else if (data.containsKey("result")) {
-        if (data['result_type'] == NwcMethod.GET_INFO.name) {
-          response = GetInfoResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.GET_BALANCE.name) {
-          response = GetBalanceResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.GET_BUDGET.name) {
-          response = GetBudgetResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.MAKE_INVOICE.name ||
-            data['result_type'] == NwcMethod.MAKE_HOLD_INVOICE.name) {
-          response = MakeInvoiceResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.PAY_INVOICE.name) {
-          response = PayInvoiceResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.PAY.name) {
-          response = PayResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.RECEIVE.name) {
-          response = ReceiveResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.LIST_TRANSACTIONS.name) {
-          response = ListTransactionsResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.LOOKUP_INVOICE.name) {
-          response = LookupInvoiceResponse.deserialize(data);
-        } else if (data['result_type'] == NwcMethod.CANCEL_HOLD_INVOICE.name ||
-            data['result_type'] == NwcMethod.SETTLE_HOLD_INVOICE.name) {
-          response = NwcResponse(
-            resultType: data['result_type'],
-          ); // Generic response
+      try {
+        // Some wallets (e.g. rizful) reply to failures with a non-spec
+        // `result_type: "error"` and `result: null`; surface the error instead
+        // of dropping the reply and letting the request time out.
+        if (data['error'] != null || data['result'] == null) {
+          response = NwcResponse(resultType: data['result_type'] ?? 'error');
+        } else if (data.containsKey("result")) {
+          if (data['result_type'] == NwcMethod.GET_INFO.name) {
+            response = GetInfoResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.GET_BALANCE.name) {
+            response = GetBalanceResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.GET_BUDGET.name) {
+            response = GetBudgetResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.MAKE_INVOICE.name ||
+              data['result_type'] == NwcMethod.MAKE_HOLD_INVOICE.name) {
+            response = MakeInvoiceResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.PAY_INVOICE.name) {
+            response = PayInvoiceResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.PAY.name) {
+            response = PayResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.RECEIVE.name) {
+            response = ReceiveResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.LIST_TRANSACTIONS.name) {
+            response = ListTransactionsResponse.deserialize(data);
+          } else if (data['result_type'] == NwcMethod.LOOKUP_INVOICE.name) {
+            response = LookupInvoiceResponse.deserialize(data);
+          } else if (data['result_type'] ==
+                  NwcMethod.CANCEL_HOLD_INVOICE.name ||
+              data['result_type'] == NwcMethod.SETTLE_HOLD_INVOICE.name) {
+            response = NwcResponse(
+              resultType: data['result_type'],
+            ); // Generic response
+          }
+        } else {
+          response = NwcResponse(resultType: data['result_type']);
         }
-      } else {
-        response = NwcResponse(resultType: data['result_type']);
+      } catch (e) {
+        // A reply the typed parser rejects (e.g. a wallet omitting an optional
+        // field) must fail this request now, not leave it to time out with the
+        // exception lost in the stream listener. The payload stays out of the
+        // message: it can hold invoices and preimages.
+        Logger.log.w(
+          () => "nwc response ${data['result_type']} not parsed: $e",
+        );
+        response =
+            NwcResponse(resultType: data['result_type']?.toString() ?? 'error')
+              ..errorCode = 'INVALID_RESPONSE'
+              ..errorMessage = 'could not parse wallet reply: $e';
       }
       if (response != null) {
-        Logger.log.i(() => "nwc response $data");
+        // The payload (invoices, preimages, balances) stays out of the logs.
+        Logger.log.i(
+          () =>
+              "nwc response ${data['result_type']}${data['error'] != null ? ' (error ${data['error']['code']})' : ''}",
+        );
         response.deserializeError(data);
         if (connection.responseStream.isClosed) return;
         connection.responseStream.add(response);
@@ -397,6 +417,11 @@ class Nwc {
     }
   }
 
+  /// Reply budget when a request passes no `timeout`. Remote wallets
+  /// commonly need several seconds (relay round trips plus a node call),
+  /// so a short default turns slow-but-successful replies into timeouts.
+  static const Duration kDefaultRequestTimeout = Duration(seconds: 10);
+
   Future<T> _executeRequest<T extends NwcResponse>(
     NwcConnection connection,
     NwcRequest request, {
@@ -461,7 +486,7 @@ class Nwc {
           },
         );
       }
-      final budget = timeout ?? const Duration(seconds: 5);
+      final budget = timeout ?? kDefaultRequestTimeout;
       await _waitForRequestSent?.call(
         (dedicatedResponse ?? connection.subscription!).requestId,
         budget,
@@ -730,4 +755,48 @@ class Nwc {
   Future<void> disconnectAll() async {
     await Future.wait(_connections.toList().map(disconnect));
   }
+}
+
+/// How long [firstInfoEvents] keeps listening after the first info event, so
+/// a newer copy on another relay can still win.
+const Duration kNwcInfoGracePeriod = Duration(milliseconds: 300);
+
+/// The wallet's info event (kind 13194) as soon as one relay has it: one copy is
+/// enough, so a slow or silent relay no longer holds up the connection. Copies
+/// arriving within [grace] of the first are kept too; callers take the first,
+/// which is the newest. [onDone] closes the query early.
+Future<List<Nip01Event>> firstInfoEvents(
+  Stream<Nip01Event> events, {
+  Duration grace = kNwcInfoGracePeriod,
+  Future<void> Function()? onDone,
+}) async {
+  final found = <Nip01Event>[];
+  final done = Completer<void>();
+  Timer? graceTimer;
+  final subscription = events.listen(
+    (event) {
+      found.add(event);
+      graceTimer ??= Timer(grace, () {
+        if (!done.isCompleted) done.complete();
+      });
+    },
+    onError: (Object _) {
+      if (!done.isCompleted) done.complete();
+    },
+    onDone: () {
+      if (!done.isCompleted) done.complete();
+    },
+  );
+  await done.future;
+  graceTimer?.cancel();
+  await subscription.cancel();
+  if (onDone != null) {
+    try {
+      await onDone();
+    } catch (_) {
+      // The query may already be finished.
+    }
+  }
+  found.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  return found;
 }

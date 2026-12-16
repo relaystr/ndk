@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart';
-import 'package:ndk/ndk.dart' show ContactList, Metadata, Nip01Event;
+import 'package:ndk/ndk.dart'
+    show ContactList, EventCacheStateRecord, Metadata, Nip01Event;
 import 'package:path_provider/path_provider.dart';
 
+import 'event_index.dart';
 import 'tables.dart';
 
 part 'database.g.dart';
@@ -13,10 +15,11 @@ part 'database.g.dart';
 @DriftDatabase(
   tables: [
     Events,
+    EventTags,
+    DeletionTargets,
     UserRelayLists,
     RelaySets,
     Nip05s,
-    FilterFetchedRangeRecords,
     EventSourcesTable,
     EventDeliveryRecordsTable,
     RelayDeliveryTargetsTable,
@@ -41,7 +44,7 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
   NdkCacheDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration {
@@ -91,8 +94,117 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
           await m.createIndex(eventsPubKeyKindCreatedAt);
           await m.createIndex(eventsKindCreatedAt);
         }
+        // keyed by identifier since #936, the cached rows are dropped
+        if (from < 9) {
+          await m.deleteTable('nip05s');
+          await m.createTable(nip05s);
+        }
+        if (from < 10) {
+          await transaction(() async {
+            await m.addColumn(events, events.conflictKey);
+            await m.addColumn(events, events.expiration);
+            await m.createTable(eventTags);
+            await m.createTable(deletionTargets);
+            for (final index in [
+              eventsCreatedAt,
+              eventsConflictKey,
+              eventsExpiration,
+              eventTagsNameValue,
+              eventTagsEventId,
+              deletionTargetsEventId,
+              deletionTargetsConflictKey,
+              deletionTargetsDeletionId,
+            ]) {
+              await m.createIndex(index);
+            }
+            await _backfillEventIndex();
+          });
+        }
+        if (from < 11) {
+          // fetched-range tracking was removed
+          if (await _legacyTableExists('filter_fetched_range_records')) {
+            await m.deleteTable('filter_fetched_range_records');
+          }
+        }
+        if (from < 12) {
+          // Tag values are matched byte for byte since #812, so the folded
+          // event_tags the previous schema wrote are rebuilt from tags_json.
+          await transaction(() async {
+            await customStatement('DELETE FROM event_tags');
+            await _backfillEventTags();
+          });
+        }
+      },
+      // event_tags and deletion_targets follow their event through ON DELETE
+      // CASCADE
+      beforeOpen: (details) async {
+        await customStatement('PRAGMA foreign_keys = ON');
       },
     );
+  }
+
+  /// Derives the visibility state of the events stored before v10.
+  Future<void> _backfillEventIndex() async {
+    var after = '';
+    while (true) {
+      final rows = await customSelect(
+        'SELECT id, pub_key, kind, created_at, tags_json FROM events '
+        'WHERE id > ? ORDER BY id LIMIT 500',
+        variables: [Variable.withString(after)],
+      ).get();
+      if (rows.isEmpty) return;
+      await batch((batch) {
+        for (final row in rows) {
+          final event = Nip01Event(
+            id: row.read<String>('id'),
+            pubKey: row.read<String>('pub_key'),
+            kind: row.read<int>('kind'),
+            createdAt: row.read<int>('created_at'),
+            tags: _decodeTagList(row.read<String>('tags_json')),
+            content: '',
+          );
+          batch.update(
+            events,
+            EventsCompanion(
+              conflictKey: Value(EventCacheStateRecord.conflictKeyFor(event)),
+              expiration: Value(eventExpiration(event)),
+            ),
+            where: (t) => t.id.equals(event.id),
+          );
+          insertEventIndex(batch, this, event);
+        }
+      });
+      after = rows.last.read<String>('id');
+    }
+  }
+
+  /// Rewrites every `event_tags` row from the events' own tags, dropping the
+  /// trimmed and lowercased values older schemas wrote (#812).
+  Future<void> _backfillEventTags() async {
+    var after = '';
+    while (true) {
+      final rows = await customSelect(
+        'SELECT id, tags_json FROM events WHERE id > ? ORDER BY id LIMIT 500',
+        variables: [Variable.withString(after)],
+      ).get();
+      if (rows.isEmpty) return;
+      await batch((batch) {
+        for (final row in rows) {
+          final eventId = row.read<String>('id');
+          final tags = _decodeTagList(row.read<String>('tags_json'));
+          batch.insertAll(eventTags, [
+            for (final tag in tags)
+              if (tag.isNotEmpty)
+                EventTagsCompanion.insert(
+                  eventId: eventId,
+                  name: tag[0],
+                  value: Value(tag.length > 1 ? tag[1] : null),
+                ),
+          ]);
+        }
+      });
+      after = rows.last.read<String>('id');
+    }
   }
 
   /// Copies rows of the pre-v6 `metadatas` table into the events table as

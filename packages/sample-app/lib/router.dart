@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ndk_demo/l10n/app_localizations_context.dart';
 
@@ -8,9 +8,12 @@ import 'follows_page.dart';
 import 'home_page.dart';
 import 'main.dart';
 import 'dm_page.dart';
+import 'nip49_page.dart';
+import 'nip77_page.dart';
 import 'profile_page.dart';
 import 'quantum_secure_page.dart';
 import 'relays_page.dart';
+import 'verification_timeout_page.dart';
 import 'wallets.dart';
 import 'widgets_demo_page.dart';
 
@@ -75,6 +78,12 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/quantum',
       builder: (context, state) => const QuantumSecurePage(),
+    ),
+    GoRoute(path: '/nip49', builder: (context, state) => const Nip49Page()),
+    GoRoute(path: '/nip77', builder: (context, state) => const Nip77Page()),
+    GoRoute(
+      path: '/verification-timeout',
+      builder: (context, state) => const VerificationTimeoutPage(),
     ),
   ],
 );

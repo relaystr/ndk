@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ndk_demo/l10n/app_localizations_context.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
 
@@ -46,9 +46,7 @@ class _AccountsPageState extends State<AccountsPage> {
           const SizedBox(height: 8),
           Text(
             l10n.accountsDescription,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
+            style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: Colors.grey),
           ),
           const SizedBox(height: 16),

@@ -32,24 +32,26 @@ void main() {
     return inverted ? image.invert(frame) : frame;
   }
 
-  test('decodes dense offer at original resolution in background isolate',
-      () async {
-    final frame = await makeFrame();
-    expect(await compute(decodeLinuxQrFrame, image.encodePng(frame)), offer);
+  test(
+    'decodes dense offer at original resolution in background isolate',
+    () async {
+      final frame = await makeFrame();
+      expect(await compute(decodeLinuxQrFrame, image.encodePng(frame)), offer);
 
-    // Reproduce the old ReaderWidget's destructive 768px resize.
-    final reduced = zxing.resizeToMaxSize(frame, 768);
-    final oldResult = zxing.zx.readBarcode(
-      zxing.rgbBytes(reduced),
-      zxing.DecodeParams(
-        width: reduced.width,
-        height: reduced.height,
-        imageFormat: zxing.ImageFormat.rgb,
-        format: zxing.Format.qrCode,
-      ),
-    );
-    expect(oldResult.isValid, isFalse);
-  });
+      // Reproduce the old ReaderWidget's destructive 768px resize.
+      final reduced = zxing.resizeToMaxSize(frame, 768);
+      final oldResult = zxing.zx.readBarcode(
+        zxing.rgbBytes(reduced),
+        zxing.DecodeParams(
+          width: reduced.width,
+          height: reduced.height,
+          imageFormat: zxing.ImageFormat.rgb,
+          format: zxing.Format.qrCode,
+        ),
+      );
+      expect(oldResult.isValid, isFalse);
+    },
+  );
 
   test('decodes offer outside the old central crop', () async {
     final frame = await makeFrame(left: 100);

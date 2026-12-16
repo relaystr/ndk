@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ndk/ndk.dart';
-import 'package:ndk/domain_layer/entities/broadcast_state.dart';
-import 'package:ndk/shared/nips/nip01/bip340.dart';
-import 'package:ndk/shared/nips/nip04/nip04.dart';
+import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip04/nip04.dart';
 import 'package:test/test.dart';
 
 const _walletSecret =
@@ -33,7 +33,7 @@ class _Requests implements Requests {
             pubKey: _walletPubkey,
             kind: 13194,
             tags: [],
-            content: 'get_info get_balance pay_invoice',
+            content: 'get_info get_balance pay_invoice lookup_invoice',
           );
         })(),
       );
@@ -74,6 +74,7 @@ class _Broadcast implements Broadcast {
   final sent = <Nip01Event>[];
   bool fail = false;
   bool autoReply = true;
+  Map<String, dynamic> lookupResult = {};
   Completer<void>? ackGate;
   _Broadcast(this.requests);
 
@@ -106,19 +107,18 @@ class _Broadcast implements Broadcast {
   }
 
   void reply(Nip01Event event) {
-    final request =
-        jsonDecode(
-              Nip04.decrypt(
-                _walletSecret,
-                Bip340.getPublicKey(_clientSecret),
-                event.content,
-              ),
-            )
-            as Map;
+    final request = jsonDecode(
+      Nip04.decrypt(
+        _walletSecret,
+        Bip340.getPublicKey(_clientSecret),
+        event.content,
+      ),
+    ) as Map;
     final method = request['method'];
     final result = switch (method) {
       'get_balance' => {'balance': 12000},
       'pay_invoice' => {'preimage': 'preimage'},
+      'lookup_invoice' => lookupResult,
       _ => {
         'methods': ['get_info', 'get_balance', 'pay_invoice'],
         'notifications': [],
@@ -220,6 +220,49 @@ void main() {
     },
   );
 
+  test(
+    'lookup of a failed payment that omits optional fields resolves',
+    () async {
+      final connection = await nwc.connect(_uri);
+      broadcast.lookupResult = {
+        'type': 'outgoing',
+        'state': 'failed',
+        'payment_hash': 'hash',
+        'amount': 1000,
+        'fees_paid': 0,
+        'created_at': 1700000000,
+      };
+      final response = await nwc.lookupInvoice(
+        connection,
+        invoice: 'lnbc-test',
+      );
+      expect(response.state, 'failed');
+      expect(response.preimage, isNull);
+    },
+  );
+
+  test(
+    'an unparsable reply fails the request at once, not by timeout',
+    () async {
+      final connection = await nwc.connect(_uri);
+      // payment_hash is required; the reply cannot be parsed without it.
+      broadcast.lookupResult = {'type': 'outgoing'};
+      await expectLater(
+        nwc
+            .lookupInvoice(connection, invoice: 'lnbc-test')
+            .timeout(const Duration(seconds: 5)),
+        throwsA(
+          predicate(
+            (e) =>
+                e.toString().contains('INVALID_RESPONSE') &&
+                !e.toString().contains('Timed out'),
+          ),
+        ),
+      );
+      expect(connection.isClosed, isFalse);
+    },
+  );
+
   test('concurrent requests retain listener until last reply', () async {
     final connection = await nwc.connect(_uri);
     await nwc.setBackgrounded(true);
@@ -231,13 +274,12 @@ void main() {
       broadcast.sent.firstWhere(
         (event) =>
             (jsonDecode(
-                  Nip04.decrypt(
-                    _walletSecret,
-                    Bip340.getPublicKey(_clientSecret),
-                    event.content,
-                  ),
-                )
-                as Map)['method'] ==
+              Nip04.decrypt(
+                _walletSecret,
+                Bip340.getPublicKey(_clientSecret),
+                event.content,
+              ),
+            ) as Map)['method'] ==
             'get_balance',
       ),
     );
@@ -247,13 +289,12 @@ void main() {
       broadcast.sent.firstWhere(
         (event) =>
             (jsonDecode(
-                  Nip04.decrypt(
-                    _walletSecret,
-                    Bip340.getPublicKey(_clientSecret),
-                    event.content,
-                  ),
-                )
-                as Map)['method'] ==
+              Nip04.decrypt(
+                _walletSecret,
+                Bip340.getPublicKey(_clientSecret),
+                event.content,
+              ),
+            ) as Map)['method'] ==
             'pay_invoice',
       ),
     );

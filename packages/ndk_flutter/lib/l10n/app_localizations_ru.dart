@@ -1,5 +1,8 @@
+// ignore_for_file: deprecated_member_use
+
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1044,7 +1047,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Отсканируйте поддерживаемый QR-код кошелька, вставьте данные или подключитесь через приложение кошелька.';
 
   @override
-  String get scanWalletQrCode => 'Сканировать QR-код кошелька';
+  String get scanWalletQrCode => 'Сканировать QR';
 
   @override
   String get connectWithWallet => 'Подключить кошелёк';
@@ -1194,6 +1197,18 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get albyGoQrScanInstructions =>
       'В Alby Go нажмите «Отправить», затем отсканируйте этот QR-код.';
+
+  @override
+  String get allodOption => 'Allod';
+
+  @override
+  String get allodQrScanInstructions =>
+      'В Allod нажмите «Отправить», затем отсканируйте этот QR-код.';
+
+  @override
+  String walletAppInfoLink(String walletName, String site) {
+    return 'Впервые в $walletName? Запустите узел и установите приложение: $site';
+  }
 
   @override
   String get manualOption => 'Вручную';

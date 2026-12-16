@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
 import 'package:ndk/domain_layer/entities/hidden_event.dart';
-import 'package:ndk/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk/shared/nips/nip01/event_visibility_resolver.dart';
 
 const _offerKind = 38383;
@@ -25,7 +25,7 @@ Nip01Event _event(
   content: content,
 );
 
-// Match ObjectBox's normalized, any-tag lookup. The resolver must use the
+// Match a backend's byte-exact, any-tag lookup. The resolver must use the
 // exact first d-tag when deciding which events share a conflict domain.
 class _RawCache {
   _RawCache(this.events);
@@ -62,15 +62,10 @@ class _RawCache {
       if (until != null && event.createdAt > until) return false;
       if (search != null && !event.content.contains(search)) return false;
       for (final entry in (tags ?? <String, List<String>>{}).entries) {
-        final values = entry.value
-            .map((v) => v.trim().toLowerCase())
-            .where((v) => v.isNotEmpty)
-            .toSet();
+        final values = entry.value.where((v) => v.isNotEmpty).toSet();
         if (!event.tags.any(
           (tag) =>
-              tag.length > 1 &&
-              tag[0] == entry.key &&
-              values.contains(tag[1].trim().toLowerCase()),
+              tag.length > 1 && tag[0] == entry.key && values.contains(tag[1]),
         )) {
           return false;
         }
@@ -92,9 +87,8 @@ void main() {
       ];
       final cache = _RawCache(candidates);
       expect(
-        await EventVisibilityResolver(
-          cache.load,
-        ).filterVisible(candidates, now: 300),
+        await EventVisibilityResolver(cache.load)
+            .filterVisible(candidates, now: 300),
         candidates,
       );
       expect(cache.loaded, 250);
@@ -183,12 +177,11 @@ void main() {
         _event('other-kind', kind: 38384, d: ' MiXeD:offer ', time: 200),
       ]);
       expect(
-        await EventVisibilityResolver(
-          cache.load,
-        ).filterVisible([current], now: 300),
+        await EventVisibilityResolver(cache.load)
+            .filterVisible([current], now: 300),
         [current],
       );
-      expect(cache.loaded, 3);
+      expect(cache.loaded, 2);
     },
   );
 
@@ -223,9 +216,8 @@ void main() {
         _event('other-kind', kind: 3, time: 400),
       ]);
       expect(
-        await EventVisibilityResolver(
-          cache.load,
-        ).filterVisible([old], now: 500),
+        await EventVisibilityResolver(cache.load)
+            .filterVisible([old], now: 500),
         isEmpty,
       );
       expect(cache.loaded, 2);

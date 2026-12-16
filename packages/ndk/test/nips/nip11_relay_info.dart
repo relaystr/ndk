@@ -1,4 +1,4 @@
-import 'package:ndk/domain_layer/entities/relay_info.dart';
+import 'package:ndk_core/domain_layer/entities/relay_info.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -32,7 +32,7 @@ void main() {
       data['privacy_policy'] = "https://my-relay/privacy_policy";
       data['terms_of_service'] = "https://my-relay/terms_of_service";
 
-      RelayInfo info = RelayInfo.fromJson(data, "wss://bla.com");
+      RelayInfo info = RelayInfo.fromJson(data);
 
       expect(data['name'], info.name);
       expect(data['description'], info.description);

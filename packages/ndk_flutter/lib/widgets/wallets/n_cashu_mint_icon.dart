@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ndk/entities.dart';
 
 /// Displays Cashu mint's NUT-06 icon with bundled Cashu asset fallback.

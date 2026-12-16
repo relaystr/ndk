@@ -6,20 +6,19 @@ part of 'nip77.dart';
 class _Nip77Internal {
   final GlobalState _globalState;
   final RelayManager _relayManager;
-  final CacheManager _cacheManager;
+  final EventStore _eventStore;
 
   _Nip77Internal({
-    required GlobalState globalState,
-    required RelayManager relayManager,
-    required CacheManager cacheManager,
-  }) : _globalState = globalState,
-       _relayManager = relayManager,
-       _cacheManager = cacheManager;
+    required this._globalState,
+    required this._relayManager,
+    required this._eventStore,
+  });
 
   Nip77Response reconcile({
     required String relayUrl,
     required Filter filter,
-    Duration timeout = Nip77.defaultTimeout,
+    Duration openTimeout = Nip77.defaultOpenTimeout,
+    Duration idleTimeout = Nip77.defaultIdleTimeout,
     List<String>? localIds,
     AuthPolicy? auth,
   }) {
@@ -45,18 +44,13 @@ class _Nip77Internal {
       connectionKey: connectionKey,
       filter: filter,
       localItems: [],
+      openTimeout: openTimeout,
+      idleTimeout: idleTimeout,
       auth: auth,
     );
 
     // Register in global state
     _globalState.inFlightNegotiations[subscriptionId] = state;
-
-    // Set up timeout. The state owns it so an authentication can pause it
-    state.startTimeout(timeout, () {
-      if (state.isCompleted) return;
-      _sendNegClose(state.connectionKey, subscriptionId);
-      _fail(state, Nip77TimeoutException(cleanUrl, timeout));
-    });
 
     // Start async initialization
     _startReconciliation(
@@ -73,24 +67,15 @@ class _Nip77Internal {
     required Nip77State state,
     List<String>? localIds,
   }) async {
-    final cleanUrl = state.connectionKey.url;
     try {
       final connectivity = await _openConnection(state);
       if (state.isCompleted) {
-        return; // Guard: timeout may have fired during await
+        return; // Guard: the session may have been closed during await
       }
       if (connectivity == null) {
         state.completeWithError(
           Exception('Failed to connect to relay: ${state.connectionKey}'),
         );
-        _globalState.inFlightNegotiations.remove(subscriptionId);
-        return;
-      }
-
-      // Check if relay supports NIP-77
-      if (connectivity.relayInfo != null &&
-          !connectivity.relayInfo!.supportsNip('77')) {
-        state.completeWithError(Nip77NotSupportedException(cleanUrl));
         _globalState.inFlightNegotiations.remove(subscriptionId);
         return;
       }
@@ -103,7 +88,7 @@ class _Nip77Internal {
         localItems = await _buildItemsFromFilter(state.filter);
       }
       if (state.isCompleted) {
-        return; // Guard: timeout may have fired during await
+        return; // Guard: the session may have been closed during await
       }
 
       // Update state with local items
@@ -148,10 +133,32 @@ class _Nip77Internal {
       neg.NegentropyEncoder.bytesToHex(initialMessage),
     ];
     _send(state.connectionKey, negOpen);
+    _awaitAnswer(state, state.openTimeout, openUnanswered: true);
 
     Logger.log.d(
       () => 'NEG-OPEN sent to ${state.connectionKey}: ${state.subscriptionId}',
     );
+  }
+
+  /// Gives the relay [timeout] to answer what was just sent, and ends the
+  /// session if it stays silent.
+  void _awaitAnswer(
+    Nip77State state,
+    Duration timeout, {
+    required bool openUnanswered,
+  }) {
+    state.startTimeout(timeout, () {
+      if (state.isCompleted) return;
+      _sendNegClose(state.connectionKey, state.subscriptionId);
+      _fail(
+        state,
+        Nip77TimeoutException(
+          state.relayUrl,
+          timeout,
+          openUnanswered: openUnanswered,
+        ),
+      );
+    });
   }
 
   void _send(RelayConnectionKey key, List<dynamic> message) {
@@ -165,7 +172,7 @@ class _Nip77Internal {
     final items = <neg.NegentropyItem>[];
 
     for (final id in ids) {
-      final event = await _cacheManager.loadEvent(id);
+      final event = await _eventStore.loadEvent(id);
       if (event != null) {
         items.add(
           neg.NegentropyItem.fromHex(timestamp: event.createdAt, idHex: id),
@@ -179,23 +186,11 @@ class _Nip77Internal {
   }
 
   Future<List<neg.NegentropyItem>> _buildItemsFromFilter(Filter filter) async {
-    final events = await _cacheManager.loadEvents(
-      ids: filter.ids,
-      pubKeys: filter.authors,
-      kinds: filter.kinds,
-      tags: filter.tags,
-      since: filter.since,
-      until: filter.until,
-      search: filter.search,
-      limit: filter.limit,
-    );
-
-    return events
-        .map(
-          (e) =>
-              neg.NegentropyItem.fromHex(timestamp: e.createdAt, idHex: e.id),
-        )
-        .toList();
+    final events = await _eventStore.loadEventIdsWithCreatedAt(filter);
+    return [
+      for (final e in events)
+        neg.NegentropyItem.fromHex(timestamp: e.createdAt, idHex: e.id),
+    ];
   }
 
   /// The session [subscriptionId] belongs to, when the message really came
@@ -251,6 +246,7 @@ class _Nip77Internal {
         // Send response (hex encoded)
         final responsePayload = neg.NegentropyEncoder.bytesToHex(response);
         _send(key, ['NEG-MSG', subscriptionId, responsePayload]);
+        _awaitAnswer(state, state.idleTimeout, openUnanswered: false);
         Logger.log.d(() => 'NEG-MSG sent to $key');
       }
     } catch (e) {
@@ -361,21 +357,21 @@ class _Nip77Internal {
 
   /// Answers the challenge on the bound connection, then reopens.
   ///
-  /// The timeout is paused: signing may sit on a remote signer waiting for a
-  /// human, which is not time the relay is taking to reconcile.
+  /// No timeout runs until the NEG-OPEN is sent again: signing may sit on a
+  /// remote signer waiting for a human, which is not the relay being silent.
   Future<void> _authenticateAndReopen(Nip77State state, String message) async {
     final url = state.connectionKey.url;
     state.authenticatedAfterRefusal = true;
 
-    state.pauseTimeout();
+    state.cancelTimeout();
     final bool authenticated;
     try {
       authenticated = await _relayManager.authenticateConnection(
         state.connectionKey,
       );
     } catch (e) {
-      // nothing resumes a paused timeout once this future is gone, so a session
-      // that cannot authenticate has to end here rather than wait forever
+      // no timeout runs while authenticating, so a session that cannot
+      // authenticate has to end here rather than wait forever
       if (!state.isCompleted) {
         _fail(state, Nip77AuthRequiredException(url, '$message ($e)'));
       }
@@ -383,7 +379,6 @@ class _Nip77Internal {
     }
 
     if (state.isCompleted) return;
-    state.resumeTimeout();
 
     if (!authenticated) {
       _fail(state, Nip77AuthRequiredException(url, message));
@@ -393,8 +388,8 @@ class _Nip77Internal {
   }
 
   /// Moves a refused anonymous negotiation onto a connection bound to
-  /// [account]. The timeout is paused for the same reason as above: opening
-  /// that connection is not the relay reconciling.
+  /// [account]. No timeout runs for the same reason as above: opening that
+  /// connection is not the relay being silent.
   Future<void> _moveToBoundConnection(
     Nip77State state,
     Account account,
@@ -409,7 +404,7 @@ class _Nip77Internal {
           'retrying as ${account.pubkey}',
     );
 
-    state.pauseTimeout();
+    state.cancelTimeout();
     final RelayConnectivity? bound;
     try {
       bound = await _relayManager.openConnectionAs(
@@ -425,7 +420,6 @@ class _Nip77Internal {
     }
 
     if (state.isCompleted) return;
-    state.resumeTimeout();
 
     if (bound == null) {
       _fail(state, Nip77AuthRequiredException(url, message));

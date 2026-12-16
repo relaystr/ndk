@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:ndk/ndk.dart';
-import 'package:ndk/shared/nips/nip01/bip340.dart';
-import 'package:ndk/shared/nips/nip01/key_pair.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
 import '../mocks/mock_event_verifier.dart';
@@ -435,7 +435,7 @@ void nip77AuthHandlerTests() {
             .reconcile(
               relayUrl: relay.url,
               filter: _notesOf(key),
-              timeout: const Duration(seconds: 1),
+              openTimeout: const Duration(seconds: 1),
               auth: AuthPolicy.require(_signable(key)),
             )
             .future;

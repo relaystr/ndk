@@ -100,6 +100,21 @@ void main() {
     expect(qrUri.queryParameters['state'], '0123456789abcdef0123456789abcdef');
   });
 
+  test('builds Allod-specific wallet-auth deep link', () {
+    final uri = buildNwcWalletAuthUri(
+      appPubkey:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      config: kDefaultAlbyGoConnectConfig,
+      state: '0123456789abcdef0123456789abcdef',
+      scheme: kAllodWalletAuthScheme,
+    );
+
+    expect(uri.toString(), startsWith('nostr+walletauth+allod://aaaa'));
+    expect(uri.queryParameters['state'], '0123456789abcdef0123456789abcdef');
+    expect(uri.queryParameters['return_to'], 'ndk://nwc');
+    expect(kAllodAndroidPackage, 'me.allod');
+  });
+
   test('generates 128-bit lowercase hex wallet-auth state', () {
     final first = generateNwcWalletAuthState();
     final second = generateNwcWalletAuthState();

@@ -14,10 +14,7 @@ Future<void> registerProtocol(String scheme) async {
 
     final commandKey = protocolKey.create(r'shell\open\command');
     try {
-      commandKey.setValue(
-        '',
-        RegistryValue.string('"$appPath" "%1"'),
-      );
+      commandKey.setValue('', RegistryValue.string('"$appPath" "%1"'));
     } finally {
       commandKey.close();
     }

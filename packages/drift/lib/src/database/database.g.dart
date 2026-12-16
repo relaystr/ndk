@@ -102,6 +102,28 @@ class $EventsTable extends Events with TableInfo<$EventsTable, DbEvent> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _conflictKeyMeta = const VerificationMeta(
+    'conflictKey',
+  );
+  @override
+  late final GeneratedColumn<String> conflictKey = GeneratedColumn<String>(
+    'conflict_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _expirationMeta = const VerificationMeta(
+    'expiration',
+  );
+  @override
+  late final GeneratedColumn<int> expiration = GeneratedColumn<int>(
+    'expiration',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -113,6 +135,8 @@ class $EventsTable extends Events with TableInfo<$EventsTable, DbEvent> {
     validSig,
     tagsJson,
     sourcesJson,
+    conflictKey,
+    expiration,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -194,6 +218,21 @@ class $EventsTable extends Events with TableInfo<$EventsTable, DbEvent> {
     } else if (isInserting) {
       context.missing(_sourcesJsonMeta);
     }
+    if (data.containsKey('conflict_key')) {
+      context.handle(
+        _conflictKeyMeta,
+        conflictKey.isAcceptableOrUnknown(
+          data['conflict_key']!,
+          _conflictKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('expiration')) {
+      context.handle(
+        _expirationMeta,
+        expiration.isAcceptableOrUnknown(data['expiration']!, _expirationMeta),
+      );
+    }
     return context;
   }
 
@@ -239,6 +278,14 @@ class $EventsTable extends Events with TableInfo<$EventsTable, DbEvent> {
         DriftSqlType.string,
         data['${effectivePrefix}sources_json'],
       )!,
+      conflictKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conflict_key'],
+      ),
+      expiration: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expiration'],
+      ),
     );
   }
 
@@ -258,6 +305,8 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
   final bool? validSig;
   final String tagsJson;
   final String sourcesJson;
+  final String? conflictKey;
+  final int? expiration;
   const DbEvent({
     required this.id,
     required this.pubKey,
@@ -268,6 +317,8 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
     this.validSig,
     required this.tagsJson,
     required this.sourcesJson,
+    this.conflictKey,
+    this.expiration,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -285,6 +336,12 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
     }
     map['tags_json'] = Variable<String>(tagsJson);
     map['sources_json'] = Variable<String>(sourcesJson);
+    if (!nullToAbsent || conflictKey != null) {
+      map['conflict_key'] = Variable<String>(conflictKey);
+    }
+    if (!nullToAbsent || expiration != null) {
+      map['expiration'] = Variable<int>(expiration);
+    }
     return map;
   }
 
@@ -301,6 +358,12 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
           : Value(validSig),
       tagsJson: Value(tagsJson),
       sourcesJson: Value(sourcesJson),
+      conflictKey: conflictKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(conflictKey),
+      expiration: expiration == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expiration),
     );
   }
 
@@ -319,6 +382,8 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
       validSig: serializer.fromJson<bool?>(json['validSig']),
       tagsJson: serializer.fromJson<String>(json['tagsJson']),
       sourcesJson: serializer.fromJson<String>(json['sourcesJson']),
+      conflictKey: serializer.fromJson<String?>(json['conflictKey']),
+      expiration: serializer.fromJson<int?>(json['expiration']),
     );
   }
   @override
@@ -334,6 +399,8 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
       'validSig': serializer.toJson<bool?>(validSig),
       'tagsJson': serializer.toJson<String>(tagsJson),
       'sourcesJson': serializer.toJson<String>(sourcesJson),
+      'conflictKey': serializer.toJson<String?>(conflictKey),
+      'expiration': serializer.toJson<int?>(expiration),
     };
   }
 
@@ -347,6 +414,8 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
     Value<bool?> validSig = const Value.absent(),
     String? tagsJson,
     String? sourcesJson,
+    Value<String?> conflictKey = const Value.absent(),
+    Value<int?> expiration = const Value.absent(),
   }) => DbEvent(
     id: id ?? this.id,
     pubKey: pubKey ?? this.pubKey,
@@ -357,6 +426,8 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
     validSig: validSig.present ? validSig.value : this.validSig,
     tagsJson: tagsJson ?? this.tagsJson,
     sourcesJson: sourcesJson ?? this.sourcesJson,
+    conflictKey: conflictKey.present ? conflictKey.value : this.conflictKey,
+    expiration: expiration.present ? expiration.value : this.expiration,
   );
   DbEvent copyWithCompanion(EventsCompanion data) {
     return DbEvent(
@@ -371,6 +442,12 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
       sourcesJson: data.sourcesJson.present
           ? data.sourcesJson.value
           : this.sourcesJson,
+      conflictKey: data.conflictKey.present
+          ? data.conflictKey.value
+          : this.conflictKey,
+      expiration: data.expiration.present
+          ? data.expiration.value
+          : this.expiration,
     );
   }
 
@@ -385,7 +462,9 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
           ..write('sig: $sig, ')
           ..write('validSig: $validSig, ')
           ..write('tagsJson: $tagsJson, ')
-          ..write('sourcesJson: $sourcesJson')
+          ..write('sourcesJson: $sourcesJson, ')
+          ..write('conflictKey: $conflictKey, ')
+          ..write('expiration: $expiration')
           ..write(')'))
         .toString();
   }
@@ -401,6 +480,8 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
     validSig,
     tagsJson,
     sourcesJson,
+    conflictKey,
+    expiration,
   );
   @override
   bool operator ==(Object other) =>
@@ -414,7 +495,9 @@ class DbEvent extends DataClass implements Insertable<DbEvent> {
           other.sig == this.sig &&
           other.validSig == this.validSig &&
           other.tagsJson == this.tagsJson &&
-          other.sourcesJson == this.sourcesJson);
+          other.sourcesJson == this.sourcesJson &&
+          other.conflictKey == this.conflictKey &&
+          other.expiration == this.expiration);
 }
 
 class EventsCompanion extends UpdateCompanion<DbEvent> {
@@ -427,6 +510,8 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
   final Value<bool?> validSig;
   final Value<String> tagsJson;
   final Value<String> sourcesJson;
+  final Value<String?> conflictKey;
+  final Value<int?> expiration;
   final Value<int> rowid;
   const EventsCompanion({
     this.id = const Value.absent(),
@@ -438,6 +523,8 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
     this.validSig = const Value.absent(),
     this.tagsJson = const Value.absent(),
     this.sourcesJson = const Value.absent(),
+    this.conflictKey = const Value.absent(),
+    this.expiration = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   EventsCompanion.insert({
@@ -450,6 +537,8 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
     this.validSig = const Value.absent(),
     required String tagsJson,
     required String sourcesJson,
+    this.conflictKey = const Value.absent(),
+    this.expiration = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        pubKey = Value(pubKey),
@@ -468,6 +557,8 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
     Expression<bool>? validSig,
     Expression<String>? tagsJson,
     Expression<String>? sourcesJson,
+    Expression<String>? conflictKey,
+    Expression<int>? expiration,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -480,6 +571,8 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
       if (validSig != null) 'valid_sig': validSig,
       if (tagsJson != null) 'tags_json': tagsJson,
       if (sourcesJson != null) 'sources_json': sourcesJson,
+      if (conflictKey != null) 'conflict_key': conflictKey,
+      if (expiration != null) 'expiration': expiration,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -494,6 +587,8 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
     Value<bool?>? validSig,
     Value<String>? tagsJson,
     Value<String>? sourcesJson,
+    Value<String?>? conflictKey,
+    Value<int?>? expiration,
     Value<int>? rowid,
   }) {
     return EventsCompanion(
@@ -506,6 +601,8 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
       validSig: validSig ?? this.validSig,
       tagsJson: tagsJson ?? this.tagsJson,
       sourcesJson: sourcesJson ?? this.sourcesJson,
+      conflictKey: conflictKey ?? this.conflictKey,
+      expiration: expiration ?? this.expiration,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -540,6 +637,12 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
     if (sourcesJson.present) {
       map['sources_json'] = Variable<String>(sourcesJson.value);
     }
+    if (conflictKey.present) {
+      map['conflict_key'] = Variable<String>(conflictKey.value);
+    }
+    if (expiration.present) {
+      map['expiration'] = Variable<int>(expiration.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -558,6 +661,652 @@ class EventsCompanion extends UpdateCompanion<DbEvent> {
           ..write('validSig: $validSig, ')
           ..write('tagsJson: $tagsJson, ')
           ..write('sourcesJson: $sourcesJson, ')
+          ..write('conflictKey: $conflictKey, ')
+          ..write('expiration: $expiration, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $EventTagsTable extends EventTags
+    with TableInfo<$EventTagsTable, DbEventTag> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EventTagsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _eventIdMeta = const VerificationMeta(
+    'eventId',
+  );
+  @override
+  late final GeneratedColumn<String> eventId = GeneratedColumn<String>(
+    'event_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES events (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [eventId, name, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'event_tags';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DbEventTag> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('event_id')) {
+      context.handle(
+        _eventIdMeta,
+        eventId.isAcceptableOrUnknown(data['event_id']!, _eventIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_eventIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => const {};
+  @override
+  DbEventTag map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DbEventTag(
+      eventId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}event_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      ),
+    );
+  }
+
+  @override
+  $EventTagsTable createAlias(String alias) {
+    return $EventTagsTable(attachedDatabase, alias);
+  }
+}
+
+class DbEventTag extends DataClass implements Insertable<DbEventTag> {
+  final String eventId;
+  final String name;
+  final String? value;
+  const DbEventTag({required this.eventId, required this.name, this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['event_id'] = Variable<String>(eventId);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || value != null) {
+      map['value'] = Variable<String>(value);
+    }
+    return map;
+  }
+
+  EventTagsCompanion toCompanion(bool nullToAbsent) {
+    return EventTagsCompanion(
+      eventId: Value(eventId),
+      name: Value(name),
+      value: value == null && nullToAbsent
+          ? const Value.absent()
+          : Value(value),
+    );
+  }
+
+  factory DbEventTag.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DbEventTag(
+      eventId: serializer.fromJson<String>(json['eventId']),
+      name: serializer.fromJson<String>(json['name']),
+      value: serializer.fromJson<String?>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'eventId': serializer.toJson<String>(eventId),
+      'name': serializer.toJson<String>(name),
+      'value': serializer.toJson<String?>(value),
+    };
+  }
+
+  DbEventTag copyWith({
+    String? eventId,
+    String? name,
+    Value<String?> value = const Value.absent(),
+  }) => DbEventTag(
+    eventId: eventId ?? this.eventId,
+    name: name ?? this.name,
+    value: value.present ? value.value : this.value,
+  );
+  DbEventTag copyWithCompanion(EventTagsCompanion data) {
+    return DbEventTag(
+      eventId: data.eventId.present ? data.eventId.value : this.eventId,
+      name: data.name.present ? data.name.value : this.name,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DbEventTag(')
+          ..write('eventId: $eventId, ')
+          ..write('name: $name, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(eventId, name, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DbEventTag &&
+          other.eventId == this.eventId &&
+          other.name == this.name &&
+          other.value == this.value);
+}
+
+class EventTagsCompanion extends UpdateCompanion<DbEventTag> {
+  final Value<String> eventId;
+  final Value<String> name;
+  final Value<String?> value;
+  final Value<int> rowid;
+  const EventTagsCompanion({
+    this.eventId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EventTagsCompanion.insert({
+    required String eventId,
+    required String name,
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : eventId = Value(eventId),
+       name = Value(name);
+  static Insertable<DbEventTag> custom({
+    Expression<String>? eventId,
+    Expression<String>? name,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (eventId != null) 'event_id': eventId,
+      if (name != null) 'name': name,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EventTagsCompanion copyWith({
+    Value<String>? eventId,
+    Value<String>? name,
+    Value<String?>? value,
+    Value<int>? rowid,
+  }) {
+    return EventTagsCompanion(
+      eventId: eventId ?? this.eventId,
+      name: name ?? this.name,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (eventId.present) {
+      map['event_id'] = Variable<String>(eventId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EventTagsCompanion(')
+          ..write('eventId: $eventId, ')
+          ..write('name: $name, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DeletionTargetsTable extends DeletionTargets
+    with TableInfo<$DeletionTargetsTable, DbDeletionTarget> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DeletionTargetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _deletionIdMeta = const VerificationMeta(
+    'deletionId',
+  );
+  @override
+  late final GeneratedColumn<String> deletionId = GeneratedColumn<String>(
+    'deletion_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES events (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _pubKeyMeta = const VerificationMeta('pubKey');
+  @override
+  late final GeneratedColumn<String> pubKey = GeneratedColumn<String>(
+    'pub_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _eventIdMeta = const VerificationMeta(
+    'eventId',
+  );
+  @override
+  late final GeneratedColumn<String> eventId = GeneratedColumn<String>(
+    'event_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _conflictKeyMeta = const VerificationMeta(
+    'conflictKey',
+  );
+  @override
+  late final GeneratedColumn<String> conflictKey = GeneratedColumn<String>(
+    'conflict_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    deletionId,
+    pubKey,
+    createdAt,
+    eventId,
+    conflictKey,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'deletion_targets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DbDeletionTarget> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('deletion_id')) {
+      context.handle(
+        _deletionIdMeta,
+        deletionId.isAcceptableOrUnknown(data['deletion_id']!, _deletionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deletionIdMeta);
+    }
+    if (data.containsKey('pub_key')) {
+      context.handle(
+        _pubKeyMeta,
+        pubKey.isAcceptableOrUnknown(data['pub_key']!, _pubKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pubKeyMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('event_id')) {
+      context.handle(
+        _eventIdMeta,
+        eventId.isAcceptableOrUnknown(data['event_id']!, _eventIdMeta),
+      );
+    }
+    if (data.containsKey('conflict_key')) {
+      context.handle(
+        _conflictKeyMeta,
+        conflictKey.isAcceptableOrUnknown(
+          data['conflict_key']!,
+          _conflictKeyMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => const {};
+  @override
+  DbDeletionTarget map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DbDeletionTarget(
+      deletionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deletion_id'],
+      )!,
+      pubKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pub_key'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      eventId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}event_id'],
+      ),
+      conflictKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conflict_key'],
+      ),
+    );
+  }
+
+  @override
+  $DeletionTargetsTable createAlias(String alias) {
+    return $DeletionTargetsTable(attachedDatabase, alias);
+  }
+}
+
+class DbDeletionTarget extends DataClass
+    implements Insertable<DbDeletionTarget> {
+  final String deletionId;
+  final String pubKey;
+  final int createdAt;
+  final String? eventId;
+  final String? conflictKey;
+  const DbDeletionTarget({
+    required this.deletionId,
+    required this.pubKey,
+    required this.createdAt,
+    this.eventId,
+    this.conflictKey,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['deletion_id'] = Variable<String>(deletionId);
+    map['pub_key'] = Variable<String>(pubKey);
+    map['created_at'] = Variable<int>(createdAt);
+    if (!nullToAbsent || eventId != null) {
+      map['event_id'] = Variable<String>(eventId);
+    }
+    if (!nullToAbsent || conflictKey != null) {
+      map['conflict_key'] = Variable<String>(conflictKey);
+    }
+    return map;
+  }
+
+  DeletionTargetsCompanion toCompanion(bool nullToAbsent) {
+    return DeletionTargetsCompanion(
+      deletionId: Value(deletionId),
+      pubKey: Value(pubKey),
+      createdAt: Value(createdAt),
+      eventId: eventId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(eventId),
+      conflictKey: conflictKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(conflictKey),
+    );
+  }
+
+  factory DbDeletionTarget.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DbDeletionTarget(
+      deletionId: serializer.fromJson<String>(json['deletionId']),
+      pubKey: serializer.fromJson<String>(json['pubKey']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      eventId: serializer.fromJson<String?>(json['eventId']),
+      conflictKey: serializer.fromJson<String?>(json['conflictKey']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'deletionId': serializer.toJson<String>(deletionId),
+      'pubKey': serializer.toJson<String>(pubKey),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'eventId': serializer.toJson<String?>(eventId),
+      'conflictKey': serializer.toJson<String?>(conflictKey),
+    };
+  }
+
+  DbDeletionTarget copyWith({
+    String? deletionId,
+    String? pubKey,
+    int? createdAt,
+    Value<String?> eventId = const Value.absent(),
+    Value<String?> conflictKey = const Value.absent(),
+  }) => DbDeletionTarget(
+    deletionId: deletionId ?? this.deletionId,
+    pubKey: pubKey ?? this.pubKey,
+    createdAt: createdAt ?? this.createdAt,
+    eventId: eventId.present ? eventId.value : this.eventId,
+    conflictKey: conflictKey.present ? conflictKey.value : this.conflictKey,
+  );
+  DbDeletionTarget copyWithCompanion(DeletionTargetsCompanion data) {
+    return DbDeletionTarget(
+      deletionId: data.deletionId.present
+          ? data.deletionId.value
+          : this.deletionId,
+      pubKey: data.pubKey.present ? data.pubKey.value : this.pubKey,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      eventId: data.eventId.present ? data.eventId.value : this.eventId,
+      conflictKey: data.conflictKey.present
+          ? data.conflictKey.value
+          : this.conflictKey,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DbDeletionTarget(')
+          ..write('deletionId: $deletionId, ')
+          ..write('pubKey: $pubKey, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('eventId: $eventId, ')
+          ..write('conflictKey: $conflictKey')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(deletionId, pubKey, createdAt, eventId, conflictKey);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DbDeletionTarget &&
+          other.deletionId == this.deletionId &&
+          other.pubKey == this.pubKey &&
+          other.createdAt == this.createdAt &&
+          other.eventId == this.eventId &&
+          other.conflictKey == this.conflictKey);
+}
+
+class DeletionTargetsCompanion extends UpdateCompanion<DbDeletionTarget> {
+  final Value<String> deletionId;
+  final Value<String> pubKey;
+  final Value<int> createdAt;
+  final Value<String?> eventId;
+  final Value<String?> conflictKey;
+  final Value<int> rowid;
+  const DeletionTargetsCompanion({
+    this.deletionId = const Value.absent(),
+    this.pubKey = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.eventId = const Value.absent(),
+    this.conflictKey = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DeletionTargetsCompanion.insert({
+    required String deletionId,
+    required String pubKey,
+    required int createdAt,
+    this.eventId = const Value.absent(),
+    this.conflictKey = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : deletionId = Value(deletionId),
+       pubKey = Value(pubKey),
+       createdAt = Value(createdAt);
+  static Insertable<DbDeletionTarget> custom({
+    Expression<String>? deletionId,
+    Expression<String>? pubKey,
+    Expression<int>? createdAt,
+    Expression<String>? eventId,
+    Expression<String>? conflictKey,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (deletionId != null) 'deletion_id': deletionId,
+      if (pubKey != null) 'pub_key': pubKey,
+      if (createdAt != null) 'created_at': createdAt,
+      if (eventId != null) 'event_id': eventId,
+      if (conflictKey != null) 'conflict_key': conflictKey,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DeletionTargetsCompanion copyWith({
+    Value<String>? deletionId,
+    Value<String>? pubKey,
+    Value<int>? createdAt,
+    Value<String?>? eventId,
+    Value<String?>? conflictKey,
+    Value<int>? rowid,
+  }) {
+    return DeletionTargetsCompanion(
+      deletionId: deletionId ?? this.deletionId,
+      pubKey: pubKey ?? this.pubKey,
+      createdAt: createdAt ?? this.createdAt,
+      eventId: eventId ?? this.eventId,
+      conflictKey: conflictKey ?? this.conflictKey,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (deletionId.present) {
+      map['deletion_id'] = Variable<String>(deletionId.value);
+    }
+    if (pubKey.present) {
+      map['pub_key'] = Variable<String>(pubKey.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (eventId.present) {
+      map['event_id'] = Variable<String>(eventId.value);
+    }
+    if (conflictKey.present) {
+      map['conflict_key'] = Variable<String>(conflictKey.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeletionTargetsCompanion(')
+          ..write('deletionId: $deletionId, ')
+          ..write('pubKey: $pubKey, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('eventId: $eventId, ')
+          ..write('conflictKey: $conflictKey, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1453,9 +2202,9 @@ class $Nip05sTable extends Nip05s with TableInfo<$Nip05sTable, DbNip05> {
   late final GeneratedColumn<String> pubKey = GeneratedColumn<String>(
     'pub_key',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _nip05Meta = const VerificationMeta('nip05');
   @override
@@ -1525,8 +2274,6 @@ class $Nip05sTable extends Nip05s with TableInfo<$Nip05sTable, DbNip05> {
         _pubKeyMeta,
         pubKey.isAcceptableOrUnknown(data['pub_key']!, _pubKeyMeta),
       );
-    } else if (isInserting) {
-      context.missing(_pubKeyMeta);
     }
     if (data.containsKey('nip05')) {
       context.handle(
@@ -1565,7 +2312,7 @@ class $Nip05sTable extends Nip05s with TableInfo<$Nip05sTable, DbNip05> {
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {pubKey};
+  Set<GeneratedColumn> get $primaryKey => {nip05};
   @override
   DbNip05 map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
@@ -1573,7 +2320,7 @@ class $Nip05sTable extends Nip05s with TableInfo<$Nip05sTable, DbNip05> {
       pubKey: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}pub_key'],
-      )!,
+      ),
       nip05: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}nip05'],
@@ -1600,13 +2347,13 @@ class $Nip05sTable extends Nip05s with TableInfo<$Nip05sTable, DbNip05> {
 }
 
 class DbNip05 extends DataClass implements Insertable<DbNip05> {
-  final String pubKey;
+  final String? pubKey;
   final String nip05;
   final bool valid;
   final int? networkFetchTime;
   final String relaysJson;
   const DbNip05({
-    required this.pubKey,
+    this.pubKey,
     required this.nip05,
     required this.valid,
     this.networkFetchTime,
@@ -1615,7 +2362,9 @@ class DbNip05 extends DataClass implements Insertable<DbNip05> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    map['pub_key'] = Variable<String>(pubKey);
+    if (!nullToAbsent || pubKey != null) {
+      map['pub_key'] = Variable<String>(pubKey);
+    }
     map['nip05'] = Variable<String>(nip05);
     map['valid'] = Variable<bool>(valid);
     if (!nullToAbsent || networkFetchTime != null) {
@@ -1627,7 +2376,9 @@ class DbNip05 extends DataClass implements Insertable<DbNip05> {
 
   Nip05sCompanion toCompanion(bool nullToAbsent) {
     return Nip05sCompanion(
-      pubKey: Value(pubKey),
+      pubKey: pubKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pubKey),
       nip05: Value(nip05),
       valid: Value(valid),
       networkFetchTime: networkFetchTime == null && nullToAbsent
@@ -1643,7 +2394,7 @@ class DbNip05 extends DataClass implements Insertable<DbNip05> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return DbNip05(
-      pubKey: serializer.fromJson<String>(json['pubKey']),
+      pubKey: serializer.fromJson<String?>(json['pubKey']),
       nip05: serializer.fromJson<String>(json['nip05']),
       valid: serializer.fromJson<bool>(json['valid']),
       networkFetchTime: serializer.fromJson<int?>(json['networkFetchTime']),
@@ -1654,7 +2405,7 @@ class DbNip05 extends DataClass implements Insertable<DbNip05> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
-      'pubKey': serializer.toJson<String>(pubKey),
+      'pubKey': serializer.toJson<String?>(pubKey),
       'nip05': serializer.toJson<String>(nip05),
       'valid': serializer.toJson<bool>(valid),
       'networkFetchTime': serializer.toJson<int?>(networkFetchTime),
@@ -1663,13 +2414,13 @@ class DbNip05 extends DataClass implements Insertable<DbNip05> {
   }
 
   DbNip05 copyWith({
-    String? pubKey,
+    Value<String?> pubKey = const Value.absent(),
     String? nip05,
     bool? valid,
     Value<int?> networkFetchTime = const Value.absent(),
     String? relaysJson,
   }) => DbNip05(
-    pubKey: pubKey ?? this.pubKey,
+    pubKey: pubKey.present ? pubKey.value : this.pubKey,
     nip05: nip05 ?? this.nip05,
     valid: valid ?? this.valid,
     networkFetchTime: networkFetchTime.present
@@ -1718,7 +2469,7 @@ class DbNip05 extends DataClass implements Insertable<DbNip05> {
 }
 
 class Nip05sCompanion extends UpdateCompanion<DbNip05> {
-  final Value<String> pubKey;
+  final Value<String?> pubKey;
   final Value<String> nip05;
   final Value<bool> valid;
   final Value<int?> networkFetchTime;
@@ -1733,14 +2484,13 @@ class Nip05sCompanion extends UpdateCompanion<DbNip05> {
     this.rowid = const Value.absent(),
   });
   Nip05sCompanion.insert({
-    required String pubKey,
+    this.pubKey = const Value.absent(),
     required String nip05,
     required bool valid,
     this.networkFetchTime = const Value.absent(),
     required String relaysJson,
     this.rowid = const Value.absent(),
-  }) : pubKey = Value(pubKey),
-       nip05 = Value(nip05),
+  }) : nip05 = Value(nip05),
        valid = Value(valid),
        relaysJson = Value(relaysJson);
   static Insertable<DbNip05> custom({
@@ -1762,7 +2512,7 @@ class Nip05sCompanion extends UpdateCompanion<DbNip05> {
   }
 
   Nip05sCompanion copyWith({
-    Value<String>? pubKey,
+    Value<String?>? pubKey,
     Value<String>? nip05,
     Value<bool>? valid,
     Value<int?>? networkFetchTime,
@@ -1811,384 +2561,6 @@ class Nip05sCompanion extends UpdateCompanion<DbNip05> {
           ..write('valid: $valid, ')
           ..write('networkFetchTime: $networkFetchTime, ')
           ..write('relaysJson: $relaysJson, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class $FilterFetchedRangeRecordsTable extends FilterFetchedRangeRecords
-    with
-        TableInfo<$FilterFetchedRangeRecordsTable, DbFilterFetchedRangeRecord> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $FilterFetchedRangeRecordsTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _keyMeta = const VerificationMeta('key');
-  @override
-  late final GeneratedColumn<String> key = GeneratedColumn<String>(
-    'key',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _filterHashMeta = const VerificationMeta(
-    'filterHash',
-  );
-  @override
-  late final GeneratedColumn<String> filterHash = GeneratedColumn<String>(
-    'filter_hash',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _relayUrlMeta = const VerificationMeta(
-    'relayUrl',
-  );
-  @override
-  late final GeneratedColumn<String> relayUrl = GeneratedColumn<String>(
-    'relay_url',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _rangeStartMeta = const VerificationMeta(
-    'rangeStart',
-  );
-  @override
-  late final GeneratedColumn<int> rangeStart = GeneratedColumn<int>(
-    'range_start',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _rangeEndMeta = const VerificationMeta(
-    'rangeEnd',
-  );
-  @override
-  late final GeneratedColumn<int> rangeEnd = GeneratedColumn<int>(
-    'range_end',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [
-    key,
-    filterHash,
-    relayUrl,
-    rangeStart,
-    rangeEnd,
-  ];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'filter_fetched_range_records';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<DbFilterFetchedRangeRecord> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('key')) {
-      context.handle(
-        _keyMeta,
-        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_keyMeta);
-    }
-    if (data.containsKey('filter_hash')) {
-      context.handle(
-        _filterHashMeta,
-        filterHash.isAcceptableOrUnknown(data['filter_hash']!, _filterHashMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_filterHashMeta);
-    }
-    if (data.containsKey('relay_url')) {
-      context.handle(
-        _relayUrlMeta,
-        relayUrl.isAcceptableOrUnknown(data['relay_url']!, _relayUrlMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_relayUrlMeta);
-    }
-    if (data.containsKey('range_start')) {
-      context.handle(
-        _rangeStartMeta,
-        rangeStart.isAcceptableOrUnknown(data['range_start']!, _rangeStartMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_rangeStartMeta);
-    }
-    if (data.containsKey('range_end')) {
-      context.handle(
-        _rangeEndMeta,
-        rangeEnd.isAcceptableOrUnknown(data['range_end']!, _rangeEndMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_rangeEndMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {key};
-  @override
-  DbFilterFetchedRangeRecord map(
-    Map<String, dynamic> data, {
-    String? tablePrefix,
-  }) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return DbFilterFetchedRangeRecord(
-      key: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}key'],
-      )!,
-      filterHash: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}filter_hash'],
-      )!,
-      relayUrl: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}relay_url'],
-      )!,
-      rangeStart: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}range_start'],
-      )!,
-      rangeEnd: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}range_end'],
-      )!,
-    );
-  }
-
-  @override
-  $FilterFetchedRangeRecordsTable createAlias(String alias) {
-    return $FilterFetchedRangeRecordsTable(attachedDatabase, alias);
-  }
-}
-
-class DbFilterFetchedRangeRecord extends DataClass
-    implements Insertable<DbFilterFetchedRangeRecord> {
-  final String key;
-  final String filterHash;
-  final String relayUrl;
-  final int rangeStart;
-  final int rangeEnd;
-  const DbFilterFetchedRangeRecord({
-    required this.key,
-    required this.filterHash,
-    required this.relayUrl,
-    required this.rangeStart,
-    required this.rangeEnd,
-  });
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['key'] = Variable<String>(key);
-    map['filter_hash'] = Variable<String>(filterHash);
-    map['relay_url'] = Variable<String>(relayUrl);
-    map['range_start'] = Variable<int>(rangeStart);
-    map['range_end'] = Variable<int>(rangeEnd);
-    return map;
-  }
-
-  FilterFetchedRangeRecordsCompanion toCompanion(bool nullToAbsent) {
-    return FilterFetchedRangeRecordsCompanion(
-      key: Value(key),
-      filterHash: Value(filterHash),
-      relayUrl: Value(relayUrl),
-      rangeStart: Value(rangeStart),
-      rangeEnd: Value(rangeEnd),
-    );
-  }
-
-  factory DbFilterFetchedRangeRecord.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return DbFilterFetchedRangeRecord(
-      key: serializer.fromJson<String>(json['key']),
-      filterHash: serializer.fromJson<String>(json['filterHash']),
-      relayUrl: serializer.fromJson<String>(json['relayUrl']),
-      rangeStart: serializer.fromJson<int>(json['rangeStart']),
-      rangeEnd: serializer.fromJson<int>(json['rangeEnd']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'key': serializer.toJson<String>(key),
-      'filterHash': serializer.toJson<String>(filterHash),
-      'relayUrl': serializer.toJson<String>(relayUrl),
-      'rangeStart': serializer.toJson<int>(rangeStart),
-      'rangeEnd': serializer.toJson<int>(rangeEnd),
-    };
-  }
-
-  DbFilterFetchedRangeRecord copyWith({
-    String? key,
-    String? filterHash,
-    String? relayUrl,
-    int? rangeStart,
-    int? rangeEnd,
-  }) => DbFilterFetchedRangeRecord(
-    key: key ?? this.key,
-    filterHash: filterHash ?? this.filterHash,
-    relayUrl: relayUrl ?? this.relayUrl,
-    rangeStart: rangeStart ?? this.rangeStart,
-    rangeEnd: rangeEnd ?? this.rangeEnd,
-  );
-  DbFilterFetchedRangeRecord copyWithCompanion(
-    FilterFetchedRangeRecordsCompanion data,
-  ) {
-    return DbFilterFetchedRangeRecord(
-      key: data.key.present ? data.key.value : this.key,
-      filterHash: data.filterHash.present
-          ? data.filterHash.value
-          : this.filterHash,
-      relayUrl: data.relayUrl.present ? data.relayUrl.value : this.relayUrl,
-      rangeStart: data.rangeStart.present
-          ? data.rangeStart.value
-          : this.rangeStart,
-      rangeEnd: data.rangeEnd.present ? data.rangeEnd.value : this.rangeEnd,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('DbFilterFetchedRangeRecord(')
-          ..write('key: $key, ')
-          ..write('filterHash: $filterHash, ')
-          ..write('relayUrl: $relayUrl, ')
-          ..write('rangeStart: $rangeStart, ')
-          ..write('rangeEnd: $rangeEnd')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(key, filterHash, relayUrl, rangeStart, rangeEnd);
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is DbFilterFetchedRangeRecord &&
-          other.key == this.key &&
-          other.filterHash == this.filterHash &&
-          other.relayUrl == this.relayUrl &&
-          other.rangeStart == this.rangeStart &&
-          other.rangeEnd == this.rangeEnd);
-}
-
-class FilterFetchedRangeRecordsCompanion
-    extends UpdateCompanion<DbFilterFetchedRangeRecord> {
-  final Value<String> key;
-  final Value<String> filterHash;
-  final Value<String> relayUrl;
-  final Value<int> rangeStart;
-  final Value<int> rangeEnd;
-  final Value<int> rowid;
-  const FilterFetchedRangeRecordsCompanion({
-    this.key = const Value.absent(),
-    this.filterHash = const Value.absent(),
-    this.relayUrl = const Value.absent(),
-    this.rangeStart = const Value.absent(),
-    this.rangeEnd = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  FilterFetchedRangeRecordsCompanion.insert({
-    required String key,
-    required String filterHash,
-    required String relayUrl,
-    required int rangeStart,
-    required int rangeEnd,
-    this.rowid = const Value.absent(),
-  }) : key = Value(key),
-       filterHash = Value(filterHash),
-       relayUrl = Value(relayUrl),
-       rangeStart = Value(rangeStart),
-       rangeEnd = Value(rangeEnd);
-  static Insertable<DbFilterFetchedRangeRecord> custom({
-    Expression<String>? key,
-    Expression<String>? filterHash,
-    Expression<String>? relayUrl,
-    Expression<int>? rangeStart,
-    Expression<int>? rangeEnd,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (key != null) 'key': key,
-      if (filterHash != null) 'filter_hash': filterHash,
-      if (relayUrl != null) 'relay_url': relayUrl,
-      if (rangeStart != null) 'range_start': rangeStart,
-      if (rangeEnd != null) 'range_end': rangeEnd,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  FilterFetchedRangeRecordsCompanion copyWith({
-    Value<String>? key,
-    Value<String>? filterHash,
-    Value<String>? relayUrl,
-    Value<int>? rangeStart,
-    Value<int>? rangeEnd,
-    Value<int>? rowid,
-  }) {
-    return FilterFetchedRangeRecordsCompanion(
-      key: key ?? this.key,
-      filterHash: filterHash ?? this.filterHash,
-      relayUrl: relayUrl ?? this.relayUrl,
-      rangeStart: rangeStart ?? this.rangeStart,
-      rangeEnd: rangeEnd ?? this.rangeEnd,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (key.present) {
-      map['key'] = Variable<String>(key.value);
-    }
-    if (filterHash.present) {
-      map['filter_hash'] = Variable<String>(filterHash.value);
-    }
-    if (relayUrl.present) {
-      map['relay_url'] = Variable<String>(relayUrl.value);
-    }
-    if (rangeStart.present) {
-      map['range_start'] = Variable<int>(rangeStart.value);
-    }
-    if (rangeEnd.present) {
-      map['range_end'] = Variable<int>(rangeEnd.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('FilterFetchedRangeRecordsCompanion(')
-          ..write('key: $key, ')
-          ..write('filterHash: $filterHash, ')
-          ..write('relayUrl: $relayUrl, ')
-          ..write('rangeStart: $rangeStart, ')
-          ..write('rangeEnd: $rangeEnd, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6782,11 +7154,13 @@ abstract class _$NdkCacheDatabase extends GeneratedDatabase {
   _$NdkCacheDatabase(QueryExecutor e) : super(e);
   $NdkCacheDatabaseManager get managers => $NdkCacheDatabaseManager(this);
   late final $EventsTable events = $EventsTable(this);
+  late final $EventTagsTable eventTags = $EventTagsTable(this);
+  late final $DeletionTargetsTable deletionTargets = $DeletionTargetsTable(
+    this,
+  );
   late final $UserRelayListsTable userRelayLists = $UserRelayListsTable(this);
   late final $RelaySetsTable relaySets = $RelaySetsTable(this);
   late final $Nip05sTable nip05s = $Nip05sTable(this);
-  late final $FilterFetchedRangeRecordsTable filterFetchedRangeRecords =
-      $FilterFetchedRangeRecordsTable(this);
   late final $EventSourcesTableTable eventSourcesTable =
       $EventSourcesTableTable(this);
   late final $EventDeliveryRecordsTableTable eventDeliveryRecordsTable =
@@ -6810,16 +7184,49 @@ abstract class _$NdkCacheDatabase extends GeneratedDatabase {
     'events_kind_created_at',
     'CREATE INDEX events_kind_created_at ON events (kind, created_at)',
   );
+  late final Index eventsCreatedAt = Index(
+    'events_created_at',
+    'CREATE INDEX events_created_at ON events (created_at)',
+  );
+  late final Index eventsConflictKey = Index(
+    'events_conflict_key',
+    'CREATE INDEX events_conflict_key ON events (conflict_key, created_at) WHERE conflict_key IS NOT NULL',
+  );
+  late final Index eventsExpiration = Index(
+    'events_expiration',
+    'CREATE INDEX events_expiration ON events (expiration) WHERE expiration IS NOT NULL',
+  );
+  late final Index eventTagsNameValue = Index(
+    'event_tags_name_value',
+    'CREATE INDEX event_tags_name_value ON event_tags (name, value, event_id)',
+  );
+  late final Index eventTagsEventId = Index(
+    'event_tags_event_id',
+    'CREATE INDEX event_tags_event_id ON event_tags (event_id)',
+  );
+  late final Index deletionTargetsEventId = Index(
+    'deletion_targets_event_id',
+    'CREATE INDEX deletion_targets_event_id ON deletion_targets (event_id, pub_key) WHERE event_id IS NOT NULL',
+  );
+  late final Index deletionTargetsConflictKey = Index(
+    'deletion_targets_conflict_key',
+    'CREATE INDEX deletion_targets_conflict_key ON deletion_targets (conflict_key, pub_key, created_at) WHERE conflict_key IS NOT NULL',
+  );
+  late final Index deletionTargetsDeletionId = Index(
+    'deletion_targets_deletion_id',
+    'CREATE INDEX deletion_targets_deletion_id ON deletion_targets (deletion_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     events,
+    eventTags,
+    deletionTargets,
     userRelayLists,
     relaySets,
     nip05s,
-    filterFetchedRangeRecords,
     eventSourcesTable,
     eventDeliveryRecordsTable,
     relayDeliveryTargetsTable,
@@ -6832,7 +7239,32 @@ abstract class _$NdkCacheDatabase extends GeneratedDatabase {
     walletTransactions,
     eventsPubKeyKindCreatedAt,
     eventsKindCreatedAt,
+    eventsCreatedAt,
+    eventsConflictKey,
+    eventsExpiration,
+    eventTagsNameValue,
+    eventTagsEventId,
+    deletionTargetsEventId,
+    deletionTargetsConflictKey,
+    deletionTargetsDeletionId,
   ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'events',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('event_tags', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'events',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('deletion_targets', kind: UpdateKind.delete)],
+    ),
+  ]);
 }
 
 typedef $$EventsTableCreateCompanionBuilder =
@@ -6846,6 +7278,8 @@ typedef $$EventsTableCreateCompanionBuilder =
       Value<bool?> validSig,
       required String tagsJson,
       required String sourcesJson,
+      Value<String?> conflictKey,
+      Value<int?> expiration,
       Value<int> rowid,
     });
 typedef $$EventsTableUpdateCompanionBuilder =
@@ -6859,8 +7293,54 @@ typedef $$EventsTableUpdateCompanionBuilder =
       Value<bool?> validSig,
       Value<String> tagsJson,
       Value<String> sourcesJson,
+      Value<String?> conflictKey,
+      Value<int?> expiration,
       Value<int> rowid,
     });
+
+final class $$EventsTableReferences
+    extends BaseReferences<_$NdkCacheDatabase, $EventsTable, DbEvent> {
+  $$EventsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$EventTagsTable, List<DbEventTag>>
+  _eventTagsRefsTable(_$NdkCacheDatabase db) => MultiTypedResultKey.fromTable(
+    db.eventTags,
+    aliasName: 'events__id__event_tags__event_id',
+  );
+
+  $$EventTagsTableProcessedTableManager get eventTagsRefs {
+    final manager = $$EventTagsTableTableManager(
+      $_db,
+      $_db.eventTags,
+    ).filter((f) => f.eventId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_eventTagsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$DeletionTargetsTable, List<DbDeletionTarget>>
+  _deletionTargetsRefsTable(_$NdkCacheDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.deletionTargets,
+        aliasName: 'events__id__deletion_targets__deletion_id',
+      );
+
+  $$DeletionTargetsTableProcessedTableManager get deletionTargetsRefs {
+    final manager = $$DeletionTargetsTableTableManager(
+      $_db,
+      $_db.deletionTargets,
+    ).filter((f) => f.deletionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _deletionTargetsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
 
 class $$EventsTableFilterComposer
     extends Composer<_$NdkCacheDatabase, $EventsTable> {
@@ -6915,6 +7395,66 @@ class $$EventsTableFilterComposer
     column: $table.sourcesJson,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<String> get conflictKey => $composableBuilder(
+    column: $table.conflictKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get expiration => $composableBuilder(
+    column: $table.expiration,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> eventTagsRefs(
+    Expression<bool> Function($$EventTagsTableFilterComposer f) f,
+  ) {
+    final $$EventTagsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.eventTags,
+      getReferencedColumn: (t) => t.eventId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EventTagsTableFilterComposer(
+            $db: $db,
+            $table: $db.eventTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> deletionTargetsRefs(
+    Expression<bool> Function($$DeletionTargetsTableFilterComposer f) f,
+  ) {
+    final $$DeletionTargetsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.deletionTargets,
+      getReferencedColumn: (t) => t.deletionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DeletionTargetsTableFilterComposer(
+            $db: $db,
+            $table: $db.deletionTargets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$EventsTableOrderingComposer
@@ -6970,6 +7510,16 @@ class $$EventsTableOrderingComposer
     column: $table.sourcesJson,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get conflictKey => $composableBuilder(
+    column: $table.conflictKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get expiration => $composableBuilder(
+    column: $table.expiration,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$EventsTableAnnotationComposer
@@ -7009,6 +7559,66 @@ class $$EventsTableAnnotationComposer
     column: $table.sourcesJson,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get conflictKey => $composableBuilder(
+    column: $table.conflictKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get expiration => $composableBuilder(
+    column: $table.expiration,
+    builder: (column) => column,
+  );
+
+  Expression<T> eventTagsRefs<T extends Object>(
+    Expression<T> Function($$EventTagsTableAnnotationComposer a) f,
+  ) {
+    final $$EventTagsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.eventTags,
+      getReferencedColumn: (t) => t.eventId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EventTagsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.eventTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> deletionTargetsRefs<T extends Object>(
+    Expression<T> Function($$DeletionTargetsTableAnnotationComposer a) f,
+  ) {
+    final $$DeletionTargetsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.deletionTargets,
+      getReferencedColumn: (t) => t.deletionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DeletionTargetsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.deletionTargets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$EventsTableTableManager
@@ -7022,9 +7632,9 @@ class $$EventsTableTableManager
           $$EventsTableAnnotationComposer,
           $$EventsTableCreateCompanionBuilder,
           $$EventsTableUpdateCompanionBuilder,
-          (DbEvent, BaseReferences<_$NdkCacheDatabase, $EventsTable, DbEvent>),
+          (DbEvent, $$EventsTableReferences),
           DbEvent,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool eventTagsRefs, bool deletionTargetsRefs})
         > {
   $$EventsTableTableManager(_$NdkCacheDatabase db, $EventsTable table)
     : super(
@@ -7048,6 +7658,8 @@ class $$EventsTableTableManager
                 Value<bool?> validSig = const Value.absent(),
                 Value<String> tagsJson = const Value.absent(),
                 Value<String> sourcesJson = const Value.absent(),
+                Value<String?> conflictKey = const Value.absent(),
+                Value<int?> expiration = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EventsCompanion(
                 id: id,
@@ -7059,6 +7671,8 @@ class $$EventsTableTableManager
                 validSig: validSig,
                 tagsJson: tagsJson,
                 sourcesJson: sourcesJson,
+                conflictKey: conflictKey,
+                expiration: expiration,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7072,6 +7686,8 @@ class $$EventsTableTableManager
                 Value<bool?> validSig = const Value.absent(),
                 required String tagsJson,
                 required String sourcesJson,
+                Value<String?> conflictKey = const Value.absent(),
+                Value<int?> expiration = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EventsCompanion.insert(
                 id: id,
@@ -7083,12 +7699,73 @@ class $$EventsTableTableManager
                 validSig: validSig,
                 tagsJson: tagsJson,
                 sourcesJson: sourcesJson,
+                conflictKey: conflictKey,
+                expiration: expiration,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$EventsTable, DbEvent>(table),
+                  $$EventsTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback:
+              ({eventTagsRefs = false, deletionTargetsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (eventTagsRefs) db.eventTags,
+                    if (deletionTargetsRefs) db.deletionTargets,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (eventTagsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          DbEvent,
+                          $EventsTable,
+                          DbEventTag,
+                          $EventTagsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$EventsTableReferences
+                              ._eventTagsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$EventsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).eventTagsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'event_id',
+                          typedResults: items,
+                        ),
+                      if (deletionTargetsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          DbEvent,
+                          $EventsTable,
+                          DbDeletionTarget,
+                          $DeletionTargetsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$EventsTableReferences
+                              ._deletionTargetsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$EventsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).deletionTargetsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'deletion_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
         ),
       );
 }
@@ -7103,9 +7780,620 @@ typedef $$EventsTableProcessedTableManager =
       $$EventsTableAnnotationComposer,
       $$EventsTableCreateCompanionBuilder,
       $$EventsTableUpdateCompanionBuilder,
-      (DbEvent, BaseReferences<_$NdkCacheDatabase, $EventsTable, DbEvent>),
+      (DbEvent, $$EventsTableReferences),
       DbEvent,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool eventTagsRefs, bool deletionTargetsRefs})
+    >;
+typedef $$EventTagsTableCreateCompanionBuilder =
+    EventTagsCompanion Function({
+      required String eventId,
+      required String name,
+      Value<String?> value,
+      Value<int> rowid,
+    });
+typedef $$EventTagsTableUpdateCompanionBuilder =
+    EventTagsCompanion Function({
+      Value<String> eventId,
+      Value<String> name,
+      Value<String?> value,
+      Value<int> rowid,
+    });
+
+final class $$EventTagsTableReferences
+    extends BaseReferences<_$NdkCacheDatabase, $EventTagsTable, DbEventTag> {
+  $$EventTagsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $EventsTable _eventIdTable(_$NdkCacheDatabase db) =>
+      db.events.createAlias('event_tags__event_id__events__id');
+
+  $$EventsTableProcessedTableManager get eventId {
+    final $_column = $_itemColumn<String>('event_id')!;
+
+    final manager = $$EventsTableTableManager(
+      $_db,
+      $_db.events,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_eventIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$EventTagsTableFilterComposer
+    extends Composer<_$NdkCacheDatabase, $EventTagsTable> {
+  $$EventTagsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$EventsTableFilterComposer get eventId {
+    final $$EventsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.eventId,
+      referencedTable: $db.events,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EventsTableFilterComposer(
+            $db: $db,
+            $table: $db.events,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$EventTagsTableOrderingComposer
+    extends Composer<_$NdkCacheDatabase, $EventTagsTable> {
+  $$EventTagsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$EventsTableOrderingComposer get eventId {
+    final $$EventsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.eventId,
+      referencedTable: $db.events,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EventsTableOrderingComposer(
+            $db: $db,
+            $table: $db.events,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$EventTagsTableAnnotationComposer
+    extends Composer<_$NdkCacheDatabase, $EventTagsTable> {
+  $$EventTagsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  $$EventsTableAnnotationComposer get eventId {
+    final $$EventsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.eventId,
+      referencedTable: $db.events,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EventsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.events,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$EventTagsTableTableManager
+    extends
+        RootTableManager<
+          _$NdkCacheDatabase,
+          $EventTagsTable,
+          DbEventTag,
+          $$EventTagsTableFilterComposer,
+          $$EventTagsTableOrderingComposer,
+          $$EventTagsTableAnnotationComposer,
+          $$EventTagsTableCreateCompanionBuilder,
+          $$EventTagsTableUpdateCompanionBuilder,
+          (DbEventTag, $$EventTagsTableReferences),
+          DbEventTag,
+          PrefetchHooks Function({bool eventId})
+        > {
+  $$EventTagsTableTableManager(_$NdkCacheDatabase db, $EventTagsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EventTagsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$EventTagsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$EventTagsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> eventId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> value = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EventTagsCompanion(
+                eventId: eventId,
+                name: name,
+                value: value,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String eventId,
+                required String name,
+                Value<String?> value = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EventTagsCompanion.insert(
+                eventId: eventId,
+                name: name,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$EventTagsTable, DbEventTag>(table),
+                  $$EventTagsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({eventId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (eventId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.eventId,
+                                referencedTable: $$EventTagsTableReferences
+                                    ._eventIdTable(db),
+                                referencedColumn: $$EventTagsTableReferences
+                                    ._eventIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$EventTagsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$NdkCacheDatabase,
+      $EventTagsTable,
+      DbEventTag,
+      $$EventTagsTableFilterComposer,
+      $$EventTagsTableOrderingComposer,
+      $$EventTagsTableAnnotationComposer,
+      $$EventTagsTableCreateCompanionBuilder,
+      $$EventTagsTableUpdateCompanionBuilder,
+      (DbEventTag, $$EventTagsTableReferences),
+      DbEventTag,
+      PrefetchHooks Function({bool eventId})
+    >;
+typedef $$DeletionTargetsTableCreateCompanionBuilder =
+    DeletionTargetsCompanion Function({
+      required String deletionId,
+      required String pubKey,
+      required int createdAt,
+      Value<String?> eventId,
+      Value<String?> conflictKey,
+      Value<int> rowid,
+    });
+typedef $$DeletionTargetsTableUpdateCompanionBuilder =
+    DeletionTargetsCompanion Function({
+      Value<String> deletionId,
+      Value<String> pubKey,
+      Value<int> createdAt,
+      Value<String?> eventId,
+      Value<String?> conflictKey,
+      Value<int> rowid,
+    });
+
+final class $$DeletionTargetsTableReferences
+    extends
+        BaseReferences<
+          _$NdkCacheDatabase,
+          $DeletionTargetsTable,
+          DbDeletionTarget
+        > {
+  $$DeletionTargetsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $EventsTable _deletionIdTable(_$NdkCacheDatabase db) =>
+      db.events.createAlias('deletion_targets__deletion_id__events__id');
+
+  $$EventsTableProcessedTableManager get deletionId {
+    final $_column = $_itemColumn<String>('deletion_id')!;
+
+    final manager = $$EventsTableTableManager(
+      $_db,
+      $_db.events,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_deletionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$DeletionTargetsTableFilterComposer
+    extends Composer<_$NdkCacheDatabase, $DeletionTargetsTable> {
+  $$DeletionTargetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get pubKey => $composableBuilder(
+    column: $table.pubKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get eventId => $composableBuilder(
+    column: $table.eventId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conflictKey => $composableBuilder(
+    column: $table.conflictKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$EventsTableFilterComposer get deletionId {
+    final $$EventsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.deletionId,
+      referencedTable: $db.events,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EventsTableFilterComposer(
+            $db: $db,
+            $table: $db.events,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DeletionTargetsTableOrderingComposer
+    extends Composer<_$NdkCacheDatabase, $DeletionTargetsTable> {
+  $$DeletionTargetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get pubKey => $composableBuilder(
+    column: $table.pubKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get eventId => $composableBuilder(
+    column: $table.eventId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get conflictKey => $composableBuilder(
+    column: $table.conflictKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$EventsTableOrderingComposer get deletionId {
+    final $$EventsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.deletionId,
+      referencedTable: $db.events,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EventsTableOrderingComposer(
+            $db: $db,
+            $table: $db.events,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DeletionTargetsTableAnnotationComposer
+    extends Composer<_$NdkCacheDatabase, $DeletionTargetsTable> {
+  $$DeletionTargetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get pubKey =>
+      $composableBuilder(column: $table.pubKey, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get eventId =>
+      $composableBuilder(column: $table.eventId, builder: (column) => column);
+
+  GeneratedColumn<String> get conflictKey => $composableBuilder(
+    column: $table.conflictKey,
+    builder: (column) => column,
+  );
+
+  $$EventsTableAnnotationComposer get deletionId {
+    final $$EventsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.deletionId,
+      referencedTable: $db.events,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EventsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.events,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DeletionTargetsTableTableManager
+    extends
+        RootTableManager<
+          _$NdkCacheDatabase,
+          $DeletionTargetsTable,
+          DbDeletionTarget,
+          $$DeletionTargetsTableFilterComposer,
+          $$DeletionTargetsTableOrderingComposer,
+          $$DeletionTargetsTableAnnotationComposer,
+          $$DeletionTargetsTableCreateCompanionBuilder,
+          $$DeletionTargetsTableUpdateCompanionBuilder,
+          (DbDeletionTarget, $$DeletionTargetsTableReferences),
+          DbDeletionTarget,
+          PrefetchHooks Function({bool deletionId})
+        > {
+  $$DeletionTargetsTableTableManager(
+    _$NdkCacheDatabase db,
+    $DeletionTargetsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DeletionTargetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DeletionTargetsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DeletionTargetsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> deletionId = const Value.absent(),
+                Value<String> pubKey = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<String?> eventId = const Value.absent(),
+                Value<String?> conflictKey = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DeletionTargetsCompanion(
+                deletionId: deletionId,
+                pubKey: pubKey,
+                createdAt: createdAt,
+                eventId: eventId,
+                conflictKey: conflictKey,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String deletionId,
+                required String pubKey,
+                required int createdAt,
+                Value<String?> eventId = const Value.absent(),
+                Value<String?> conflictKey = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DeletionTargetsCompanion.insert(
+                deletionId: deletionId,
+                pubKey: pubKey,
+                createdAt: createdAt,
+                eventId: eventId,
+                conflictKey: conflictKey,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DeletionTargetsTable, DbDeletionTarget>(table),
+                  $$DeletionTargetsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({deletionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (deletionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.deletionId,
+                                referencedTable:
+                                    $$DeletionTargetsTableReferences
+                                        ._deletionIdTable(db),
+                                referencedColumn:
+                                    $$DeletionTargetsTableReferences
+                                        ._deletionIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$DeletionTargetsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$NdkCacheDatabase,
+      $DeletionTargetsTable,
+      DbDeletionTarget,
+      $$DeletionTargetsTableFilterComposer,
+      $$DeletionTargetsTableOrderingComposer,
+      $$DeletionTargetsTableAnnotationComposer,
+      $$DeletionTargetsTableCreateCompanionBuilder,
+      $$DeletionTargetsTableUpdateCompanionBuilder,
+      (DbDeletionTarget, $$DeletionTargetsTableReferences),
+      DbDeletionTarget,
+      PrefetchHooks Function({bool deletionId})
     >;
 typedef $$UserRelayListsTableCreateCompanionBuilder =
     UserRelayListsCompanion Function({
@@ -7274,7 +8562,16 @@ class $$UserRelayListsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$UserRelayListsTable, DbUserRelayList>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $UserRelayListsTable,
+                    DbUserRelayList
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7543,7 +8840,16 @@ class $$RelaySetsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$RelaySetsTable, DbRelaySet>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $RelaySetsTable,
+                    DbRelaySet
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7569,7 +8875,7 @@ typedef $$RelaySetsTableProcessedTableManager =
     >;
 typedef $$Nip05sTableCreateCompanionBuilder =
     Nip05sCompanion Function({
-      required String pubKey,
+      Value<String?> pubKey,
       required String nip05,
       required bool valid,
       Value<int?> networkFetchTime,
@@ -7578,7 +8884,7 @@ typedef $$Nip05sTableCreateCompanionBuilder =
     });
 typedef $$Nip05sTableUpdateCompanionBuilder =
     Nip05sCompanion Function({
-      Value<String> pubKey,
+      Value<String?> pubKey,
       Value<String> nip05,
       Value<bool> valid,
       Value<int?> networkFetchTime,
@@ -7713,7 +9019,7 @@ class $$Nip05sTableTableManager
               $$Nip05sTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
-                Value<String> pubKey = const Value.absent(),
+                Value<String?> pubKey = const Value.absent(),
                 Value<String> nip05 = const Value.absent(),
                 Value<bool> valid = const Value.absent(),
                 Value<int?> networkFetchTime = const Value.absent(),
@@ -7729,7 +9035,7 @@ class $$Nip05sTableTableManager
               ),
           createCompanionCallback:
               ({
-                required String pubKey,
+                Value<String?> pubKey = const Value.absent(),
                 required String nip05,
                 required bool valid,
                 Value<int?> networkFetchTime = const Value.absent(),
@@ -7744,7 +9050,16 @@ class $$Nip05sTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$Nip05sTable, DbNip05>(table),
+                  BaseReferences<_$NdkCacheDatabase, $Nip05sTable, DbNip05>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7763,229 +9078,6 @@ typedef $$Nip05sTableProcessedTableManager =
       $$Nip05sTableUpdateCompanionBuilder,
       (DbNip05, BaseReferences<_$NdkCacheDatabase, $Nip05sTable, DbNip05>),
       DbNip05,
-      PrefetchHooks Function()
-    >;
-typedef $$FilterFetchedRangeRecordsTableCreateCompanionBuilder =
-    FilterFetchedRangeRecordsCompanion Function({
-      required String key,
-      required String filterHash,
-      required String relayUrl,
-      required int rangeStart,
-      required int rangeEnd,
-      Value<int> rowid,
-    });
-typedef $$FilterFetchedRangeRecordsTableUpdateCompanionBuilder =
-    FilterFetchedRangeRecordsCompanion Function({
-      Value<String> key,
-      Value<String> filterHash,
-      Value<String> relayUrl,
-      Value<int> rangeStart,
-      Value<int> rangeEnd,
-      Value<int> rowid,
-    });
-
-class $$FilterFetchedRangeRecordsTableFilterComposer
-    extends Composer<_$NdkCacheDatabase, $FilterFetchedRangeRecordsTable> {
-  $$FilterFetchedRangeRecordsTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get key => $composableBuilder(
-    column: $table.key,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get filterHash => $composableBuilder(
-    column: $table.filterHash,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get relayUrl => $composableBuilder(
-    column: $table.relayUrl,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get rangeStart => $composableBuilder(
-    column: $table.rangeStart,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get rangeEnd => $composableBuilder(
-    column: $table.rangeEnd,
-    builder: (column) => ColumnFilters(column),
-  );
-}
-
-class $$FilterFetchedRangeRecordsTableOrderingComposer
-    extends Composer<_$NdkCacheDatabase, $FilterFetchedRangeRecordsTable> {
-  $$FilterFetchedRangeRecordsTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get key => $composableBuilder(
-    column: $table.key,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get filterHash => $composableBuilder(
-    column: $table.filterHash,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get relayUrl => $composableBuilder(
-    column: $table.relayUrl,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get rangeStart => $composableBuilder(
-    column: $table.rangeStart,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get rangeEnd => $composableBuilder(
-    column: $table.rangeEnd,
-    builder: (column) => ColumnOrderings(column),
-  );
-}
-
-class $$FilterFetchedRangeRecordsTableAnnotationComposer
-    extends Composer<_$NdkCacheDatabase, $FilterFetchedRangeRecordsTable> {
-  $$FilterFetchedRangeRecordsTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get key =>
-      $composableBuilder(column: $table.key, builder: (column) => column);
-
-  GeneratedColumn<String> get filterHash => $composableBuilder(
-    column: $table.filterHash,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get relayUrl =>
-      $composableBuilder(column: $table.relayUrl, builder: (column) => column);
-
-  GeneratedColumn<int> get rangeStart => $composableBuilder(
-    column: $table.rangeStart,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get rangeEnd =>
-      $composableBuilder(column: $table.rangeEnd, builder: (column) => column);
-}
-
-class $$FilterFetchedRangeRecordsTableTableManager
-    extends
-        RootTableManager<
-          _$NdkCacheDatabase,
-          $FilterFetchedRangeRecordsTable,
-          DbFilterFetchedRangeRecord,
-          $$FilterFetchedRangeRecordsTableFilterComposer,
-          $$FilterFetchedRangeRecordsTableOrderingComposer,
-          $$FilterFetchedRangeRecordsTableAnnotationComposer,
-          $$FilterFetchedRangeRecordsTableCreateCompanionBuilder,
-          $$FilterFetchedRangeRecordsTableUpdateCompanionBuilder,
-          (
-            DbFilterFetchedRangeRecord,
-            BaseReferences<
-              _$NdkCacheDatabase,
-              $FilterFetchedRangeRecordsTable,
-              DbFilterFetchedRangeRecord
-            >,
-          ),
-          DbFilterFetchedRangeRecord,
-          PrefetchHooks Function()
-        > {
-  $$FilterFetchedRangeRecordsTableTableManager(
-    _$NdkCacheDatabase db,
-    $FilterFetchedRangeRecordsTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$FilterFetchedRangeRecordsTableFilterComposer(
-                $db: db,
-                $table: table,
-              ),
-          createOrderingComposer: () =>
-              $$FilterFetchedRangeRecordsTableOrderingComposer(
-                $db: db,
-                $table: table,
-              ),
-          createComputedFieldComposer: () =>
-              $$FilterFetchedRangeRecordsTableAnnotationComposer(
-                $db: db,
-                $table: table,
-              ),
-          updateCompanionCallback:
-              ({
-                Value<String> key = const Value.absent(),
-                Value<String> filterHash = const Value.absent(),
-                Value<String> relayUrl = const Value.absent(),
-                Value<int> rangeStart = const Value.absent(),
-                Value<int> rangeEnd = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => FilterFetchedRangeRecordsCompanion(
-                key: key,
-                filterHash: filterHash,
-                relayUrl: relayUrl,
-                rangeStart: rangeStart,
-                rangeEnd: rangeEnd,
-                rowid: rowid,
-              ),
-          createCompanionCallback:
-              ({
-                required String key,
-                required String filterHash,
-                required String relayUrl,
-                required int rangeStart,
-                required int rangeEnd,
-                Value<int> rowid = const Value.absent(),
-              }) => FilterFetchedRangeRecordsCompanion.insert(
-                key: key,
-                filterHash: filterHash,
-                relayUrl: relayUrl,
-                rangeStart: rangeStart,
-                rangeEnd: rangeEnd,
-                rowid: rowid,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
-              .toList(),
-          prefetchHooksCallback: null,
-        ),
-      );
-}
-
-typedef $$FilterFetchedRangeRecordsTableProcessedTableManager =
-    ProcessedTableManager<
-      _$NdkCacheDatabase,
-      $FilterFetchedRangeRecordsTable,
-      DbFilterFetchedRangeRecord,
-      $$FilterFetchedRangeRecordsTableFilterComposer,
-      $$FilterFetchedRangeRecordsTableOrderingComposer,
-      $$FilterFetchedRangeRecordsTableAnnotationComposer,
-      $$FilterFetchedRangeRecordsTableCreateCompanionBuilder,
-      $$FilterFetchedRangeRecordsTableUpdateCompanionBuilder,
-      (
-        DbFilterFetchedRangeRecord,
-        BaseReferences<
-          _$NdkCacheDatabase,
-          $FilterFetchedRangeRecordsTable,
-          DbFilterFetchedRangeRecord
-        >,
-      ),
-      DbFilterFetchedRangeRecord,
       PrefetchHooks Function()
     >;
 typedef $$EventSourcesTableTableCreateCompanionBuilder =
@@ -8116,7 +9208,16 @@ class $$EventSourcesTableTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$EventSourcesTableTable, DbEventSource>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $EventSourcesTableTable,
+                    DbEventSource
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -8377,7 +9478,19 @@ class $$EventDeliveryRecordsTableTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $EventDeliveryRecordsTableTable,
+                    DbEventDeliveryRecord
+                  >(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $EventDeliveryRecordsTableTable,
+                    DbEventDeliveryRecord
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -8701,7 +9814,19 @@ class $$RelayDeliveryTargetsTableTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $RelayDeliveryTargetsTableTable,
+                    DbRelayDeliveryTarget
+                  >(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $RelayDeliveryTargetsTableTable,
+                    DbRelayDeliveryTarget
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -8945,7 +10070,16 @@ class $$CashuProofsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashuProofsTable, DbCashuProof>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $CashuProofsTable,
+                    DbCashuProof
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9193,7 +10327,16 @@ class $$CashuKeysetsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashuKeysetsTable, DbCashuKeyset>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $CashuKeysetsTable,
+                    DbCashuKeyset
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9557,7 +10700,16 @@ class $$CashuMintInfosTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashuMintInfosTable, DbCashuMintInfo>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $CashuMintInfosTable,
+                    DbCashuMintInfo
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9754,7 +10906,18 @@ class $$CashuSecretCountersTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashuSecretCountersTable, DbCashuSecretCounter>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $CashuSecretCountersTable,
+                    DbCashuSecretCounter
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9897,7 +11060,16 @@ class $$KeyValuesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$KeyValuesTable, DbKeyValue>(table),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $KeyValuesTable,
+                    DbKeyValue
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -10101,7 +11273,16 @@ class $$WalletsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$WalletsTable, DbWallet>(table),
+                  BaseReferences<_$NdkCacheDatabase, $WalletsTable, DbWallet>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -10412,7 +11593,18 @@ class $$WalletTransactionsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$WalletTransactionsTable, DbWalletTransaction>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$NdkCacheDatabase,
+                    $WalletTransactionsTable,
+                    DbWalletTransaction
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -10446,17 +11638,16 @@ class $NdkCacheDatabaseManager {
   $NdkCacheDatabaseManager(this._db);
   $$EventsTableTableManager get events =>
       $$EventsTableTableManager(_db, _db.events);
+  $$EventTagsTableTableManager get eventTags =>
+      $$EventTagsTableTableManager(_db, _db.eventTags);
+  $$DeletionTargetsTableTableManager get deletionTargets =>
+      $$DeletionTargetsTableTableManager(_db, _db.deletionTargets);
   $$UserRelayListsTableTableManager get userRelayLists =>
       $$UserRelayListsTableTableManager(_db, _db.userRelayLists);
   $$RelaySetsTableTableManager get relaySets =>
       $$RelaySetsTableTableManager(_db, _db.relaySets);
   $$Nip05sTableTableManager get nip05s =>
       $$Nip05sTableTableManager(_db, _db.nip05s);
-  $$FilterFetchedRangeRecordsTableTableManager get filterFetchedRangeRecords =>
-      $$FilterFetchedRangeRecordsTableTableManager(
-        _db,
-        _db.filterFetchedRangeRecords,
-      );
   $$EventSourcesTableTableTableManager get eventSourcesTable =>
       $$EventSourcesTableTableTableManager(_db, _db.eventSourcesTable);
   $$EventDeliveryRecordsTableTableTableManager get eventDeliveryRecordsTable =>

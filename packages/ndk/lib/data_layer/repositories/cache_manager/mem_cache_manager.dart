@@ -1,18 +1,25 @@
 import 'dart:core';
 
-import '../../../domain_layer/entities/cashu/cashu_keyset.dart';
-import '../../../domain_layer/entities/cashu/cashu_mint_info.dart';
-import '../../../domain_layer/entities/cashu/cashu_proof.dart';
+import 'package:ndk_cashu/domain_layer/entities/cashu/cashu_keyset.dart';
+import 'package:ndk_cashu/domain_layer/entities/cashu/cashu_mint_info.dart';
+import 'package:ndk_cashu/domain_layer/entities/cashu/cashu_proof.dart';
+
 import '../../../domain_layer/entities/cache_eviction.dart';
 import '../../../domain_layer/entities/contact_list.dart';
 import '../../../domain_layer/entities/event_cache_records.dart';
-import '../../../domain_layer/entities/filter_fetched_ranges.dart';
+
+import 'package:ndk_core/domain_layer/entities/filter.dart';
+
 import '../../../domain_layer/entities/hidden_event.dart';
 import '../../../domain_layer/entities/metadata.dart';
 import '../../../domain_layer/entities/nip_65.dart';
-import '../../../domain_layer/entities/nip_01_event.dart';
+
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+
 import '../../../domain_layer/entities/nip_05.dart';
-import '../../../domain_layer/entities/relay_set.dart';
+
+import 'package:ndk_core/domain_layer/entities/relay_set.dart';
+
 import '../../../domain_layer/entities/user_relay_list.dart';
 import '../../../domain_layer/entities/wallet/wallet.dart';
 import '../../../domain_layer/repositories/cache_manager.dart';
@@ -29,11 +36,8 @@ class MemCacheManager implements CacheManager {
   /// In memory storage
   Map<String, RelaySet> relaySets = {};
 
-  /// In memory storage indexed by pubKey
-  Map<String, Nip05> nip05s = {};
-
   /// In memory storage indexed by nip05 identifier
-  Map<String, Nip05> nip05sByIdentifier = {};
+  Map<String, Nip05> nip05s = {};
 
   /// In memory storage
   Map<String, Nip01Event> events = {};
@@ -67,10 +71,6 @@ class MemCacheManager implements CacheManager {
   /// Key is a combination of mintUrl and keysetId
   /// value is the counter
   final Map<String, int> _cashuSecretCounters = {};
-
-  /// In memory storage for filter fetched range records
-  /// Key is filterHash:relayUrl:rangeStart
-  Map<String, FilterFetchedRangeRecord> filterFetchedRangeRecords = {};
 
   late final EventVisibilityResolver _visibility = EventVisibilityResolver(
     _loadRawEvents,
@@ -112,51 +112,34 @@ class MemCacheManager implements CacheManager {
 
   @override
   Future<void> saveNip05(Nip05 nip05) async {
-    nip05s[nip05.pubKey] = nip05;
-    nip05sByIdentifier[nip05.nip05] = nip05;
+    nip05s[nip05.identifier] = nip05;
   }
 
   @override
-  Future<Nip05?> loadNip05({String? pubKey, String? identifier}) async {
-    if (pubKey != null) {
-      return nip05s[pubKey];
-    }
-    if (identifier != null) {
-      return nip05sByIdentifier[identifier];
-    }
-    return null;
+  Future<Nip05?> loadNip05(String identifier) async {
+    return nip05s[identifier];
   }
 
   @override
-  Future<List<Nip05?>> loadNip05s(List<String> pubKeys) async {
-    List<Nip05?> result = [];
-    for (String pubKey in pubKeys) {
-      result.add(nip05s[pubKey]);
-    }
-    return result;
+  Future<List<Nip05?>> loadNip05s(List<String> identifiers) async {
+    return [for (final identifier in identifiers) nip05s[identifier]];
   }
 
   @override
   Future<void> saveNip05s(List<Nip05> nip05s) async {
     for (var nip05 in nip05s) {
-      this.nip05s[nip05.pubKey] = nip05;
-      nip05sByIdentifier[nip05.nip05] = nip05;
+      this.nip05s[nip05.identifier] = nip05;
     }
   }
 
   @override
   Future<void> removeAllNip05s() async {
     nip05s.clear();
-    nip05sByIdentifier.clear();
   }
 
   @override
-  Future<void> removeNip05(String pubKey) async {
-    final nip05 = nip05s[pubKey];
-    if (nip05 != null) {
-      nip05sByIdentifier.remove(nip05.nip05);
-    }
-    nip05s.remove(pubKey);
+  Future<void> removeNip05(String identifier) async {
+    nip05s.remove(identifier);
   }
 
   /// **************************************************************************
@@ -619,6 +602,23 @@ class MemCacheManager implements CacheManager {
   }
 
   @override
+  Future<List<({String id, int createdAt})>> loadEventIdsWithCreatedAt(
+    Filter filter,
+  ) async {
+    final events = await loadEvents(
+      ids: filter.ids,
+      pubKeys: filter.authors,
+      kinds: filter.kinds,
+      tags: filter.tags,
+      since: filter.since,
+      until: filter.until,
+      search: filter.search,
+      limit: filter.limit,
+    );
+    return [for (final e in events) (id: e.id, createdAt: e.createdAt)];
+  }
+
+  @override
   Future<List<HiddenEvent>> loadHiddenEvents({
     List<String>? ids,
     List<String>? pubKeys,
@@ -726,11 +726,7 @@ class MemCacheManager implements CacheManager {
             return true;
           }
 
-          return tagValues.any(
-            (value) =>
-                eventTagValues.contains(value) ||
-                eventTagValues.contains(value.toLowerCase()),
-          );
+          return tagValues.any((value) => eventTagValues.contains(value));
         });
         if (!matchesTags) {
           continue;
@@ -886,26 +882,6 @@ class MemCacheManager implements CacheManager {
     }
   }
 
-  // =====================
-  // Filter Fetched Ranges
-  // =====================
-
-  @override
-  Future<void> saveFilterFetchedRangeRecord(
-    FilterFetchedRangeRecord record,
-  ) async {
-    filterFetchedRangeRecords[record.key] = record;
-  }
-
-  @override
-  Future<void> saveFilterFetchedRangeRecords(
-    List<FilterFetchedRangeRecord> records,
-  ) async {
-    for (final record in records) {
-      filterFetchedRangeRecords[record.key] = record;
-    }
-  }
-
   @override
   Future<void> saveKeyset(CahsuKeyset keyset) {
     if (cashuKeysets.containsKey(keyset.mintUrl)) {
@@ -1026,63 +1002,6 @@ class MemCacheManager implements CacheManager {
   }
 
   @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecords(
-    String filterHash,
-  ) async {
-    return filterFetchedRangeRecords.values
-        .where((r) => r.filterHash == filterHash)
-        .toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecordsByRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    return filterFetchedRangeRecords.values
-        .where((r) => r.filterHash == filterHash && r.relayUrl == relayUrl)
-        .toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>>
-  loadFilterFetchedRangeRecordsByRelayUrl(String relayUrl) async {
-    return filterFetchedRangeRecords.values
-        .where((r) => r.relayUrl == relayUrl)
-        .toList();
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecords(String filterHash) async {
-    filterFetchedRangeRecords.removeWhere(
-      (key, value) => value.filterHash == filterHash,
-    );
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByFilterAndRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    filterFetchedRangeRecords.removeWhere(
-      (key, value) =>
-          value.filterHash == filterHash && value.relayUrl == relayUrl,
-    );
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByRelay(String relayUrl) async {
-    filterFetchedRangeRecords.removeWhere(
-      (key, value) => value.relayUrl == relayUrl,
-    );
-  }
-
-  @override
-  Future<void> removeAllFilterFetchedRangeRecords() async {
-    filterFetchedRangeRecords.clear();
-  }
-
-  @override
   Future<void> clearAll() async {
     events.clear();
     eventSources.clear();
@@ -1095,8 +1014,6 @@ class MemCacheManager implements CacheManager {
     cashuKeysets.clear();
     cashuProofs.clear();
     cashuMintInfos.clear();
-    nip05sByIdentifier.clear();
-    filterFetchedRangeRecords.clear();
   }
 
   String _eventSourceKey(String eventId, String relayUrl) {

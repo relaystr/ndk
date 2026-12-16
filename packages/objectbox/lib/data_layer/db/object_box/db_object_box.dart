@@ -15,7 +15,6 @@ import 'schema/db_cashu_keyset.dart';
 import 'schema/db_cashu_mint_info.dart';
 import 'schema/db_cashu_proof.dart';
 import 'schema/db_cashu_secret_counter.dart';
-import 'schema/db_filter_fetched_range_record.dart';
 import 'schema/db_key_value.dart';
 import 'schema/db_nip_01_event.dart';
 import 'schema/db_relay_set.dart';
@@ -33,6 +32,8 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   static const String _relayDeliveryTargetKeyPrefix = 'relay_delivery_target:';
   static const String _decryptedEventPayloadKeyPrefix =
       'decrypted_event_payload:';
+  static const String _tagIndexVersionKey = 'tag_index_version';
+  static const int _tagIndexVersion = 1;
 
   final Completer _initCompleter = Completer();
   Future get dbRdy => _initCompleter.future;
@@ -50,24 +51,58 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   /// crates objectbox db instace
   /// [attach] to attach to already open instance (e.g. for isolates)
   /// [directory] optional custom directory for the database (useful for testing)
+  ///
+  /// If opening the store fails, [dbRdy] completes with that error, so callers
+  /// can fall back to another cache manager instead of waiting forever.
   DbObjectBox({bool attach = false, String? directory}) {
+    // don't report the error as unhandled when nobody awaits dbRdy;
+    // everyone who does still gets it
+    _initCompleter.future.ignore();
     _init(attach, directory);
   }
 
-  Future _init(bool attach, String? directory) async {
-    final ObjectBoxInit objectbox;
-    if (attach) {
-      objectbox = await ObjectBoxInit.attach(directory: directory);
-    } else {
-      objectbox = await ObjectBoxInit.create(directory: directory);
-    }
+  Future<void> _init(bool attach, String? directory) async {
+    try {
+      final ObjectBoxInit objectbox;
+      if (attach) {
+        objectbox = await ObjectBoxInit.attach(directory: directory);
+      } else {
+        objectbox = await ObjectBoxInit.create(directory: directory);
+      }
 
-    _objectBox = objectbox;
-    _initCompleter.complete();
+      _objectBox = objectbox;
+      _rebuildTagIndexIfNeeded();
+      _initCompleter.complete();
+    } catch (e, st) {
+      _initCompleter.completeError(e, st);
+    }
   }
 
   close() async {
     _objectBox.store.close();
+  }
+
+  /// Rewrites the persisted tag index of every stored event once, so values
+  /// written by an older build (trimmed and lowercased) become byte exact.
+  void _rebuildTagIndexIfNeeded() {
+    if (_getKeyValue(_tagIndexVersionKey) == '$_tagIndexVersion') return;
+    final box = _objectBox.store.box<DbNip01Event>();
+    const pageSize = 500;
+    var offset = 0;
+    while (true) {
+      final query = (box.query()..order(DbNip01Event_.dbId)).build();
+      query.offset = offset;
+      query.limit = pageSize;
+      final events = query.find();
+      query.close();
+      if (events.isEmpty) break;
+      for (final event in events) {
+        event.tags = event.tags;
+      }
+      box.putMany(events);
+      offset += events.length;
+    }
+    _upsertKeyValue(_tagIndexVersionKey, '$_tagIndexVersion');
   }
 
   @override
@@ -497,6 +532,23 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   }
 
   @override
+  Future<List<({String id, int createdAt})>> loadEventIdsWithCreatedAt(
+    Filter filter,
+  ) async {
+    final events = await loadEvents(
+      ids: filter.ids,
+      pubKeys: filter.authors,
+      kinds: filter.kinds,
+      tags: filter.tags,
+      since: filter.since,
+      until: filter.until,
+      search: filter.search,
+      limit: filter.limit,
+    );
+    return [for (final e in events) (id: e.id, createdAt: e.createdAt)];
+  }
+
+  @override
   Future<List<HiddenEvent>> loadHiddenEvents({
     List<String>? ids,
     List<String>? pubKeys,
@@ -590,11 +642,9 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
 
     if (tags != null && tags.isNotEmpty) {
       for (final entry in tags.entries) {
-        final key = entry.key.trim().toLowerCase();
-        final values = entry.value
-            .map((v) => v.trim().toLowerCase())
-            .where((v) => v.isNotEmpty)
-            .toSet();
+        // Tag keys are case-sensitive (NIP-22 'A' vs 'a')
+        final key = entry.key.trim();
+        final values = entry.value.where((v) => v.isNotEmpty).toSet();
         if (key.isEmpty || values.isEmpty) return [];
         Condition<DbNip01Event>? tagCondition;
         for (final value in values) {
@@ -754,21 +804,11 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   }
 
   @override
-  Future<Nip05?> loadNip05({String? pubKey, String? identifier}) async {
+  Future<Nip05?> loadNip05(String identifier) async {
     await dbRdy;
     final box = _objectBox.store.box<DbNip05>();
-
-    Condition<DbNip05>? condition;
-    if (pubKey != null) {
-      condition = DbNip05_.pubKey.equals(pubKey);
-    } else if (identifier != null) {
-      condition = DbNip05_.nip05.equals(identifier);
-    } else {
-      return null;
-    }
-
     final existing = box
-        .query(condition)
+        .query(DbNip05_.nip05.equals(identifier))
         .order(DbNip05_.networkFetchTime, flags: Order.descending)
         .build()
         .findFirst();
@@ -779,11 +819,11 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   }
 
   @override
-  Future<List<Nip05?>> loadNip05s(List<String> pubKeys) async {
+  Future<List<Nip05?>> loadNip05s(List<String> identifiers) async {
     await dbRdy;
     final box = _objectBox.store.box<DbNip05>();
     final existing = box
-        .query(DbNip05_.pubKey.oneOf(pubKeys))
+        .query(DbNip05_.nip05.oneOf(identifiers))
         .order(DbNip05_.networkFetchTime, flags: Order.descending)
         .build()
         .find();
@@ -791,14 +831,14 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
     // Create a map for quick lookup
     final nip05Map = <String, Nip05>{};
     for (final dbNip05 in existing) {
-      // Only keep the first (most recent) entry per pubKey
-      if (!nip05Map.containsKey(dbNip05.pubKey)) {
-        nip05Map[dbNip05.pubKey] = dbNip05.toNdk();
+      // Only keep the first (most recent) entry per identifier
+      if (!nip05Map.containsKey(dbNip05.nip05)) {
+        nip05Map[dbNip05.nip05] = dbNip05.toNdk();
       }
     }
 
     // Return list in the same order as input, with null for not found
-    return pubKeys.map((pubKey) => nip05Map[pubKey]).toList();
+    return identifiers.map((identifier) => nip05Map[identifier]).toList();
   }
 
   @override
@@ -1143,11 +1183,9 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
     Set<int>? matchingEventIds;
 
     for (final entry in tags.entries) {
-      final key = entry.key.trim().toLowerCase();
-      final values = entry.value
-          .map((v) => v.trim().toLowerCase())
-          .where((v) => v.isNotEmpty)
-          .toList();
+      // Tag keys are case-sensitive (NIP-22 'A' vs 'a')
+      final key = entry.key.trim();
+      final values = entry.value.where((v) => v.isNotEmpty).toList();
 
       if (key.isEmpty || values.isEmpty) {
         return <int>{};
@@ -1185,10 +1223,13 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   }
 
   @override
-  Future<void> removeNip05(String pubKey) async {
+  Future<void> removeNip05(String identifier) async {
     await dbRdy;
     final box = _objectBox.store.box<DbNip05>();
-    final existing = box.query(DbNip05_.pubKey.equals(pubKey)).build().find();
+    final existing = box
+        .query(DbNip05_.nip05.equals(identifier))
+        .build()
+        .find();
     if (existing.isNotEmpty) {
       box.removeMany(existing.map((e) => e.dbId).toList());
     }
@@ -1222,19 +1263,10 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   Future<void> saveNip05(Nip05 nip05) async {
     await dbRdy;
     final box = _objectBox.store.box<DbNip05>();
-    final existing = box
-        .query(DbNip05_.pubKey.equals(nip05.pubKey))
-        .order(DbNip05_.networkFetchTime, flags: Order.descending)
-        .build()
-        .find();
-    if (existing.length > 1) {
-      box.removeMany(existing.map((e) => e.dbId).toList());
-    }
-    if (existing.isNotEmpty &&
-        nip05.networkFetchTime! < existing[0].networkFetchTime!) {
-      return;
-    }
-    box.put(DbNip05.fromNdk(nip05));
+    _objectBox.store.runInTransaction(TxMode.write, () {
+      box.query(DbNip05_.nip05.equals(nip05.identifier)).build().remove();
+      box.put(DbNip05.fromNdk(nip05));
+    });
   }
 
   @override
@@ -1321,126 +1353,6 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
       search: search,
       limit: limit,
     );
-  }
-
-  // =====================
-  // Filter Fetched Ranges
-  // =====================
-
-  @override
-  Future<void> saveFilterFetchedRangeRecord(
-    FilterFetchedRangeRecord record,
-  ) async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    box.put(DbFilterFetchedRangeRecord.fromNdk(record));
-  }
-
-  @override
-  Future<void> saveFilterFetchedRangeRecords(
-    List<FilterFetchedRangeRecord> records,
-  ) async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    box.putMany(
-      records.map((r) => DbFilterFetchedRangeRecord.fromNdk(r)).toList(),
-    );
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecords(
-    String filterHash,
-  ) async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    final results = box
-        .query(DbFilterFetchedRangeRecord_.filterHash.equals(filterHash))
-        .build()
-        .find();
-    return results.map((r) => r.toNdk()).toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>> loadFilterFetchedRangeRecordsByRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    final results = box
-        .query(
-          DbFilterFetchedRangeRecord_.filterHash
-              .equals(filterHash)
-              .and(DbFilterFetchedRangeRecord_.relayUrl.equals(relayUrl)),
-        )
-        .build()
-        .find();
-    return results.map((r) => r.toNdk()).toList();
-  }
-
-  @override
-  Future<List<FilterFetchedRangeRecord>>
-  loadFilterFetchedRangeRecordsByRelayUrl(String relayUrl) async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    final results = box
-        .query(DbFilterFetchedRangeRecord_.relayUrl.equals(relayUrl))
-        .build()
-        .find();
-    return results.map((r) => r.toNdk()).toList();
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecords(String filterHash) async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    final existing = box
-        .query(DbFilterFetchedRangeRecord_.filterHash.equals(filterHash))
-        .build()
-        .find();
-    if (existing.isNotEmpty) {
-      box.removeMany(existing.map((e) => e.dbId).toList());
-    }
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByFilterAndRelay(
-    String filterHash,
-    String relayUrl,
-  ) async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    final existing = box
-        .query(
-          DbFilterFetchedRangeRecord_.filterHash
-              .equals(filterHash)
-              .and(DbFilterFetchedRangeRecord_.relayUrl.equals(relayUrl)),
-        )
-        .build()
-        .find();
-    if (existing.isNotEmpty) {
-      box.removeMany(existing.map((e) => e.dbId).toList());
-    }
-  }
-
-  @override
-  Future<void> removeFilterFetchedRangeRecordsByRelay(String relayUrl) async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    final existing = box
-        .query(DbFilterFetchedRangeRecord_.relayUrl.equals(relayUrl))
-        .build()
-        .find();
-    if (existing.isNotEmpty) {
-      box.removeMany(existing.map((e) => e.dbId).toList());
-    }
-  }
-
-  @override
-  Future<void> removeAllFilterFetchedRangeRecords() async {
-    await dbRdy;
-    final box = _objectBox.store.box<DbFilterFetchedRangeRecord>();
-    box.removeAll();
   }
 
   @override
@@ -1868,7 +1780,6 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
       store.box<DbUserRelayList>().removeAll();
       store.box<DbRelaySet>().removeAll();
       store.box<DbNip05>().removeAll();
-      store.box<DbFilterFetchedRangeRecord>().removeAll();
       store.box<DbKeyValue>().removeAll();
       store.box<DbCashuMintInfo>().removeAll();
       store.box<DbWalletCahsuKeyset>().removeAll();

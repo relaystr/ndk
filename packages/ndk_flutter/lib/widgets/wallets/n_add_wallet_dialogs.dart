@@ -4,20 +4,20 @@ import 'dart:io' show Platform;
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:ndk/entities.dart';
 import 'package:ndk/domain_layer/usecases/nwc/consts/nwc_kind.dart';
 import 'package:ndk/ndk.dart';
-import 'package:ndk/shared/nips/nip01/bip340.dart';
-import 'package:ndk/shared/nips/nip01/helpers.dart';
-import 'package:ndk/shared/nips/nip01/key_pair.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip01/helpers.dart';
+import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
-import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'n_nwc_wallet_icon.dart' show kAllodProviderId;
 
 const String _defaultMintUrl = 'https://mint.minibits.cash/Bitcoin';
 const String _dialogBackResult = '__back__';
@@ -85,7 +85,14 @@ class LnBitsConnectionInput {
 }
 
 /// Wallet connection choice displayed inside a host-provided scanner screen.
-enum WalletScannerConnectionKind { installedWallet, albyGo, custom }
+enum WalletScannerConnectionKind {
+  installedWallet,
+  albyGo,
+  custom,
+
+  /// Allod wallet app, through its branded `nostr+walletauth+allod://` NWC-08 link.
+  allod,
+}
 
 class WalletScannerConnectionOption {
   final String? id;
@@ -166,19 +173,17 @@ class CashuMintReview {
 ///
 /// Scanner should explain [WalletInputScannerConfiguration.supportedInputDescription]
 /// and render its wallet connection choices alongside camera and paste controls.
-typedef WalletInputScanner =
-    Future<WalletInputScanResult?> Function(
-      BuildContext context,
-      WalletInputScannerConfiguration configuration,
-    );
+typedef WalletInputScanner = Future<WalletInputScanResult?> Function(
+  BuildContext context,
+  WalletInputScannerConfiguration configuration,
+);
 
 /// Launches a wallet-assisted NWC connection flow.
-typedef NwcConnectionLauncher =
-    Future<void> Function(
-      BuildContext context,
-      NdkFlutter ndkFlutter,
-      NwcWalletAuthCoordinator coordinator,
-    );
+typedef NwcConnectionLauncher = Future<void> Function(
+  BuildContext context,
+  NdkFlutter ndkFlutter,
+  NwcWalletAuthCoordinator coordinator,
+);
 
 /// Host-provided wallet app or web service that can authorize an NWC connection.
 class NwcConnectionOption {
@@ -221,8 +226,8 @@ List<NwcConnectionOption> defaultNwcConnectionOptions({
   NwcConnectionOption(
     id: 'coinos',
     label: 'Coinos',
-    connect: (context, ndkFlutter, coordinator) =>
-        coordinator.connectWebWalletAuth(
+    connect:
+        (context, ndkFlutter, coordinator) => coordinator.connectWebWalletAuth(
           context,
           authorizationEndpoint: Uri.parse('https://coinos.io/apps/new'),
           appName: config.appName,
@@ -232,8 +237,7 @@ List<NwcConnectionOption> defaultNwcConnectionOptions({
           providerId: 'coinos',
           waitForDiscoveryNdkFlutter: ndkFlutter,
           allowUntaggedInfoEvent: true,
-          walletServicePubkey:
-              'ba80990666ef0b6f4ba5059347beb13242921e54669e680064ca755256a1e3a6',
+          walletServicePubkey: 'ba80990666ef0b6f4ba5059347beb13242921e54669e680064ca755256a1e3a6',
         ),
   ),
 ];
@@ -466,6 +470,26 @@ class AlbyGoConnectConfig {
   });
 }
 
+/// Branded NWC-08 scheme handled by the Allod wallet app.
+const String kAllodWalletAuthScheme = 'nostr+walletauth+allod';
+
+/// Android package of the Allod wallet app.
+const String kAllodAndroidPackage = 'me.allod';
+
+/// Allod's release and debug builds (the debug build installs next to the release one).
+/// Host apps must declare them in a `<queries>` block of their AndroidManifest for
+/// Android 11+ to see them.
+const List<String> kAllodAndroidPackages = [
+  kAllodAndroidPackage,
+  '$kAllodAndroidPackage.debug',
+];
+
+/// Where people learn how to run an Allod node and get its Android app.
+final Uri kAllodWebsite = Uri.parse('https://allod.me');
+
+/// Localized instructions shown beside a wallet-auth QR code.
+typedef WalletAuthQrInstructions = String Function(AppLocalizations l10n);
+
 /// Default Alby Go parameters aligned with the sample app's NWC auth flow.
 const AlbyGoConnectConfig kDefaultAlbyGoConnectConfig = AlbyGoConnectConfig(
   appName: 'NDK Demo',
@@ -634,9 +658,17 @@ class NwcWalletAuthCoordinator {
     String? providerId,
     String uriScheme = 'nostr+walletauth',
     String? androidPackage,
+    List<String>? androidPackages,
     NdkFlutter? qrFallbackNdkFlutter,
     bool showAlbyGoQrInstructions = false,
+    WalletAuthQrInstructions? qrScanInstructions,
+    Uri? walletInfoUrl,
   }) async {
+    final instructions =
+        qrScanInstructions ??
+        (showAlbyGoQrInstructions
+            ? (AppLocalizations l10n) => l10n.albyGoQrScanInstructions
+            : null);
     final canLaunchWalletApp =
         !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     if (!canLaunchWalletApp && qrFallbackNdkFlutter == null) return;
@@ -649,8 +681,11 @@ class NwcWalletAuthCoordinator {
       providerId: providerId,
       uriScheme: uriScheme,
       androidPackage: androidPackage,
+      androidPackages: androidPackages,
       qrFallbackNdkFlutter: qrFallbackNdkFlutter,
       showAlbyGoQrInstructions: showAlbyGoQrInstructions,
+      qrScanInstructions: qrScanInstructions,
+      walletInfoUrl: walletInfoUrl,
     );
     final state = generateNwcWalletAuthState();
     final launchUri = buildNwcWalletAuthUri(
@@ -686,26 +721,39 @@ class NwcWalletAuthCoordinator {
         authorizationUri: qrUri,
         walletName: walletName,
         ndkFlutter: qrFallbackNdkFlutter!,
-        showAlbyGoQrInstructions: showAlbyGoQrInstructions,
+        qrScanInstructions: instructions,
+        walletInfoUrl: walletInfoUrl,
       );
       return;
     }
 
     try {
+      final packages =
+          androidPackages ??
+          (androidPackage == null ? null : <String>[androidPackage]);
       if (Platform.isAndroid) {
-        final intent = AndroidIntent(
-          action: 'action_view',
-          data: launchUri.toString(),
-          package: androidPackage,
-        );
-        if (androidPackage != null) {
-          if (await intent.canResolveActivity() != true) {
-            throw StateError('Wallet app is not installed');
+        if (packages != null) {
+          // The first installed build of the wallet app (e.g. release, then debug).
+          AndroidIntent? found;
+          for (final package in packages) {
+            final intent = AndroidIntent(
+              action: 'action_view',
+              data: launchUri.toString(),
+              package: package,
+            );
+            if (await intent.canResolveActivity() == true) {
+              found = intent;
+              break;
+            }
           }
-          await intent.launch();
+          if (found == null) throw StateError('Wallet app is not installed');
+          await found.launch();
         } else {
           final l10n = AppLocalizations.of(context)!;
-          await intent.launchChooser(l10n.chooseWalletApp);
+          await AndroidIntent(
+            action: 'action_view',
+            data: launchUri.toString(),
+          ).launchChooser(l10n.chooseWalletApp);
         }
       } else {
         final launched = await launchUrl(
@@ -721,7 +769,8 @@ class NwcWalletAuthCoordinator {
           context,
           walletName: walletName,
           ndkFlutter: qrFallbackNdkFlutter,
-          showAlbyGoQrInstructions: showAlbyGoQrInstructions,
+          qrScanInstructions: instructions,
+          walletInfoUrl: walletInfoUrl,
         );
       }
     } catch (error) {
@@ -731,7 +780,8 @@ class NwcWalletAuthCoordinator {
           authorizationUri: qrUri,
           walletName: walletName,
           ndkFlutter: qrFallbackNdkFlutter,
-          showAlbyGoQrInstructions: showAlbyGoQrInstructions,
+          qrScanInstructions: instructions,
+          walletInfoUrl: walletInfoUrl,
         );
         return;
       }
@@ -753,7 +803,8 @@ class NwcWalletAuthCoordinator {
     Uri? authorizationUri,
     required String walletName,
     required NdkFlutter ndkFlutter,
-    bool showAlbyGoQrInstructions = false,
+    WalletAuthQrInstructions? qrScanInstructions,
+    Uri? walletInfoUrl,
   }) {
     return showDialog<bool>(
       context: context,
@@ -763,7 +814,8 @@ class NwcWalletAuthCoordinator {
         walletName: walletName,
         coordinator: this,
         ndkFlutter: ndkFlutter,
-        showAlbyGoQrInstructions: showAlbyGoQrInstructions,
+        qrScanInstructions: qrScanInstructions,
+        walletInfoUrl: walletInfoUrl,
       ),
     );
   }
@@ -854,6 +906,29 @@ class NwcWalletAuthCoordinator {
         ),
       );
     }
+  }
+
+  /// Connects the Allod wallet app through its branded NWC-08 link
+  /// (`nostr+walletauth+allod://`). Allod asks its wallet service to create a
+  /// connection to a key generated here and announces it on
+  /// [AlbyGoConnectConfig.discoveryRelay]. When the app is not installed, or on
+  /// web and desktop, the request is shown as a QR code to scan with Allod.
+  Future<void> connectAllod(
+    BuildContext context,
+    NdkFlutter ndkFlutter, {
+    AlbyGoConnectConfig config = kDefaultAlbyGoConnectConfig,
+  }) {
+    return connectWalletAuth(
+      context,
+      config: config,
+      walletName: 'Allod',
+      providerId: kAllodProviderId,
+      uriScheme: kAllodWalletAuthScheme,
+      androidPackages: kAllodAndroidPackages,
+      qrFallbackNdkFlutter: ndkFlutter,
+      qrScanInstructions: (l10n) => l10n.allodQrScanInstructions,
+      walletInfoUrl: kAllodWebsite,
+    );
   }
 
   Future<void> connectAlbyGo(
@@ -1322,13 +1397,59 @@ class NwcWalletAuthCoordinator {
     }
   }
 
+  /// Additions in progress, by connection secret.
+  final Map<String, Future<void>> _addingNwcWallets = {};
+
+  /// Adds the connection once. An NWC-08 approval can reach the app twice
+  /// (the wallet's `return_to` callback and the info event the discovery
+  /// dialog waits for), and a callback link can be delivered twice: the same
+  /// connection secret never becomes a second wallet.
   Future<void> _addNwcWallet(
     NdkFlutter ndkFlutter, {
     required String nwcUri,
     required String walletName,
     String? providerId,
     bool requireAuthenticatedResponse = false,
+  }) {
+    final secret = NostrWalletConnectUri.parseConnectionUri(nwcUri).secret;
+    final inFlight = _addingNwcWallets[secret];
+    if (inFlight != null) return inFlight;
+    final adding = _addNwcWalletOnce(
+      ndkFlutter,
+      secret: secret,
+      nwcUri: nwcUri,
+      walletName: walletName,
+      providerId: providerId,
+      requireAuthenticatedResponse: requireAuthenticatedResponse,
+    );
+    _addingNwcWallets[secret] = adding;
+    return adding.whenComplete(() => _addingNwcWallets.remove(secret));
+  }
+
+  Future<void> _addNwcWalletOnce(
+    NdkFlutter ndkFlutter, {
+    required String secret,
+    required String nwcUri,
+    required String walletName,
+    String? providerId,
+    required bool requireAuthenticatedResponse,
   }) async {
+    final existing = (await ndkFlutter.ndk.wallets.getWallets())
+        .whereType<NwcWallet>()
+        .where((wallet) {
+          try {
+            return NostrWalletConnectUri.parseConnectionUri(wallet.nwcUrl)
+                    .secret ==
+                secret;
+          } catch (_) {
+            return false;
+          }
+        })
+        .firstOrNull;
+    if (existing != null) {
+      _lastConnectedWalletId = existing.id;
+      return;
+    }
     final walletId = DateTime.now().millisecondsSinceEpoch.toString();
     final nwcWallet = NwcWallet(
       id: walletId,
@@ -1373,14 +1494,18 @@ class _NwcWalletAuthDiscoveryDialog extends StatefulWidget {
   final String walletName;
   final NwcWalletAuthCoordinator coordinator;
   final NdkFlutter ndkFlutter;
-  final bool showAlbyGoQrInstructions;
+  final WalletAuthQrInstructions? qrScanInstructions;
+
+  /// Shown with the QR code (the wallet app was not found): where to get it.
+  final Uri? walletInfoUrl;
 
   const _NwcWalletAuthDiscoveryDialog({
     this.authorizationUri,
     required this.walletName,
     required this.coordinator,
     required this.ndkFlutter,
-    this.showAlbyGoQrInstructions = false,
+    this.qrScanInstructions,
+    this.walletInfoUrl,
   });
 
   @override
@@ -1466,23 +1591,36 @@ class _NwcWalletAuthDiscoveryDialogState
                     padding: const EdgeInsets.all(12),
                     child: SizedBox.square(
                       dimension: 300,
-                      child: PrettyQrView.data(
+                      child: QrCodeView(
                         data: widget.authorizationUri.toString(),
-                        decoration: const PrettyQrDecoration(
-                          quietZone: PrettyQrQuietZone.standard,
-                          shape: PrettyQrSmoothSymbol(roundFactor: 0),
-                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-              if (widget.showAlbyGoQrInstructions) ...[
+              if (widget.qrScanInstructions != null) ...[
                 const SizedBox(height: 12),
                 Text(
-                  l10n.albyGoQrScanInstructions,
+                  widget.qrScanInstructions!(l10n),
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              if (widget.walletInfoUrl != null) ...[
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: () => launchUrl(
+                    widget.walletInfoUrl!,
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text(
+                    l10n.walletAppInfoLink(
+                      widget.walletName,
+                      widget.walletInfoUrl!.host,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ],
               const SizedBox(height: 16),
@@ -2266,15 +2404,13 @@ class _AddBolt12WalletDialogState extends State<_AddBolt12WalletDialog> {
       final name = requestedName.isNotEmpty
           ? requestedName
           : resolved.bip353Address ?? description ?? l10n.bolt12Wallet;
-      final wallet =
-          widget.ndkFlutter.ndk.wallets.createWallet(
-                id: 'bolt12-${DateTime.now().microsecondsSinceEpoch}',
-                name: name,
-                type: WalletType.BOLT12,
-                supportedUnits: {'sat'},
-                metadata: resolved.toMetadata(),
-              )
-              as Bolt12Wallet;
+      final wallet = widget.ndkFlutter.ndk.wallets.createWallet(
+        id: 'bolt12-${DateTime.now().microsecondsSinceEpoch}',
+        name: name,
+        type: WalletType.BOLT12,
+        supportedUnits: {'sat'},
+        metadata: resolved.toMetadata(),
+      ) as Bolt12Wallet;
       await widget.ndkFlutter.ndk.wallets.addWallet(wallet);
 
       if (!mounted) return;
@@ -2681,6 +2817,20 @@ class _AddWalletFlowState extends State<_AddWalletFlow> {
           height: 28,
         ),
         connect: _launchAlbyGo,
+      ),
+    );
+    options.add(
+      WalletScannerConnectionOption(
+        id: 'allod',
+        label: l10n.allodOption,
+        kind: WalletScannerConnectionKind.allod,
+        iconBuilder: (_) => Image.asset(
+          'assets/images/allod.png',
+          package: 'ndk_flutter',
+          width: 28,
+          height: 28,
+        ),
+        connect: _launchAllod,
       ),
     );
 
@@ -3252,15 +3402,13 @@ class _AddWalletFlowState extends State<_AddWalletFlow> {
     Bolt12ResolvedOffer resolved, {
     required String walletName,
   }) async {
-    final wallet =
-        widget.ndkFlutter.ndk.wallets.createWallet(
-              id: 'bolt12-${DateTime.now().microsecondsSinceEpoch}',
-              name: walletName,
-              type: WalletType.BOLT12,
-              supportedUnits: const {'sat'},
-              metadata: resolved.toMetadata(),
-            )
-            as Bolt12Wallet;
+    final wallet = widget.ndkFlutter.ndk.wallets.createWallet(
+      id: 'bolt12-${DateTime.now().microsecondsSinceEpoch}',
+      name: walletName,
+      type: WalletType.BOLT12,
+      supportedUnits: const {'sat'},
+      metadata: resolved.toMetadata(),
+    ) as Bolt12Wallet;
     await widget.ndkFlutter.ndk.wallets.addWallet(wallet);
     return wallet;
   }
@@ -3336,6 +3484,14 @@ class _AddWalletFlowState extends State<_AddWalletFlow> {
   Future<void> _launchInstalledWallet() async {
     await widget.nwcWalletAuthCoordinator.connectInstalledWallet(
       widget.parentContext,
+      config: widget.albyGoConnectConfig,
+    );
+  }
+
+  Future<void> _launchAllod() async {
+    await widget.nwcWalletAuthCoordinator.connectAllod(
+      widget.parentContext,
+      widget.ndkFlutter,
       config: widget.albyGoConnectConfig,
     );
   }
@@ -3662,9 +3818,8 @@ Future<bool> showNwcConnectionOptionsDialog(
                 const SizedBox(height: 8),
                 Text(
                   l10n.chooseNwcMethod,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: Colors.grey),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
@@ -3690,6 +3845,20 @@ Future<bool> showNwcConnectionOptionsDialog(
                               );
                         },
                       ),
+                    _WalletTypeOptionButton(
+                      imageAsset: 'assets/images/allod.png',
+                      label: l10n.allodOption,
+                      onTap: () async {
+                        Navigator.of(dialogContext).pop(true);
+                        await (nwcWalletAuthCoordinator ??
+                                NwcWalletAuthCoordinator())
+                            .connectAllod(
+                              context,
+                              ndkFlutter,
+                              config: albyGoConnectConfig,
+                            );
+                      },
+                    ),
                     // Manual connection button (with optional QR scanner hook)
                     _WalletTypeOptionButton(
                       icon: Icons.edit,

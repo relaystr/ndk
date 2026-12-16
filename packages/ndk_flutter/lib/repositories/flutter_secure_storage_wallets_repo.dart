@@ -246,7 +246,7 @@ class FlutterSecureStorageWalletsRepo extends WalletsRepo {
   ndk_entities.WalletTransaction _transactionFromJson(
     Map<String, dynamic> json,
   ) {
-    return ndk_entities.WalletTransaction.toTransactionType(
+    return ndk_entities.WalletTransactionFactory.toTransactionType(
       id: json['id'] as String,
       walletId: json['walletId'] as String,
       changeAmount: _toInt(json['changeAmount']) ?? 0,

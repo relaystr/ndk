@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
 import 'package:ndk_flutter/l10n/app_localizations.dart' as ndk_l10n;
@@ -11,12 +10,11 @@ import 'package:ndk_flutter/l10n/app_localizations.dart' as ndk_l10n;
 /// The widget must release camera resources when disposed. NDK removes it while
 /// another input dialog or connection status is displayed and recreates it when
 /// scanning resumes. No camera package is required by ndk_flutter.
-typedef WalletQrScannerBuilder =
-    Widget Function(
-      BuildContext context,
-      ValueChanged<String> onScan,
-      ValueChanged<Object> onError,
-    );
+typedef WalletQrScannerBuilder = Widget Function(
+  BuildContext context,
+  ValueChanged<String> onScan,
+  ValueChanged<Object> onError,
+);
 
 /// Opens the shared scanner, manual input, wallet and Cashu mint chooser UI.
 /// Without [qrScannerBuilder], all non-camera input methods remain available.
@@ -129,9 +127,8 @@ class _WalletQrScannerDialogState extends State<_WalletQrScannerDialog> {
         );
         return;
       }
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
     });
   }
 
@@ -175,16 +172,14 @@ class _WalletQrScannerDialogState extends State<_WalletQrScannerDialog> {
       return;
     }
     if (result.connectionStarted) {
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
       return;
     }
     final value = result.value?.trim();
     if (value == null || value.isEmpty) return;
-    Navigator.of(
-      context,
-    ).pop(WalletInputScanResult.value(value, manuallyEntered: true));
+    Navigator.of(context)
+        .pop(WalletInputScanResult.value(value, manuallyEntered: true));
   }
 
   Future<void> _chooseWallet() async {
@@ -326,9 +321,9 @@ class _WalletQrScannerDialogState extends State<_WalletQrScannerDialog> {
                                 child: Text(l10n.pasteOrEnter),
                               ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.primary,
+                                backgroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .primary,
                                 foregroundColor: Colors.white,
                                 minimumSize: const Size.fromHeight(48),
                               ),
@@ -553,16 +548,16 @@ class _ManualWalletInputDialogState extends State<_ManualWalletInputDialog> {
     };
   }
 
-  Future<void> _connectWalletApp() async {
-    final connect = widget.connectWalletApp;
+  Future<void> _connectWalletApp() => _launch(widget.connectWalletApp);
+
+  Future<void> _launch(Future<void> Function()? connect) async {
     if (connect == null || _isLaunchingWallet) return;
     setState(() => _isLaunchingWallet = true);
     try {
       await connect();
       if (!mounted) return;
-      Navigator.of(
-        context,
-      ).pop(const _ManualWalletInputResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const _ManualWalletInputResult.connectionStarted());
     } finally {
       if (mounted) setState(() => _isLaunchingWallet = false);
     }
@@ -864,6 +859,18 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
     return null;
   }
 
+  WalletScannerConnectionOption? _optionOfKind(
+    WalletScannerConnectionKind kind,
+  ) {
+    for (final option in configuration.connectionOptions) {
+      if (option.kind == kind) return option;
+    }
+    return null;
+  }
+
+  WalletScannerConnectionOption? get _allodOption =>
+      _optionOfKind(WalletScannerConnectionKind.allod);
+
   WalletScannerConnectionOption? get _installedWalletOption {
     for (final option in configuration.connectionOptions) {
       if (option.kind == WalletScannerConnectionKind.installedWallet) {
@@ -896,16 +903,23 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
     }
   }
 
-  Future<void> _connectCoinos(BuildContext context) async {
-    final option = _coinosOption;
+  Future<void> _connectCoinos(BuildContext context) =>
+      _connectOption(context, _coinosOption);
+
+  Future<void> _connectAllod(BuildContext context) =>
+      _connectOption(context, _allodOption);
+
+  Future<void> _connectOption(
+    BuildContext context,
+    WalletScannerConnectionOption? option,
+  ) async {
     if (option == null) return;
     await option.connect();
     if (context.mounted &&
         configuration.connectionState.value.phase !=
             WalletConnectionPhase.idle) {
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
     }
   }
 
@@ -962,7 +976,7 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
           crossAxisCount: 2,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          mainAxisExtent: 148,
+          mainAxisExtent: 136,
           children: [
             if (_WalletQrScannerScope.of(context) != null)
               _WalletGridTile(
@@ -982,6 +996,12 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
               icon: const _AlbyHubIcon(),
               onTap: () => _openAlby(context),
             ),
+            if (_allodOption != null)
+              _WalletGridTile(
+                label: l10n.allodOption,
+                icon: const _AllodIcon(),
+                onTap: () => _connectAllod(context),
+              ),
             if (_coinosOption != null)
               _WalletGridTile(
                 label: l10n.coinosWalletOption,
@@ -1025,9 +1045,8 @@ class _WalletChooserDialogState extends State<_WalletChooserDialog> {
                   onTap: () async {
                     await option.connect();
                     if (context.mounted) {
-                      Navigator.of(
-                        context,
-                      ).pop(const WalletInputScanResult.connectionStarted());
+                      Navigator.of(context)
+                          .pop(const WalletInputScanResult.connectionStarted());
                     }
                   },
                 ),
@@ -1507,9 +1526,8 @@ class _AlbyChooserDialog extends StatelessWidget {
     if (option == null) return;
     await option.connect();
     if (context.mounted) {
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
     }
   }
 
@@ -1520,9 +1538,8 @@ class _AlbyChooserDialog extends StatelessWidget {
     if (context.mounted &&
         configuration.connectionState.value.phase !=
             WalletConnectionPhase.idle) {
-      Navigator.of(
-        context,
-      ).pop(const WalletInputScanResult.connectionStarted());
+      Navigator.of(context)
+          .pop(const WalletInputScanResult.connectionStarted());
     }
   }
 
@@ -1609,6 +1626,25 @@ class _AlbyHubIcon extends StatelessWidget {
         package: 'ndk_flutter',
         width: 40,
         height: 40,
+      ),
+    );
+  }
+}
+
+class _AllodIcon extends StatelessWidget {
+  const _AllodIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    // The logo fills the tile edge to edge; the frame's color is its teal.
+    return _BrandIconFrame(
+      backgroundColor: const Color(0xFF007B76),
+      child: Image.asset(
+        'assets/images/allod.png',
+        package: 'ndk_flutter',
+        width: 64,
+        height: 64,
+        fit: BoxFit.cover,
       ),
     );
   }
@@ -1771,22 +1807,21 @@ class _WalletGridTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+          padding: const EdgeInsets.all(8),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               icon,
-              const SizedBox(height: 8),
-              Expanded(
-                child: Center(
-                  child: Tooltip(
-                    message: label,
-                    child: Text(
-                      label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
+              const SizedBox(height: 4),
+              Flexible(
+                child: Tooltip(
+                  message: label,
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
               ),

@@ -1,0 +1,31 @@
+name: Cache ndk Rust build
+description: >-
+  Restore the native-asset build hook output and cargo registry so the ndk Rust
+  bridge is not rebuilt from scratch in every job.
+
+runs:
+  using: composite
+  steps:
+    # The key is scoped per job: a job that does not build the host native asset
+    # (e.g. web-only tests) would otherwise win the immutable cache key with an
+    # incomplete hooks_runner and force every other job to rebuild from scratch.
+    - name: Cache native asset build hook
+      uses: actions/cache@v4
+      with:
+        path: |
+          .dart_tool/hooks_runner
+          .dart_tool/native_assets
+          .dart_tool/native_assets_builder
+        key: ${{ runner.os }}-${{ runner.arch }}-rust-hook-${{ github.workflow }}-${{ github.job }}-${{ hashFiles('packages/ndk/rust/Cargo.lock', 'packages/ndk/rust/Cargo.toml', 'packages/ndk/rust/src/**', 'packages/ndk/hook/build.dart') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-rust-hook-${{ github.workflow }}-${{ github.job }}-
+
+    - name: Cache cargo registry
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: ${{ runner.os }}-cargo-registry-${{ hashFiles('packages/ndk/rust/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-registry-

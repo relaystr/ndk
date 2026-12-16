@@ -58,4 +58,19 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
 
+    <!-- Android 11+ package visibility: lets the NWC wallet buttons find installed wallet apps
+         (Allod release and debug builds, Alby Go) before opening them. -->
+    <queries>
+        <package android:name="me.allod" />
+        <package android:name="me.allod.debug" />
+        <package android:name="com.getalby.mobile" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="nostr+walletauth" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="nostrnwc" />
+        </intent>
+    </queries>
 </manifest>

@@ -2,11 +2,11 @@
 
 import 'package:test/test.dart';
 import 'package:ndk/domain_layer/entities/nip_65.dart';
-import 'package:ndk/domain_layer/entities/read_write_marker.dart';
+import 'package:ndk_core/domain_layer/entities/read_write_marker.dart';
 import 'package:ndk/ndk.dart';
-import 'package:ndk/shared/nips/nip01/bip340.dart';
-import 'package:ndk/shared/nips/nip01/helpers.dart';
-import 'package:ndk/shared/nips/nip01/key_pair.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip01/helpers.dart';
+import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
@@ -206,6 +206,7 @@ void main() async {
       );
 
       await for (final event in query.stream.take(4)) {
+        // ignore: deprecated_member_use
         await expectLater(event.sources, [relay4.url]);
         await expectLater(event, key4TextNotes[key4]);
         // print(event);
@@ -308,6 +309,7 @@ void main() async {
 
         await for (final event in query.stream) {
           print(event);
+          // ignore: deprecated_member_use
           if (event.sources.contains(relay3.url)) {
             fail("should not use relay 3 (${relay3.url}) in gossip model");
           }
@@ -361,101 +363,95 @@ void main() async {
     //   //expect(query, emitsInAnyOrder(key1TextNotes.values));
     // });
 
-    test(
-      "calculate best relays for relayMinCountPerPubKey=1 and check that it doesn't use redundant relays",
-      () async {
-        final ndk = Ndk(
-          NdkConfig(
-            eventVerifier: MockEventVerifier(),
-            cache: MemCacheManager(),
-            engine: NdkEngine.RELAY_SETS,
-            bootstrapRelays: [relay1.url, relay2.url, relay3.url, relay4.url],
-          ),
-        );
+    test("calculate best relays for relayMinCountPerPubKey=1 and check that it doesn't use redundant relays", () async {
+      final ndk = Ndk(
+        NdkConfig(
+          eventVerifier: MockEventVerifier(),
+          cache: MemCacheManager(),
+          engine: NdkEngine.RELAY_SETS,
+          bootstrapRelays: [relay1.url, relay2.url, relay3.url, relay4.url],
+        ),
+      );
 
-        ndk.accounts.loginPrivateKey(
-          pubkey: key1.publicKey,
-          privkey: key1.privateKey!,
-        );
+      ndk.accounts.loginPrivateKey(
+        pubkey: key1.publicKey,
+        privkey: key1.privateKey!,
+      );
 
-        // relayMinCountPerPubKey: 1
-        RelaySet relaySet = await ndk.relaySets.calculateRelaySet(
-          name: "feed",
-          ownerPubKey: "ownerPubKey",
-          pubKeys: [
-            key1.publicKey,
-            key2.publicKey,
-            key3.publicKey,
-            key4.publicKey,
-          ],
-          direction: RelayDirection.outbox,
-          relayMinCountPerPubKey: 1,
-          onProgress: (stepName, count, total) {
-            if (count % 100 == 0 || (total - count) < 10) {
-              print("[PROGRESS] $stepName: $count/$total");
-            }
-          },
-        );
-        print("BEST ${relaySet.relaysMap.length} RELAYS:");
-        relaySet.relaysMap.forEach((url, pubKeyMappings) {
-          print("  $url => has ${pubKeyMappings.length} follows");
-        });
+      // relayMinCountPerPubKey: 1
+      RelaySet relaySet = await ndk.relaySets.calculateRelaySet(
+        name: "feed",
+        ownerPubKey: "ownerPubKey",
+        pubKeys: [
+          key1.publicKey,
+          key2.publicKey,
+          key3.publicKey,
+          key4.publicKey,
+        ],
+        direction: RelayDirection.outbox,
+        relayMinCountPerPubKey: 1,
+        onProgress: (stepName, count, total) {
+          if (count % 100 == 0 || (total - count) < 10) {
+            print("[PROGRESS] $stepName: $count/$total");
+          }
+        },
+      );
+      print("BEST ${relaySet.relaysMap.length} RELAYS:");
+      relaySet.relaysMap.forEach((url, pubKeyMappings) {
+        print("  $url => has ${pubKeyMappings.length} follows");
+      });
 
-        expect(relaySet.urls.contains(relay1.url), true);
-        expect(relaySet.urls.contains(relay2.url), false);
-        expect(relaySet.urls.contains(relay3.url), false);
-        expect(relaySet.urls.contains(relay4.url), true);
-        expect(relaySet.notCoveredPubkeys.isEmpty, true);
-        await ndk.destroy();
-      },
-    );
+      expect(relaySet.urls.contains(relay1.url), true);
+      expect(relaySet.urls.contains(relay2.url), false);
+      expect(relaySet.urls.contains(relay3.url), false);
+      expect(relaySet.urls.contains(relay4.url), true);
+      expect(relaySet.notCoveredPubkeys.isEmpty, true);
+      await ndk.destroy();
+    });
 
-    test(
-      "calculate best relays for relayMinCountPerPubKey=2 and check that it doesn't use redundant relays",
-      () async {
-        final ndk = Ndk(
-          NdkConfig(
-            eventVerifier: MockEventVerifier(),
-            cache: MemCacheManager(),
-            engine: NdkEngine.RELAY_SETS,
-            bootstrapRelays: [relay1.url, relay2.url, relay3.url, relay4.url],
-          ),
-        );
+    test("calculate best relays for relayMinCountPerPubKey=2 and check that it doesn't use redundant relays", () async {
+      final ndk = Ndk(
+        NdkConfig(
+          eventVerifier: MockEventVerifier(),
+          cache: MemCacheManager(),
+          engine: NdkEngine.RELAY_SETS,
+          bootstrapRelays: [relay1.url, relay2.url, relay3.url, relay4.url],
+        ),
+      );
 
-        ndk.accounts.loginPrivateKey(
-          pubkey: key1.publicKey,
-          privkey: key1.privateKey!,
-        );
+      ndk.accounts.loginPrivateKey(
+        pubkey: key1.publicKey,
+        privkey: key1.privateKey!,
+      );
 
-        RelaySet relaySet = await ndk.relaySets.calculateRelaySet(
-          name: "feed",
-          ownerPubKey: "ownerPubKey",
-          pubKeys: [
-            key1.publicKey,
-            key2.publicKey,
-            key3.publicKey,
-            key4.publicKey,
-          ],
-          direction: RelayDirection.outbox,
-          relayMinCountPerPubKey: 2,
-          onProgress: (stepName, count, total) {
-            if (count % 100 == 0 || (total - count) < 10) {
-              print("[PROGRESS] $stepName: $count/$total");
-            }
-          },
-        );
-        print("BEST ${relaySet.relaysMap.length} RELAYS:");
-        relaySet.relaysMap.forEach((url, pubKeyMappings) {
-          print("  $url => has ${pubKeyMappings.length} follows");
-        });
+      RelaySet relaySet = await ndk.relaySets.calculateRelaySet(
+        name: "feed",
+        ownerPubKey: "ownerPubKey",
+        pubKeys: [
+          key1.publicKey,
+          key2.publicKey,
+          key3.publicKey,
+          key4.publicKey,
+        ],
+        direction: RelayDirection.outbox,
+        relayMinCountPerPubKey: 2,
+        onProgress: (stepName, count, total) {
+          if (count % 100 == 0 || (total - count) < 10) {
+            print("[PROGRESS] $stepName: $count/$total");
+          }
+        },
+      );
+      print("BEST ${relaySet.relaysMap.length} RELAYS:");
+      relaySet.relaysMap.forEach((url, pubKeyMappings) {
+        print("  $url => has ${pubKeyMappings.length} follows");
+      });
 
-        expect(relaySet.urls.contains(relay1.url), true);
-        expect(relaySet.urls.contains(relay2.url), true);
-        expect(relaySet.urls.contains(relay3.url), false);
-        expect(relaySet.urls.contains(relay4.url), true);
-        await ndk.destroy();
-      },
-    );
+      expect(relaySet.urls.contains(relay1.url), true);
+      expect(relaySet.urls.contains(relay2.url), true);
+      expect(relaySet.urls.contains(relay3.url), false);
+      expect(relaySet.urls.contains(relay4.url), true);
+      await ndk.destroy();
+    });
   });
   group("misc", () {
     // test('nwc info', () async {

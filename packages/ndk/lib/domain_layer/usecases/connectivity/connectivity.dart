@@ -1,5 +1,6 @@
-import '../../entities/relay_connectivity.dart';
-import '../relay_manager.dart';
+import 'package:ndk_core/domain_layer/entities/relay_connectivity.dart';
+import 'package:ndk_core/domain_layer/entities/relay_info.dart';
+import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
 
 /// get connectivity status \
 /// & update ndk about your application connectivity for faster reconnects
@@ -12,6 +13,11 @@ class Connectivy {
   /// a relay can hold several, so group by [RelayConnectivity.url] if needed
   Stream<List<RelayConnectivity>> get relayConnectivityChanges =>
       _relayManager.relayConnectivityChanges;
+
+  /// NIP-11 info of the relay at [url], fetched once and then cached \
+  /// returns null when the relay does not provide it
+  Future<RelayInfo?> getRelayInfo(String url) =>
+      _relayManager.getRelayInfo(url);
 
   /// forces all relays to reconnect \
   /// use this for faster reconnects based on your application/os connectivity \

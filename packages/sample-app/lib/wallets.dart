@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ndk_demo/l10n/app_localizations_context.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
 
@@ -77,7 +77,8 @@ class WalletsPageState extends State<WalletsPage> with WidgetsBindingObserver {
       body: NWallets(
         key: _walletsKey,
         ndkFlutter: ndkFlutter,
-        walletQrScannerBuilder: kIsWeb ||
+        walletQrScannerBuilder:
+            kIsWeb ||
                 defaultTargetPlatform == TargetPlatform.android ||
                 defaultTargetPlatform == TargetPlatform.iOS ||
                 defaultTargetPlatform == TargetPlatform.linux

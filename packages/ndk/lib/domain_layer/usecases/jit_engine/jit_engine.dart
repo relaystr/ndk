@@ -1,25 +1,34 @@
 import 'dart:async';
 
-import '../../../shared/helpers/relay_helper.dart';
-import '../../../shared/logger/logger.dart';
-import '../../entities/broadcast_response.dart';
-import '../../entities/broadcast_state.dart';
+import 'package:ndk_core/shared/helpers/relay_helper.dart';
+import 'package:ndk_core/shared/logger/logger.dart';
+import 'package:ndk_core/domain_layer/entities/broadcast_response.dart';
+import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
+
 import '../../entities/contact_list.dart';
-import '../../entities/global_state.dart';
+
+import 'package:ndk_core/domain_layer/entities/global_state.dart';
+
 import '../../entities/jit_engine_relay_connectivity_data.dart';
-import '../../entities/nip_01_event.dart';
-import '../../entities/read_write_marker.dart';
-import '../../entities/relay_connectivity.dart';
-import '../../entities/request_state.dart';
+
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/read_write_marker.dart';
+import 'package:ndk_core/domain_layer/entities/relay_connectivity.dart';
+import 'package:ndk_core/domain_layer/entities/request_state.dart';
+
 import '../../repositories/cache_manager.dart';
-import '../../repositories/event_signer.dart';
-import '../engines/network_engine.dart';
+
+import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
+import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
+
 import 'relay_jit_broadcast_strategies/relay_jit_broadcast_other_read.dart';
 import 'relay_jit_broadcast_strategies/relay_jit_broadcast_own.dart';
 import 'relay_jit_broadcast_strategies/relay_jit_broadcast_specific.dart';
 import 'relay_jit_request_strategies/relay_jit_blast_all_strategy.dart';
 import 'relay_jit_request_strategies/relay_jit_pubkey_strategy.dart';
-import '../relay_manager.dart';
+
+import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
+
 import 'relay_jit_request_strategies/relay_jit_specific_strategy.dart';
 
 /// Just In Time Network Engine
@@ -56,6 +65,20 @@ class JitEngine with Logger implements NetworkEngine {
   void handleRequest(RequestState requestState) async {
     await relayManagerLight.seedRelaysConnected;
 
+    // explicit relays get every filter: one none of them took must not end the
+    // request before the next ones are sent. Other strategies let it end early
+    final holdOpen = requestState.request.explicitRelays?.isNotEmpty ?? false;
+    if (holdOpen) relayManagerLight.beginPendingConnection(requestState);
+    try {
+      await _handleFilters(requestState);
+    } finally {
+      if (holdOpen) relayManagerLight.endPendingConnection(requestState);
+    }
+
+    requestState.closeIfNoRelays();
+  }
+
+  Future<void> _handleFilters(RequestState requestState) async {
     final ndkRequest = requestState.request;
 
     //clean ignore relays
@@ -143,8 +166,6 @@ class JitEngine with Logger implements NetworkEngine {
         closeOnEOSE: ndkRequest.closeOnEOSE,
       );
     }
-
-    requestState.closeIfNoRelays();
   }
 
   /// broadcasts given event using inbox/outbox (gossip) if explicit relays are given they are used instead
@@ -181,7 +202,7 @@ class JitEngine with Logger implements NetworkEngine {
           relayManager: relayManagerLight,
           cacheManager: cache,
           eventToPublish: workingNostrEvent,
-          auth: broadcastState.auth,
+          broadcastState: broadcastState,
         );
         broadcastState.closeIfNoRelays();
         return;
@@ -193,7 +214,7 @@ class JitEngine with Logger implements NetworkEngine {
         cacheManager: cache,
         relayManager: relayManagerLight,
         bootstrapRelays: bootstrapRelays,
-        auth: broadcastState.auth,
+        broadcastState: broadcastState,
       );
 
       // check if we need to publish to others inboxes
@@ -204,7 +225,7 @@ class JitEngine with Logger implements NetworkEngine {
           cacheManager: cache,
           relayManager: relayManagerLight,
           pubkeysOfInbox: workingNostrEvent.pTags,
-          auth: broadcastState.auth,
+          broadcastState: broadcastState,
         );
       }
       broadcastState.closeIfNoRelays();

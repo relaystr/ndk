@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Strips exception prefixes and noisy JSON bodies from error messages so they
 /// read cleanly in the UI.
@@ -18,9 +18,8 @@ String cleanCashuErrorMessage(String raw) {
     }
   }
   // mint API errors often embed a JSON body; prefer the `detail` field
-  final detailMatch = RegExp(
-    r'"detail"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"',
-  ).firstMatch(message);
+  final detailMatch = RegExp(r'"detail"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"')
+      .firstMatch(message);
   if (detailMatch != null) return detailMatch.group(1)!;
   return message;
 }

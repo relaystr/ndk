@@ -3,6 +3,140 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-03
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`ndk` - `v0.11.0-dev.3`](#ndk---v0110-dev3)
+ - [`ndk_drift` - `v0.2.1-dev.2`](#ndk_drift---v021-dev2)
+ - [`ndk_objectbox` - `v0.3.1-dev.2`](#ndk_objectbox---v031-dev2)
+ - [`ndk_sembast` - `v0.2.0-dev.0`](#ndk_sembast---v020-dev0)
+ - [`ndk_sqlite3` - `v0.1.1-dev.1`](#ndk_sqlite3---v011-dev1)
+
+Packages with other changes:
+
+ - [`ndk_flutter` - `v0.10.3-dev.3`](#ndk_flutter---v0103-dev3)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `ndk_flutter` - `v0.10.3-dev.3`
+
+---
+
+#### `ndk` - `v0.11.0-dev.3`
+
+ - **REFACTOR**: move the CLI into a new ndk_cli package.
+ - **FIX**: propagete explicit createdAt for the gift wrap event.
+ - **FIX**: allow createdAt override.
+ - **FIX**(nwc): raise default request timeout from 5s to 10s.
+ - **FIX**(nwc): treat preimage and fees_paid as optional in notifications.
+ - **FIX**(nwc): recognize lookup payment and BOLT12 extensions.
+ - **FEAT**: EphemeralGiftWrapEventKind.
+ - **FEAT**: add CacheManager.loadEventIdsWithCreatedAt for the NIP-77 local set (fixes #885).
+ - **BREAKING** **REFACTOR**: move Sembast out of ndk into ndk_sembast.
+ - **BREAKING** **FEAT**(nip05): key the NIP-05 cache by identifier and persist not found (fixes #838, fixes #936).
+ - **BREAKING** **FEAT**(connectivity): read the full NIP-11 document in RelayInfo.
+
+#### `ndk_drift` - `v0.2.1-dev.2`
+
+ - **PERF**(drift): evict in SQL instead of loading every event.
+ - **PERF**(drift): decide event visibility in SQL (fixes #934).
+ - **FEAT**: add CacheManager.loadEventIdsWithCreatedAt for the NIP-77 local set (fixes #885).
+ - **BREAKING** **FEAT**(nip05): key the NIP-05 cache by identifier and persist not found (fixes #838, fixes #936).
+
+#### `ndk_objectbox` - `v0.3.1-dev.2`
+
+ - **FEAT**: add CacheManager.loadEventIdsWithCreatedAt for the NIP-77 local set (fixes #885).
+ - **BREAKING** **FEAT**(nip05): key the NIP-05 cache by identifier and persist not found (fixes #838, fixes #936).
+
+#### `ndk_sembast` - `v0.2.0-dev.0`
+
+ - **BREAKING** **REFACTOR**: move Sembast out of ndk into ndk_sembast.
+
+#### `ndk_sqlite3` - `v0.1.1-dev.1`
+
+ - **FIX**(sqlite3): use Nip05.identifier in the local storage extensions.
+ - **FIX**(sqlite3): use a local copy of the storage extensions moved out of ndk.
+ - **FEAT**: add CacheManager.loadEventIdsWithCreatedAt for the NIP-77 local set (fixes #885).
+ - **BREAKING** **FEAT**(nip05): key the NIP-05 cache by identifier and persist not found (fixes #838, fixes #936).
+
+
+## 2026-10-28
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`ndk` - `v0.11.0-dev.2`](#ndk---v0110-dev2)
+
+Packages with other changes:
+
+ - [`ndk_flutter` - `v0.10.3-dev.2`](#ndk_flutter---v0103-dev2)
+ - [`ndk_objectbox` - `v0.3.1-dev.1`](#ndk_objectbox---v031-dev1)
+ - [`ndk_sqlite3` - `v0.1.1-dev.0`](#ndk_sqlite3---v011-dev0)
+ - [`ndk_drift` - `v0.2.1-dev.1`](#ndk_drift---v021-dev1)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `ndk_drift` - `v0.2.1-dev.1`
+
+---
+
+#### `ndk` - `v0.11.0-dev.2`
+
+ - **FIX**(nip49): bound decrypt logN and reject unknown key security bytes.
+ - **FIX**(requests): end requests on notSent relays only once no filter or relay is left to answer.
+ - **FIX**(relay-manager): give callers that join an in-flight connect its failure reason.
+ - **FIX**: abort pending HTTP requests on destroy instead of closing the shared client.
+ - **FIX**(transport): report why a connection failed instead of a timeout.
+ - **FIX**(nip65): merge the markers of a relay listed more than once.
+ - **FIX**: apply NdkConfig.logLevel before the use cases are built.
+ - **FIX**(nwc): treat null fees_paid as 0 and test its parsing.
+ - **FIX**(zaps): keep the signed id and hash the stored created_at.
+ - **FIX**(broadcast): skip unsignable retries and keep the retry pass going.
+ - **FIX**(broadcast): verify signer before marking event in flight.
+ - **FIX**: typo.
+ - **FIX**(zap_request): update id calculation.
+ - **FIX**(nip49): zero the derived key and scrypt buffers after use.
+ - **FIX**(lists): return private relays from Nip51List.privateRelays.
+ - **FIX**: objectbox unmutiable tag keys.
+ - **FIX**: store filter tags bare.
+ - **FIX**: close the HTTP client when Ndk is destroyed.
+ - **FEAT**(blossom): report upload refusals and add BUD-06 checkUpload.
+ - **FEAT**(connectivity): cache relay info and expose getRelayInfo.
+ - **FEAT**: add NIP-49 private key encryption and sample app page.
+ - **BREAKING** **REFACTOR**: fetch relay NIP-11 info only on demand.
+ - **BREAKING** **FIX**(broadcast): keep concurrent broadcasts of the same event apart.
+ - **BREAKING** **FIX**(nip77): replace the overall deadline with open and idle timeouts.
+ - **BREAKING** **FEAT**(requests): report the relays a request could not be sent to as notSent.
+
+#### `ndk_flutter` - `v0.10.3-dev.2`
+
+ - **FIX**(ndk_flutter): drop saveFile params deprecated by file_picker.
+ - **FIX**(ndk_flutter): hide signer app login button on web.
+
+#### `ndk_objectbox` - `v0.3.1-dev.1`
+
+ - **FIX**: objectbox case sensitive keys.
+
+#### `ndk_sqlite3` - `v0.1.1-dev.0`
+
+ - **REFACTOR**(sqlite3): move schema into a migrations folder.
+ - **PERF**(sqlite3): let tag filters drive single-kind queries.
+ - **FIX**(sqlite3): wait for locks held by other connections.
+ - **FEAT**(sqlite3): add ndk_sqlite3, a pure Dart SQLite cache manager.
+
+
 ## 2026-10-09
 
 ### Changes

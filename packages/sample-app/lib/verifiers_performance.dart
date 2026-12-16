@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
 
@@ -190,8 +190,9 @@ class _VerifiersPerformancePageState extends State<VerifiersPerformancePage> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed:
-                  hasPubkey && !_isGenerating ? _handleGenerateEvents : null,
+              onPressed: hasPubkey && !_isGenerating
+                  ? _handleGenerateEvents
+                  : null,
               child: _isGenerating
                   ? const SizedBox(
                       height: 20,

@@ -1,0 +1,32 @@
+name: ndk_cashu
+description: Cashu (NUT) wallet support for NDK (Nostr Development Kit) - Cashu mint discovery, minting, melting, sending and receiving ecash tokens.
+version: 0.1.0-dev.0
+homepage: https://github.com/relaystr/ndk
+repository: https://github.com/relaystr/ndk
+
+topics:
+  - nostr
+  - ndk
+  - cashu
+  - ecash
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+resolution: workspace
+
+dependencies:
+  ndk_core: ^0.1.0
+  bip32_keys: ^3.1.4
+  bip39_mnemonic: ^4.1.0
+  cbor: ^6.5.1
+  convert: ^3.1.2
+  crypto: ^3.0.7
+  pointycastle: ">=3.0.0 <5.0.0"
+  rxdart: ^0.28.0
+
+dev_dependencies:
+  lints: ^6.1.0
+  ndk: ^0.11.0-dev.3
+  http: ^1.6.0
+  test: any
