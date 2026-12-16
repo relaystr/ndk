@@ -70,10 +70,17 @@ lib/
   it depends on `domain` ports, never the reverse.
 - Composition happens **outside** the library (the `ndk` package) or in
   `ndk_core.dart`; use cases receive ports via constructor injection.
-- Enforcement: `analysis_options.yaml` (`depend_on_referenced_packages` + the
-  `lints/recommended` set) and a custom import-linting rule once adopted
-  (`import_lint` / `custom_lint`). Until then, treat layer crossings as a
-  blocking review-checklist item.
+- Enforcement: `test/architecture_test.dart`, run by `dart test` and the
+  `core-tests` CI job. It ranks `shared`/`config`/`src` <
+  `domain_layer/entities` < `domain_layer/repositories` <
+  `domain_layer/usecases` < `data_layer` < `ndk_core.dart`, and fails on an
+  import that points up that order, on an I/O package (`dart:io`,
+  `package:web`, `web_socket_channel`, `http`) imported from `domain_layer`,
+  and on an import cycle.
+- Known drift: the violations that predate the test are allowlisted at its
+  top. A new violation fails the test, and so does a listed one that is gone,
+  so the list only shrinks. The `entities` import rule and the `rxdart` limit
+  above are not checked yet.
 
 
 ## 4. Ports and adapters
@@ -149,7 +156,8 @@ proven.
 - `shared/nips`: spec-derived vectors (BIP-340, NIP-04/19/44/77) committed as
   fixtures.
 - Quality gate: `dart analyze` clean, tests green, coverage tracked by
-  `codecov.yml`; layer-import lint runs once wired in.
+  `codecov.yml`; `test/architecture_test.dart` guards the dependency rule
+  (§3).
 
 ## 9. Config & secrets
 

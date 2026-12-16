@@ -47,8 +47,8 @@ ndk_core.dart (public barrel)
 - `domain_layer` and `shared/` must not import `data_layer` or I/O packages;
   `data_layer` is the only layer allowed to. No horizontal imports — needing one
   is an architecture change: discuss it before coding.
-- The layer graph must stay acyclic. Verify with [lakos](https://pub.dev/packages/lakos)
-  (see Quality gates).
+- The layer graph must stay acyclic. `test/architecture_test.dart` enforces
+  the layer order and the absence of cycles (see Quality gates).
 
 ## Quality gates
 
@@ -56,18 +56,17 @@ ndk_core.dart (public barrel)
 - `dart analyze --fatal-infos --fatal-warnings` clean (or `melos run analyze`).
 - `dart test test` green (or `melos run test:dart`). New or changed behaviour
   ships with meaningful tests, not coverage padding; aim ≥85% on touched code.
-- **No dependency cycles** — verify the layer graph with
-  [lakos](https://pub.dev/packages/lakos): run
-  `dart run lakos --no-cycles-allowed .`; it must exit `0`. Exit `5` =
-  `DependencyCycleDetected`.
-  - ⚠️ **Never print or read the full lakos output.** The default Graphviz
-    `dot` graph can be enormous; dumping it floods the session. Trust the exit
-    code first.
-  - Only if it fails, write output to a file and extract the offending cycle
-    alone, e.g. `dart run lakos -f json --metrics -o /tmp/opencode/lakos.json .`
-    then read just `firstCycle`/metrics with a targeted query — never the whole
-    file.
-- Architecture import rule holds (see `plan/architecture.md` §3).
+- **Dependency rule and no cycles:** `test/architecture_test.dart` (part of
+  `dart test test` and the `core-tests` CI job) fails on an import that points
+  up a layer, on an I/O package imported from `domain_layer`, and on an import
+  cycle. Layer order, lowest first: `shared/` + `config/` + `src/`,
+  `domain_layer/entities`, `domain_layer/repositories`, `domain_layer/usecases`,
+  `data_layer/`, `ndk_core.dart` (see `plan/architecture.md` §3).
+  - The allowlists at the top of the test are the known drift. Never add an
+    entry to make a change pass: fix the import, or discuss the architecture
+    change first.
+  - When a change removes a violation, the test fails with "fixed, remove them
+    from the allowlist in this test": delete the entry in the same change.
 - Public API changes update the exports in `lib/ndk_core.dart` and the `ndk`
   re-export.
 
