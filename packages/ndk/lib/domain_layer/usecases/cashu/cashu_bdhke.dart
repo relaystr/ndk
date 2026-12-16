@@ -1,9 +1,9 @@
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
 
 import '../../../shared/logger/logger.dart';
+import '../../../shared/nips/nip01/helpers.dart';
 
 import '../../entities/cashu/cashu_keyset.dart';
 import '../../entities/cashu/cashu_blinded_message.dart';
@@ -18,11 +18,6 @@ import 'cashu_tools.dart';
 typedef BlindMessageResult = (String blindedMessageHex, BigInt r);
 
 class CashuBdhke {
-  static final BigInt _secp256k1N = BigInt.parse(
-    'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141',
-    radix: 16,
-  );
-
   static Future<List<CashuBlindedMessageItem>> createBlindedMsgForAmounts({
     required String keysetId,
     required List<int> amounts,
@@ -94,6 +89,10 @@ class CashuBdhke {
 
     r ??= _randomBlindingFactor();
 
+    if (r <= BigInt.zero || r >= CashuTools.secp256k1N) {
+      throw ArgumentError.value(r, 'r', 'Must be in the range 1..n-1');
+    }
+
     // Use fast multiplication (10-20x faster!)
     final rG = CashuTools.fastGMultiply(r);
     final ECPoint? blindedMessage = Y + rG;
@@ -111,13 +110,9 @@ class CashuBdhke {
   /// Samples 256-bit candidates from a secure random source and rejects zero
   /// or candidates greater than or equal to the secp256k1 curve order.
   static BigInt _randomBlindingFactor() {
-    final random = Random.secure();
     while (true) {
-      var candidate = BigInt.zero;
-      for (var i = 0; i < 32; i++) {
-        candidate = (candidate << 8) | BigInt.from(random.nextInt(256));
-      }
-      if (candidate > BigInt.zero && candidate < _secp256k1N) {
+      final candidate = BigInt.parse(Helpers.getSecureRandomHex(32), radix: 16);
+      if (candidate > BigInt.zero && candidate < CashuTools.secp256k1N) {
         return candidate;
       }
     }
