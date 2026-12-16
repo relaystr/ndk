@@ -473,11 +473,11 @@ class SqliteCacheManager extends WalletsRepo implements CacheManager {
             insertTag.execute([
               event.id,
               tag[0],
-              tag.length > 1 ? tag[1].trim().toLowerCase() : null,
+              tag.length > 1 ? tag[1] : null,
             ]);
           }
           if (event.kind != Deletion.kKind) continue;
-          // the same normalization as EventCacheStateRecord._findDeletingEvent
+          // matches the comparison in EventCacheStateRecord._findDeletingEvent
           for (final tag in event.tags) {
             if (tag.length < 2) continue;
             if (tag[0] == 'e') {
@@ -485,7 +485,7 @@ class SqliteCacheManager extends WalletsRepo implements CacheManager {
                 event.id,
                 event.pubKey,
                 event.createdAt,
-                tag[1].trim().toLowerCase(),
+                tag[1],
                 null,
               ]);
             } else if (tag[0] == 'a') {

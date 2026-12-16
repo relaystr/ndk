@@ -18,7 +18,7 @@ void insertEventIndex(Batch batch, NdkCacheDatabase db, Nip01Event event) {
         EventTagsCompanion.insert(
           eventId: event.id,
           name: tag[0],
-          value: Value(tag.length > 1 ? tag[1].trim().toLowerCase() : null),
+          value: Value(tag.length > 1 ? tag[1] : null),
         ),
   ]);
   if (event.kind != Deletion.kKind) return;
@@ -36,11 +36,11 @@ void insertEventIndex(Batch batch, NdkCacheDatabase db, Nip01Event event) {
     );
   }
 
-  // the same normalization as EventCacheStateRecord._findDeletingEvent
+  // matches the comparison in EventCacheStateRecord._findDeletingEvent
   for (final tag in event.tags) {
     if (tag.length < 2) continue;
     if (tag[0] == 'e') {
-      addTarget(eventId: tag[1].trim().toLowerCase());
+      addTarget(eventId: tag[1]);
     } else if (tag[0] == 'a') {
       final conflictKey = EventCacheStateRecord.normalizeConflictKey(tag[1]);
       if (conflictKey != null) addTarget(conflictKey: conflictKey);

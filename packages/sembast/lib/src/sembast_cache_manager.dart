@@ -630,9 +630,7 @@ class SembastCacheManager extends CacheManager {
             return true;
           }
 
-          return tagValues.any(
-            (value) => eventTags.contains(value.toLowerCase()),
-          );
+          return tagValues.any((value) => eventTags.contains(value));
         });
       }).toList();
     }
@@ -843,9 +841,7 @@ class SembastCacheManager extends CacheManager {
             return true;
           }
 
-          return tagValues.any(
-            (value) => eventTags.contains(value.toLowerCase()),
-          );
+          return tagValues.any((value) => eventTags.contains(value));
         });
       }).toList();
 

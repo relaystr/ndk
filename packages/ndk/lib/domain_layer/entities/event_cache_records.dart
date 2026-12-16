@@ -513,9 +513,6 @@ class EventCacheStateRecord {
   }
 
   /// Whether [deletion] covers [conflictKey] through one of its `a` tags.
-  ///
-  /// Reads the tags directly because [Nip01Event.getTags] trims and lowercases
-  /// values, which would drop bytes of the d-tag carried by the coordinate.
   static bool deletionCoversConflictKey(
     Nip01Event deletion,
     String conflictKey,
@@ -633,7 +630,7 @@ class EventCacheStateRecord {
 
     for (final event in deletionEvents) {
       if (event.pubKey != target.pubKey) continue;
-      if (event.getTags('e').contains(target.id.toLowerCase())) {
+      if (event.getTags('e').contains(target.id)) {
         return event;
       }
       if (replaceableConflictKey != null &&

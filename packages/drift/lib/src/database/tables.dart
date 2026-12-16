@@ -34,7 +34,7 @@ class Events extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Table for storing event tags, values trimmed and lowercased
+/// Table for storing event tags, values matched byte for byte
 @TableIndex(name: 'event_tags_name_value', columns: {#name, #value, #eventId})
 @TableIndex(name: 'event_tags_event_id', columns: {#eventId})
 @DataClassName('DbEventTag')

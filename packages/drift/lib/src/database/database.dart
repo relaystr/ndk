@@ -44,7 +44,7 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
   NdkCacheDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration {
@@ -126,6 +126,14 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
             await m.deleteTable('filter_fetched_range_records');
           }
         }
+        if (from < 12) {
+          // Tag values are matched byte for byte since #812, so the folded
+          // event_tags the previous schema wrote are rebuilt from tags_json.
+          await transaction(() async {
+            await customStatement('DELETE FROM event_tags');
+            await _backfillEventTags();
+          });
+        }
       },
       // event_tags and deletion_targets follow their event through ON DELETE
       // CASCADE
@@ -164,6 +172,35 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
             where: (t) => t.id.equals(event.id),
           );
           insertEventIndex(batch, this, event);
+        }
+      });
+      after = rows.last.read<String>('id');
+    }
+  }
+
+  /// Rewrites every `event_tags` row from the events' own tags, dropping the
+  /// trimmed and lowercased values older schemas wrote (#812).
+  Future<void> _backfillEventTags() async {
+    var after = '';
+    while (true) {
+      final rows = await customSelect(
+        'SELECT id, tags_json FROM events WHERE id > ? ORDER BY id LIMIT 500',
+        variables: [Variable.withString(after)],
+      ).get();
+      if (rows.isEmpty) return;
+      await batch((batch) {
+        for (final row in rows) {
+          final eventId = row.read<String>('id');
+          final tags = _decodeTagList(row.read<String>('tags_json'));
+          batch.insertAll(eventTags, [
+            for (final tag in tags)
+              if (tag.isNotEmpty)
+                EventTagsCompanion.insert(
+                  eventId: eventId,
+                  name: tag[0],
+                  value: Value(tag.length > 1 ? tag[1] : null),
+                ),
+          ]);
         }
       });
       after = rows.last.read<String>('id');
