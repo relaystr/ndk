@@ -70,6 +70,21 @@ void main() {
       expect(signer.canSign(), isTrue);
     });
 
+    test('defaults eventSignerFactory to Bip340 when omitted', () {
+      final defaultSigner = Nip46EventSigner(
+        connection: connection,
+        requests: ndk.requests,
+        broadcast: ndk.broadcast,
+      );
+      addTearDown(defaultSigner.dispose);
+
+      expect(defaultSigner.eventSignerFactory, isA<Bip340EventSignerFactory>());
+      expect(
+        defaultSigner.localEventSigner.getPublicKey(),
+        Bip340.getPublicKey(connection.privateKey),
+      );
+    });
+
     test('sign should request remote signing and update event', () async {
       final event = Nip01Event(
         pubKey: MockRelay

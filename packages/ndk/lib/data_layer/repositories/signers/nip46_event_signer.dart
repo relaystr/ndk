@@ -47,7 +47,9 @@ class Nip46EventSigner with ConcurrencyLimiterMixin implements EventSigner {
     required this.broadcast,
     this.authCallback,
     this.cachedPublicKey,
-    required this.eventSignerFactory,
+
+    /// use a platform signer form NdkConfig.eventSignerFactory for best performance on all platforms.
+    this.eventSignerFactory = const Bip340EventSignerFactory(),
     this.maxConcurrentRequests = defaultMaxConcurrentRequests,
   }) : assert(maxConcurrentRequests > 0, 'maxConcurrentRequests must be > 0') {
     final privKey = connection.privateKey;
