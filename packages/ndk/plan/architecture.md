@@ -57,9 +57,9 @@ lib/
   adapters themselves.
 - `shared/` is internal primitives only — no third-party I/O packages. Pure
   functions over `entities` are explicitly allowed (per the architecture ADR).
-- Enforcement: `analysis_options.yaml` (`flutter_lints`). There is **no lakos
-  cycle gate yet** (unlike `ndk_core`); treat layer crossings as a blocking
-  review-checklist item.
+- Enforcement: `analysis_options.yaml` (`flutter_lints`). There is **no
+  import-rule test yet** (unlike `ndk_core`'s `test/architecture_test.dart`);
+  treat layer crossings as a blocking review-checklist item.
 
 ## 4. Ports and adapters
 
