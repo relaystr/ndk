@@ -87,10 +87,18 @@ void main() {
     expect(
       (await cacheManager.loadEvents(
         tags: {
-          't': ['nostr'],
+          't': ['Nostr'],
         },
       )).map((e) => e.id),
       [note.id],
+    );
+    expect(
+      await cacheManager.loadEvents(
+        tags: {
+          't': ['nostr'],
+        },
+      ),
+      isEmpty,
     );
     expect(
       {

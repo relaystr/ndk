@@ -112,7 +112,8 @@ class Nip01Event {
     return getFirstTag("e");
   }
 
-  /// return all tags that match given `tag` e.g. 'p'
+  /// Returns every value of the `tag` tags, byte for byte as the event carries
+  /// them, the way a relay matches them.
   List<String> getTags(String tag) {
     List<String> foundTags = [];
     for (final e in tags) {
@@ -121,16 +122,17 @@ class Nip01Event {
         final value = e[1];
 
         if (key == tag) {
-          foundTags.add(value.toString().trim().toLowerCase());
+          foundTags.add(value);
         }
       }
     }
     return foundTags;
   }
 
-  /// return all `t` tags in event
+  /// Returns all `t` tags, lowercased: NIP-24 mandates a lowercase hashtag
+  /// value, so a producer that broke that rule still matches.
   List<String> get tTags {
-    return getTags("t");
+    return [for (final tag in getTags("t")) tag.trim().toLowerCase()];
   }
 
   /// return all `p` tags in event
@@ -148,7 +150,7 @@ class Nip01Event {
         final marker = tag[3];
 
         if (key == "e" && marker == "reply") {
-          replyIds.add(value.toString().trim().toLowerCase());
+          replyIds.add(value);
         }
       }
     }

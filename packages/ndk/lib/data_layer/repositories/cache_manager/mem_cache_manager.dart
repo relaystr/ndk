@@ -726,11 +726,7 @@ class MemCacheManager implements CacheManager {
             return true;
           }
 
-          return tagValues.any(
-            (value) =>
-                eventTagValues.contains(value) ||
-                eventTagValues.contains(value.toLowerCase()),
-          );
+          return tagValues.any((value) => eventTagValues.contains(value));
         });
         if (!matchesTags) {
           continue;

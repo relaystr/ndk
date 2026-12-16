@@ -34,7 +34,7 @@ class SqlWhere {
 
 /// Filters on the `events` table aliased `e`, with the same semantics as the
 /// other NDK cache backends: empty lists are ignored and tag values compare
-/// trimmed and lowercased.
+/// byte for byte, the way a relay matches them.
 SqlWhere eventFilter({
   List<String>? ids,
   List<String>? pubKeys,
@@ -65,7 +65,7 @@ SqlWhere eventFilter({
       where.add(
         'e.id IN (SELECT event_id FROM event_tags '
         'WHERE name = ? AND value IN $jsonArray)',
-        [name, jsonEncode(value.map((v) => v.toLowerCase()).toList())],
+        [name, jsonEncode(value)],
       );
     }
   }

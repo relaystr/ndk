@@ -50,7 +50,7 @@ class DbNip01Event {
   List<String> tagsPacked = [];
 
   /// Searchable tag index: ["p:abc", "e:def", "t:nostr"]
-  /// Stores "key:normalizedValue" pairs for querying by tag.
+  /// Stores "key:value" pairs, byte for byte, for querying by tag.
   //@Index()
   @Property()
   List<String> tagsIndex = [];
@@ -70,7 +70,7 @@ class DbNip01Event {
     tagsIndex = [
       for (final tag in value)
         if (tag.length >= 2 && tag[0].isNotEmpty && tag[1].isNotEmpty)
-          '${tag[0]}:${tag[1].trim().toLowerCase()}',
+          '${tag[0]}:${tag[1]}',
     ];
   }
 
@@ -96,12 +96,13 @@ class DbNip01Event {
   static List<String> getTagValues(List<List<String>> list, String tagKey) {
     return [
       for (final tag in list)
-        if (tag.isNotEmpty && tag[0] == tagKey && tag.length >= 2)
-          tag[1].trim().toLowerCase(),
+        if (tag.isNotEmpty && tag[0] == tagKey && tag.length >= 2) tag[1],
     ];
   }
 
-  List<String> get tTags => getTagValues(tags, "t");
+  List<String> get tTags => [
+    for (final tag in getTagValues(tags, "t")) tag.trim().toLowerCase(),
+  ];
 
   List<String> get pTags => getTagValues(tags, "p");
 
@@ -111,7 +112,7 @@ class DbNip01Event {
           tag[0] == "e" &&
           tag.length >= 4 &&
           tag[3] == "reply")
-        tag[1].trim().toLowerCase(),
+        tag[1],
   ];
 
   String? getDtag() {

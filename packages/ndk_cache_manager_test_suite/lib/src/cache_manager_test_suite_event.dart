@@ -246,6 +246,78 @@ void _runEventTests(
     expect(lowerLoaded.map((e) => e.id), [parentTagged.id]);
   });
 
+  test('loadEvents tag values are case-sensitive', () async {
+    final cacheManager = getCacheManager();
+    await cacheManager.removeAllEvents();
+
+    final upper = Nip01Event(
+      pubKey: 'pubkey_tag_value_case',
+      kind: 30023,
+      tags: [
+        ['d', 'Article-A'],
+      ],
+      content: 'upper',
+      createdAt: 1234567890,
+    );
+    final lower = Nip01Event(
+      pubKey: 'pubkey_tag_value_case',
+      kind: 30023,
+      tags: [
+        ['d', 'article-a'],
+      ],
+      content: 'lower',
+      createdAt: 1234567891,
+    );
+    await cacheManager.saveEvents([upper, lower]);
+
+    final upperLoaded = await cacheManager.loadEvents(
+      tags: {
+        'd': ['Article-A'],
+      },
+    );
+    final lowerLoaded = await cacheManager.loadEvents(
+      tags: {
+        'd': ['article-a'],
+      },
+    );
+
+    expect(upperLoaded.map((e) => e.id), [upper.id]);
+    expect(lowerLoaded.map((e) => e.id), [lower.id]);
+  });
+
+  test('loadEvents tag values keep whitespace', () async {
+    final cacheManager = getCacheManager();
+    await cacheManager.removeAllEvents();
+
+    final padded = Nip01Event(
+      pubKey: 'pubkey_tag_value_space',
+      kind: 30023,
+      tags: [
+        ['d', 'article '],
+      ],
+      content: 'padded',
+      createdAt: 1234567890,
+    );
+    final unpadded = Nip01Event(
+      pubKey: 'pubkey_tag_value_space',
+      kind: 30023,
+      tags: [
+        ['d', 'article'],
+      ],
+      content: 'unpadded',
+      createdAt: 1234567891,
+    );
+    await cacheManager.saveEvents([padded, unpadded]);
+
+    final paddedLoaded = await cacheManager.loadEvents(
+      tags: {
+        'd': ['article '],
+      },
+    );
+
+    expect(paddedLoaded.map((e) => e.id), [padded.id]);
+  });
+
   test('loadEvents with time range filters', () async {
     final cacheManager = getCacheManager();
     await cacheManager.removeAllEvents();

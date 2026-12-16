@@ -32,6 +32,8 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   static const String _relayDeliveryTargetKeyPrefix = 'relay_delivery_target:';
   static const String _decryptedEventPayloadKeyPrefix =
       'decrypted_event_payload:';
+  static const String _tagIndexVersionKey = 'tag_index_version';
+  static const int _tagIndexVersion = 1;
 
   final Completer _initCompleter = Completer();
   Future get dbRdy => _initCompleter.future;
@@ -69,6 +71,7 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
       }
 
       _objectBox = objectbox;
+      _rebuildTagIndexIfNeeded();
       _initCompleter.complete();
     } catch (e, st) {
       _initCompleter.completeError(e, st);
@@ -77,6 +80,29 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
 
   close() async {
     _objectBox.store.close();
+  }
+
+  /// Rewrites the persisted tag index of every stored event once, so values
+  /// written by an older build (trimmed and lowercased) become byte exact.
+  void _rebuildTagIndexIfNeeded() {
+    if (_getKeyValue(_tagIndexVersionKey) == '$_tagIndexVersion') return;
+    final box = _objectBox.store.box<DbNip01Event>();
+    const pageSize = 500;
+    var offset = 0;
+    while (true) {
+      final query = (box.query()..order(DbNip01Event_.dbId)).build();
+      query.offset = offset;
+      query.limit = pageSize;
+      final events = query.find();
+      query.close();
+      if (events.isEmpty) break;
+      for (final event in events) {
+        event.tags = event.tags;
+      }
+      box.putMany(events);
+      offset += events.length;
+    }
+    _upsertKeyValue(_tagIndexVersionKey, '$_tagIndexVersion');
   }
 
   @override
@@ -618,10 +644,7 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
       for (final entry in tags.entries) {
         // Tag keys are case-sensitive (NIP-22 'A' vs 'a')
         final key = entry.key.trim();
-        final values = entry.value
-            .map((v) => v.trim().toLowerCase())
-            .where((v) => v.isNotEmpty)
-            .toSet();
+        final values = entry.value.where((v) => v.isNotEmpty).toSet();
         if (key.isEmpty || values.isEmpty) return [];
         Condition<DbNip01Event>? tagCondition;
         for (final value in values) {
@@ -1162,10 +1185,7 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
     for (final entry in tags.entries) {
       // Tag keys are case-sensitive (NIP-22 'A' vs 'a')
       final key = entry.key.trim();
-      final values = entry.value
-          .map((v) => v.trim().toLowerCase())
-          .where((v) => v.isNotEmpty)
-          .toList();
+      final values = entry.value.where((v) => v.isNotEmpty).toList();
 
       if (key.isEmpty || values.isEmpty) {
         return <int>{};

@@ -207,14 +207,14 @@ class EventVisibilityResolver {
     for (final entry in replacementGroups.entries) {
       final (author, kind) = entry.key;
       final dTags = entry.value;
-      // Missing and empty d-tags share a conflict domain. A tag filter cannot
-      // find missing tags. ObjectBox also drops whitespace-only index values,
-      // so those uncommon coordinates require an author/kind read as well.
+      // Missing and empty d-tags share a conflict domain, and a tag filter
+      // cannot find a missing tag, so those coordinates need an author/kind
+      // read instead. A whitespace-only d-tag is a real value and stays on the
+      // tag path.
       final useTagFilter =
           EventKindClassification.isParameterizedReplaceableKind(kind) &&
-          dTags.every((value) => value.trim().isNotEmpty);
-      // backends store tag values trimmed, an untrimmed filter matches nothing
-      final values = dTags.map((value) => value.trim()).toSet().toList();
+          dTags.every((value) => value.isNotEmpty);
+      final values = dTags.toSet().toList();
       final batchSize = useTagFilter ? _tagBatchSize : values.length;
       for (var start = 0; start < values.length; start += batchSize) {
         final end = (start + batchSize).clamp(0, values.length);
@@ -224,8 +224,8 @@ class EventVisibilityResolver {
           tags: useTagFilter ? {'d': values.sublist(start, end)} : null,
         );
         for (final event in context) {
-          // The tag index can match a later d-tag or a case/space-normalized
-          // value. NIP-01 coordinates use the exact first d-tag instead.
+          // The tag index can match a later d-tag. NIP-01 coordinates use the
+          // exact first d-tag instead.
           if (conflictKeys.contains(
             EventCacheStateRecord.conflictKeyFor(event),
           )) {
