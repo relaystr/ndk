@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 
 const _selfPackage = 'package:ndk_core/';
@@ -42,35 +44,32 @@ const _knownDomainIoImports = {
   'domain_layer/entities/relay_info.dart -> package:http/http.dart',
 };
 
-const _knownCycles = [
-  [
-    'data_layer/models/nip_01_event_model.dart',
-    'domain_layer/entities/nip_01_event.dart',
-    'domain_layer/entities/nip_01_utils.dart',
-    'shared/nips/nip13/nip13.dart',
-  ],
-  [
-    'data_layer/repositories/relay_info_http_impl.dart',
-    'domain_layer/entities/relay_info.dart',
-    'domain_layer/repositories/relay_info_repo.dart',
-  ],
-  [
-    'domain_layer/entities/ndk_request.dart',
-    'domain_layer/entities/relay_set.dart',
-    'domain_layer/entities/request_state.dart',
-  ],
-  [
-    'src/web_socket_client/src/backoff/binary_exponential_backoff.dart',
-    'src/web_socket_client/src/backoff/constant_backoff.dart',
-    'src/web_socket_client/src/backoff/linear_backoff.dart',
-    'src/web_socket_client/src/connection.dart',
-    'src/web_socket_client/src/web_socket.dart',
-    'src/web_socket_client/web_socket_client.dart',
-  ],
-];
-
-final _directive = RegExp(r'^(?:import|export)\b[^;]*;', multiLine: true);
-final _quoted = RegExp(r'''['"]([^'"]+)['"]''');
+const _knownCyclicImports = {
+  'data_layer/models/nip_01_event_model.dart -> domain_layer/entities/nip_01_event.dart',
+  'data_layer/repositories/relay_info_http_impl.dart -> domain_layer/entities/relay_info.dart',
+  'data_layer/repositories/relay_info_http_impl.dart -> domain_layer/repositories/relay_info_repo.dart',
+  'domain_layer/entities/ndk_request.dart -> domain_layer/entities/relay_set.dart',
+  'domain_layer/entities/nip_01_event.dart -> domain_layer/entities/nip_01_utils.dart',
+  'domain_layer/entities/nip_01_utils.dart -> data_layer/models/nip_01_event_model.dart',
+  'domain_layer/entities/nip_01_utils.dart -> domain_layer/entities/nip_01_event.dart',
+  'domain_layer/entities/nip_01_utils.dart -> shared/nips/nip13/nip13.dart',
+  'domain_layer/entities/relay_info.dart -> data_layer/repositories/relay_info_http_impl.dart',
+  'domain_layer/entities/relay_set.dart -> domain_layer/entities/request_state.dart',
+  'domain_layer/entities/request_state.dart -> domain_layer/entities/ndk_request.dart',
+  'domain_layer/repositories/relay_info_repo.dart -> domain_layer/entities/relay_info.dart',
+  'shared/nips/nip13/nip13.dart -> domain_layer/entities/nip_01_event.dart',
+  'src/web_socket_client/src/backoff/binary_exponential_backoff.dart -> src/web_socket_client/web_socket_client.dart',
+  'src/web_socket_client/src/backoff/constant_backoff.dart -> src/web_socket_client/web_socket_client.dart',
+  'src/web_socket_client/src/backoff/linear_backoff.dart -> src/web_socket_client/web_socket_client.dart',
+  'src/web_socket_client/src/connection.dart -> src/web_socket_client/web_socket_client.dart',
+  'src/web_socket_client/src/web_socket.dart -> src/web_socket_client/src/connection.dart',
+  'src/web_socket_client/src/web_socket.dart -> src/web_socket_client/web_socket_client.dart',
+  'src/web_socket_client/web_socket_client.dart -> src/web_socket_client/src/backoff/binary_exponential_backoff.dart',
+  'src/web_socket_client/web_socket_client.dart -> src/web_socket_client/src/backoff/constant_backoff.dart',
+  'src/web_socket_client/web_socket_client.dart -> src/web_socket_client/src/backoff/linear_backoff.dart',
+  'src/web_socket_client/web_socket_client.dart -> src/web_socket_client/src/connection.dart',
+  'src/web_socket_client/web_socket_client.dart -> src/web_socket_client/src/web_socket.dart',
+};
 
 void main() {
   final directives = _readDirectives(_libDirectory());
@@ -104,9 +103,32 @@ void main() {
   });
 
   test('imports form no cycle', () {
-    _expectAllowlisted(
-      {for (final cycle in _cycles(graph)) _cycleKey(cycle)},
-      {for (final cycle in _knownCycles) _cycleKey(cycle)},
+    _expectAllowlisted(_cyclicImports(graph), _knownCyclicImports);
+  });
+
+  test('only directive URIs are read', () {
+    const source = """
+import 'a.dart' if (dart.library.io) 'b.dart';
+export 'c.dart' show C;
+
+const text = '''
+import 'string.dart';
+''';
+/*
+import 'comment.dart';
+*/
+""";
+    expect(_directiveUris(source), ['a.dart', 'b.dart', 'c.dart']);
+  });
+
+  test('every import inside a cycle counts', () {
+    expect(
+      _cyclicImports({
+        'a': {'b'},
+        'b': {'a', 'c'},
+        'c': {'a', 'd'},
+      }),
+      {'a -> b', 'b -> a', 'b -> c', 'c -> a'},
     );
   });
 }
@@ -124,12 +146,20 @@ Directory _libDirectory() {
 Map<String, List<String>> _readDirectives(Directory lib) => {
   for (final file in lib.listSync(recursive: true).whereType<File>())
     if (file.path.endsWith('.dart'))
-      file.uri.path.substring(lib.uri.path.length): [
-        for (final directive in _directive.allMatches(file.readAsStringSync()))
-          for (final quoted in _quoted.allMatches(directive.group(0) ?? ''))
-            ?quoted.group(1),
-      ],
+      file.uri.path.substring(lib.uri.path.length): _directiveUris(
+        file.readAsStringSync(),
+      ),
 };
+
+List<String> _directiveUris(String source) => [
+  for (final directive in parseString(
+    content: source,
+  ).unit.directives.whereType<NamespaceDirective>()) ...[
+    ?directive.uri.stringValue,
+    for (final configuration in directive.configurations)
+      ?configuration.uri.stringValue,
+  ],
+];
 
 String? _resolve(String from, String uri) {
   if (uri.startsWith(_selfPackage)) return uri.substring(_selfPackage.length);
@@ -188,8 +218,12 @@ List<Set<String>> _cycles(Map<String, Set<String>> graph) {
   return cycles;
 }
 
-String _cycleKey(Iterable<String> libraries) =>
-    (libraries.toList()..sort()).join(', ');
+Set<String> _cyclicImports(Map<String, Set<String>> graph) => {
+  for (final cycle in _cycles(graph))
+    for (final from in cycle)
+      for (final to in graph[from] ?? const <String>{})
+        if (cycle.contains(to)) '$from -> $to',
+};
 
 void _expectAllowlisted(Set<String> found, Set<String> allowlist) {
   expect(found.difference(allowlist), isEmpty, reason: 'new violations');
