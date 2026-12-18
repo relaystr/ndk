@@ -43,7 +43,6 @@ class RelayJitBroadcastSpecificRelaysStrategy {
         final relay = await relayManager.connectionForBroadcast(
           relayUrl,
           broadcastState.auth,
-          connectTimeout: 1,
           pausing: broadcastState,
         );
         if (relay == null) {
