@@ -72,42 +72,48 @@ const _knownCyclicImports = {
 };
 
 void main() {
-  final directives = _readDirectives(_libDirectory());
-  final graph = {
-    for (final MapEntry(key: from, value: uris) in directives.entries)
-      from: {for (final uri in uris) ?_resolve(from, uri)},
-  };
-
-  test('every library sits in a layer', () {
-    expect(directives.keys.where((path) => _layerRank(path) == null), isEmpty);
-  });
-
-  test('imports only point down the layers', () {
-    final upward = {
-      for (final MapEntry(key: from, value: targets) in graph.entries)
-        for (final target in targets)
-          if ((_layerRank(target) ?? 0) > (_layerRank(from) ?? 0))
-            '$from -> $target',
-    };
-    _expectAllowlisted(upward, _knownUpwardImports);
-  });
-
-  test('the domain imports no I/O library', () {
-    final io = {
+  group('ndk_core dependency rule', () {
+    final directives = _readDirectives(_libDirectory());
+    final graph = {
       for (final MapEntry(key: from, value: uris) in directives.entries)
-        if (from.startsWith('domain_layer/'))
-          for (final uri in uris)
-            if (_ioLibraries.any(uri.startsWith)) '$from -> $uri',
+        from: {for (final uri in uris) ?_resolve(from, uri)},
     };
-    _expectAllowlisted(io, _knownDomainIoImports);
+
+    test('every library sits in a layer', () {
+      expect(
+        directives.keys.where((path) => _layerRank(path) == null),
+        isEmpty,
+      );
+    });
+
+    test('imports only point down the layers', () {
+      final upward = {
+        for (final MapEntry(key: from, value: targets) in graph.entries)
+          for (final target in targets)
+            if ((_layerRank(target) ?? 0) > (_layerRank(from) ?? 0))
+              '$from -> $target',
+      };
+      _expectAllowlisted(upward, _knownUpwardImports);
+    });
+
+    test('the domain imports no I/O library', () {
+      final io = {
+        for (final MapEntry(key: from, value: uris) in directives.entries)
+          if (from.startsWith('domain_layer/'))
+            for (final uri in uris)
+              if (_ioLibraries.any(uri.startsWith)) '$from -> $uri',
+      };
+      _expectAllowlisted(io, _knownDomainIoImports);
+    });
+
+    test('imports form no cycle', () {
+      _expectAllowlisted(_cyclicImports(graph), _knownCyclicImports);
+    });
   });
 
-  test('imports form no cycle', () {
-    _expectAllowlisted(_cyclicImports(graph), _knownCyclicImports);
-  });
-
-  test('only directive URIs are read', () {
-    const source = """
+  group('dependency rule checker', () {
+    test('only directive URIs are read', () {
+      const source = """
 import 'a.dart' if (dart.library.io) 'b.dart';
 export 'c.dart' show C;
 
@@ -118,18 +124,19 @@ import 'string.dart';
 import 'comment.dart';
 */
 """;
-    expect(_directiveUris(source), ['a.dart', 'b.dart', 'c.dart']);
-  });
+      expect(_directiveUris(source), ['a.dart', 'b.dart', 'c.dart']);
+    });
 
-  test('every import inside a cycle counts', () {
-    expect(
-      _cyclicImports({
-        'a': {'b'},
-        'b': {'a', 'c'},
-        'c': {'a', 'd'},
-      }),
-      {'a -> b', 'b -> a', 'b -> c', 'c -> a'},
-    );
+    test('every import inside a cycle counts', () {
+      expect(
+        _cyclicImports({
+          'a': {'b'},
+          'b': {'a', 'c'},
+          'c': {'a', 'd'},
+        }),
+        {'a -> b', 'b -> a', 'b -> c', 'c -> a'},
+      );
+    });
   });
 }
 
