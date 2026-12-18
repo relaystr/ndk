@@ -9,6 +9,7 @@ import 'package:bip32_keys/bip32_keys.dart';
 import '../../../domain_layer/repositories/cashu_key_derivation.dart';
 import '../../../domain_layer/usecases/cashu/cashu_keypair.dart';
 import '../../../domain_layer/usecases/cashu/cashu_seed.dart';
+import '../../../domain_layer/usecases/cashu/cashu_tools.dart';
 
 enum DerivationType {
   secret(0),
@@ -24,10 +25,9 @@ class DartCashuKeyDerivation implements CashuKeyDerivation {
   static const int derivationPurpose = 129372;
   static const int derivationCoinType = 0;
 
-  static final BigInt secp256k1N = BigInt.parse(
-    'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141',
-    radix: 16,
-  );
+  /// Order `n` of the secp256k1 group, shared with [CashuTools] so the constant
+  /// is defined in a single place.
+  static final BigInt secp256k1N = CashuTools.secp256k1N;
 
   DartCashuKeyDerivation();
 
