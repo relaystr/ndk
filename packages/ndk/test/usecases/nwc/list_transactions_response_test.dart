@@ -96,5 +96,28 @@ void main() {
 
       expect(transaction.zapperPubKey, isNull);
     });
+
+    test('keeps a transaction without invoice and payment hash', () {
+      final response = ListTransactionsResponse.deserialize({
+        'result_type': 'list_transactions',
+        'result': {
+          'transactions': [
+            {'type': 'incoming', 'amount': 1000, 'created_at': 1},
+            {
+              'type': 'outgoing',
+              'payment_hash': 'hash',
+              'amount': 2000,
+              'created_at': 2,
+            },
+          ],
+        },
+      });
+
+      expect(response.transactions.map((t) => t.paymentHash), [null, 'hash']);
+      expect(response.transactions.map((t) => t.id), [
+        'incoming-1-1000',
+        'hash',
+      ]);
+    });
   });
 }

@@ -366,54 +366,49 @@ class Nwc {
   Future<void> _onLegacyNotification(
     Nip01Event event,
     NwcConnection connection,
-  ) async {
-    if (event.content != "") {
-      var decrypted = Nip04.decrypt(
-        connection.uri.secret,
-        connection.uri.walletPubkey,
-        event.content,
-      );
-      Map<String, dynamic> data;
-      data = json.decode(decrypted);
-      if (data.containsKey("notification_type") &&
-          data['notification'] != null) {
-        NwcNotification notification = NwcNotification.fromMap(
-          data["notification_type"],
-          data['notification'],
-        );
-        if (!_backgrounded && !connection.notificationStream.isClosed) {
-          connection.notificationStream.add(notification);
-        }
-      } else if (data.containsKey("error")) {
-        // TODO: Define what to do when data has an error
-      }
-    }
-  }
+  ) => _deliverNotification(
+    event,
+    connection,
+    () async => Nip04.decrypt(
+      connection.uri.secret,
+      connection.uri.walletPubkey,
+      event.content,
+    ),
+  );
 
-  Future<void> _onNotification(
+  Future<void> _onNotification(Nip01Event event, NwcConnection connection) =>
+      _deliverNotification(
+        event,
+        connection,
+        () => Nip44.decryptMessage(
+          event.content,
+          connection.uri.secret,
+          connection.uri.walletPubkey,
+        ),
+      );
+
+  /// Publishes a wallet notification on the connection's stream. One that cannot
+  /// be read is dropped and logged by error type only: the payload can hold
+  /// invoices and preimages.
+  Future<void> _deliverNotification(
     Nip01Event event,
     NwcConnection connection,
+    Future<String> Function() decrypt,
   ) async {
-    if (event.content != "") {
-      final decrypted = await Nip44.decryptMessage(
-        event.content,
-        connection.uri.secret,
-        connection.uri.walletPubkey,
-      );
-      Map<String, dynamic> data;
-      data = json.decode(decrypted);
-      if (data.containsKey("notification_type") &&
-          data['notification'] != null) {
-        NwcNotification notification = NwcNotification.fromMap(
-          data["notification_type"],
-          data['notification'],
-        );
-        if (!_backgrounded && !connection.notificationStream.isClosed) {
-          connection.notificationStream.add(notification);
-        }
-      } else if (data.containsKey("error")) {
-        // TODO: Define what to do when data has an error
+    if (event.content.isEmpty) return;
+    try {
+      final data = json.decode(await decrypt()) as Map<String, dynamic>;
+      if (data['notification_type'] == null || data['notification'] == null) {
+        return;
       }
+      final notification = NwcNotification.fromMap(
+        data['notification_type'],
+        data['notification'],
+      );
+      if (_backgrounded || connection.notificationStream.isClosed) return;
+      connection.notificationStream.add(notification);
+    } catch (e) {
+      Logger.log.w(() => 'nwc notification not parsed: ${e.runtimeType}');
     }
   }
 
