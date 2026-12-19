@@ -57,8 +57,13 @@ class TransactionResult extends Equatable {
   /// The preimage of the transaction.
   final String? preimage;
 
-  /// The payment hash of the transaction.
-  final String paymentHash;
+  /// The payment hash of the transaction. Null when the payment never used one,
+  /// e.g. a transfer inside the wallet.
+  final String? paymentHash;
+
+  /// Identifies the transaction in a list: the payment hash, or a value built from
+  /// the type, time and amount when there is none.
+  String get id => paymentHash ?? '$type-$createdAt-$amount';
 
   /// The amount of the transaction (in MSATs).
   final int amount;
@@ -88,7 +93,7 @@ class TransactionResult extends Equatable {
     this.descriptionHash,
     this.preimage,
     this.state,
-    required this.paymentHash,
+    this.paymentHash,
     required this.amount,
     this.feesPaid,
     required this.createdAt,
@@ -104,7 +109,7 @@ class TransactionResult extends Equatable {
       description: input['description'] as String?,
       descriptionHash: input['description_hash'] as String?,
       preimage: input['preimage'] as String?,
-      paymentHash: input['payment_hash'] as String,
+      paymentHash: input['payment_hash'] as String?,
       state: input['state'] as String?,
       amount: input['amount'] as int,
       feesPaid: input['fees_paid'] as int?,

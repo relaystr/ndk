@@ -75,5 +75,16 @@ void main() {
 
       expect(notification.metadata, isNull);
     });
+
+    test('accepts a payment without invoice and payment hash', () {
+      final notification = NwcNotification.fromMap(
+        NwcNotification.kPaymentReceived,
+        {'type': 'incoming', 'amount': 1000, 'created_at': 1633036800},
+      );
+
+      expect(notification.invoice, isNull);
+      expect(notification.paymentHash, isNull);
+      expect(notification.amount, 1000);
+    });
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:ndk/domain_layer/usecases/nwc/nwc_notification.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
@@ -461,6 +462,45 @@ void main() {
       await _flush();
     },
   );
+
+  test('an unreadable notification is dropped and later ones arrive', () async {
+    final connection = await nwc.connect(_uri);
+    final notifications = <NwcNotification>[];
+    final listener = connection.notificationStream.stream.listen(
+      notifications.add,
+    );
+    void deliver(String payload) => requests.deliver(
+      Nip01Event(
+        pubKey: _walletPubkey,
+        kind: 23196,
+        tags: [],
+        content: Nip04.encrypt(
+          _walletSecret,
+          Bip340.getPublicKey(_clientSecret),
+          payload,
+        ),
+      ),
+    );
+
+    deliver('not json');
+    deliver('[]');
+    deliver(
+      jsonEncode({
+        'notification_type': 'payment_received',
+        'notification': {'type': 'incoming', 'amount': 'many'},
+      }),
+    );
+    deliver(
+      jsonEncode({
+        'notification_type': 'payment_received',
+        'notification': {'type': 'incoming', 'amount': 1000, 'created_at': 1},
+      }),
+    );
+    await _flush();
+
+    expect(notifications.single.amount, 1000);
+    await listener.cancel();
+  });
 
   test('same-second notification replay emits once across resume', () async {
     final connection = await nwc.connect(_uri);

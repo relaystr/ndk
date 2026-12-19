@@ -304,7 +304,7 @@ class NwcWalletProvider implements WalletProvider {
     wallet.pendingTransactionsSubject!.add(
       transactions.transactions.reversed.map((e) {
         return NwcWalletTransaction(
-          id: e.paymentHash,
+          id: e.id,
           walletId: wallet.id,
           changeAmount: e.isIncoming ? e.amountSat : -e.amountSat,
           unit: "sat",
@@ -329,7 +329,7 @@ class NwcWalletProvider implements WalletProvider {
     wallet.transactionsSubject!.add(
       transactions.transactions.reversed.map((e) {
         return NwcWalletTransaction(
-          id: e.paymentHash,
+          id: e.id,
           walletId: wallet.id,
           changeAmount: e.isIncoming ? e.amountSat : -e.amountSat,
           unit: "sat",

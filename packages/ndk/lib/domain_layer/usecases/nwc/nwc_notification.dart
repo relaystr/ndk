@@ -7,12 +7,18 @@ class NwcNotification {
 
   String notificationType;
   String type;
-  String invoice;
+
+  /// The bolt11 invoice. Null for payments without one, e.g. BOLT12 payments or
+  /// transfers inside the wallet.
+  String? invoice;
   String? description;
   String? descriptionHash;
   String? preimage;
   String? state;
-  String paymentHash;
+
+  /// The payment hash. Null when the payment never used one, e.g. a transfer
+  /// inside the wallet.
+  String? paymentHash;
   int amount;
   int? feesPaid;
   int createdAt;
@@ -31,12 +37,12 @@ class NwcNotification {
   NwcNotification({
     required this.notificationType,
     required this.type,
-    required this.invoice,
+    this.invoice,
     this.description,
     this.descriptionHash,
     this.preimage,
     this.state,
-    required this.paymentHash,
+    this.paymentHash,
     required this.amount,
     this.feesPaid,
     required this.createdAt,
@@ -53,12 +59,12 @@ class NwcNotification {
     return NwcNotification(
       notificationType: notificationType,
       type: map['type'] as String,
-      invoice: map['invoice'] as String,
+      invoice: map['invoice'] as String?,
       description: map['description'] as String?,
       descriptionHash: map['description_hash'] as String?,
       preimage: map['preimage'] as String?,
       state: map['state'] as String?,
-      paymentHash: map['payment_hash'] as String,
+      paymentHash: map['payment_hash'] as String?,
       amount: map['amount'] as int,
       feesPaid: map['fees_paid'] as int?,
       createdAt: map['created_at'] as int,
