@@ -598,6 +598,11 @@ class Nwc {
   }
 
   /// Does a `make_hold_invoice` request
+  ///
+  /// [minCltvExpiryDelta] asks for a final CLTV delta of at least that many
+  /// blocks. A wallet must return a held payment shortly before its HTLC
+  /// expires, so a small delta can leave only minutes to settle. Wallets may
+  /// reject or ignore it: check the returned invoice when it matters.
   Future<MakeInvoiceResponse> makeHoldInvoice(
     NwcConnection connection, {
     required int amountSats,
@@ -605,6 +610,7 @@ class Nwc {
     String? descriptionHash,
     int? expiry,
     required String paymentHash,
+    int? minCltvExpiryDelta,
     Duration? timeout,
   }) async {
     return _executeRequest<MakeInvoiceResponse>(
@@ -615,6 +621,7 @@ class Nwc {
         descriptionHash: descriptionHash,
         expiry: expiry,
         paymentHash: paymentHash,
+        minCltvExpiryDelta: minCltvExpiryDelta,
       ),
       timeout: timeout,
     );
