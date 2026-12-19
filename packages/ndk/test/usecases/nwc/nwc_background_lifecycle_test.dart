@@ -6,6 +6,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip04/nip04.dart';
+import 'package:ndk_core/shared/nips/nip44/nip44.dart';
 import 'package:test/test.dart';
 
 const _walletSecret =
@@ -22,6 +23,7 @@ class _Requests implements Requests {
   bool failSubscription = false;
   bool failClose = false;
   Completer<void>? queryGate;
+  List<List<String>> infoTags = [];
 
   @override
   dynamic noSuchMethod(Invocation call) {
@@ -33,7 +35,7 @@ class _Requests implements Requests {
           yield Nip01Event(
             pubKey: _walletPubkey,
             kind: 13194,
-            tags: [],
+            tags: infoTags,
             content: 'get_info get_balance pay_invoice lookup_invoice',
           );
         })(),
@@ -499,6 +501,39 @@ void main() {
     await _flush();
 
     expect(notifications.single.amount, 1000);
+    await listener.cancel();
+  });
+
+  test('a NIP-44 notification without invoice and hash is delivered', () async {
+    requests.infoTags = [
+      ['encryption', 'nip44_v2 nip04'],
+      ['notifications', 'payment_sent'],
+    ];
+    final connection = await nwc.connect(_uri);
+    final notifications = <NwcNotification>[];
+    final listener = connection.notificationStream.stream.listen(
+      notifications.add,
+    );
+    requests.deliver(
+      Nip01Event(
+        pubKey: _walletPubkey,
+        kind: 23197,
+        tags: [],
+        content: await Nip44.encryptMessage(
+          jsonEncode({
+            'notification_type': 'payment_sent',
+            'notification': {'type': 'outgoing', 'amount': 7, 'created_at': 1},
+          }),
+          _walletSecret,
+          Bip340.getPublicKey(_clientSecret),
+        ),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _flush();
+
+    expect(notifications.single.isPaymentSent, isTrue);
+    expect(notifications.single.paymentHash, isNull);
     await listener.cancel();
   });
 
