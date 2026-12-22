@@ -11,8 +11,12 @@ class _Harness {
   final outputs = <CollectorOutput>[];
   late final StreamSubscription<CollectorOutput> subscription;
 
-  _Harness(RequestDescriptor request) {
-    collector = Collector(request: request, trace: RequestTrace());
+  _Harness(RequestDescriptor request, {int maxReplanDepth = 10}) {
+    collector = Collector(
+      request: request,
+      trace: RequestTrace(),
+      maxReplanDepth: maxReplanDepth,
+    );
     subscription = collector.outputs.listen(outputs.add);
   }
 
@@ -151,7 +155,10 @@ void main() {
     expect(h.replans.single.fromPlanVersion, 'v1');
 
     // Routing feeds the follow-up plan back through the collector stream.
-    h.collector.addPlan(_plan(reqId: 'r1', version: 'v2-followup', n: 1));
+    h.collector.addPlan(
+      _plan(reqId: 'r1', version: 'v2-followup', n: 1),
+      replan: h.replans.single,
+    );
     await h.flush();
     h.collector.onCoordinatorResult(_eose('r1', 'v2-followup', 1, 1));
     await h.flush();
@@ -233,6 +240,116 @@ void main() {
       expect(h.terminals.single.kind, TerminalKind.completed);
     },
   );
+
+  test('completes once every failed relay is answered with no plan', () async {
+    final h = _Harness(_query('r1'));
+    addTearDown(h.close);
+
+    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 3));
+    for (final i in [1, 2]) {
+      h.collector.onCoordinatorResult(_err('r1', 'v1', i, 3));
+      await h.flush();
+      expect(h.replans, hasLength(i));
+      h.collector.onReplanNotProduced(h.replans.last);
+      await h.flush();
+    }
+    expect(h.replans.map((r) => r.subrequestIndex), [1, 2]);
+    expect(h.replans.map((r) => r.relayUrl), ['wss://r1', 'wss://r2']);
+    expect(h.terminals, isEmpty);
+
+    h.collector.onCoordinatorResult(_eose('r1', 'v1', 3, 3));
+    await h.flush();
+    expect(h.terminals.single.kind, TerminalKind.completed);
+  });
+
+  test('each follow-up plan resolves only the relay it replaces', () async {
+    final h = _Harness(_query('r1'));
+    addTearDown(h.close);
+
+    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 2));
+    h.collector.onCoordinatorResult(_err('r1', 'v1', 1, 2));
+    h.collector.onCoordinatorResult(_err('r1', 'v1', 2, 2));
+    await h.flush();
+    expect(h.replans, hasLength(2));
+
+    h.collector.addPlan(
+      _plan(reqId: 'r1', version: 'f1', n: 1),
+      replan: h.replans[0],
+    );
+    h.collector.onCoordinatorResult(_eose('r1', 'f1', 1, 1));
+    await h.flush();
+    expect(h.terminals, isEmpty);
+
+    h.collector.addPlan(
+      _plan(reqId: 'r1', version: 'f2', n: 1),
+      replan: h.replans[1],
+    );
+    h.collector.onCoordinatorResult(_eose('r1', 'f2', 1, 1));
+    await h.flush();
+    expect(h.terminals.single.kind, TerminalKind.completed);
+  });
+
+  test('concurrent follow-up plans may complete in any order', () async {
+    final h = _Harness(_query('r1'));
+    addTearDown(h.close);
+
+    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 2));
+    h.collector.onCoordinatorResult(_err('r1', 'v1', 1, 2));
+    h.collector.onCoordinatorResult(_err('r1', 'v1', 2, 2));
+    await h.flush();
+    h.collector.addPlan(
+      _plan(reqId: 'r1', version: 'f1', n: 1),
+      replan: h.replans[0],
+    );
+    h.collector.addPlan(
+      _plan(reqId: 'r1', version: 'f2', n: 1),
+      replan: h.replans[1],
+    );
+    h.collector.onCoordinatorResult(_eose('r1', 'f1', 1, 1));
+    await h.flush();
+    expect(h.terminals, isEmpty);
+
+    h.collector.onCoordinatorResult(_eose('r1', 'f2', 1, 1));
+    await h.flush();
+    expect(h.terminals.single.kind, TerminalKind.completed);
+  });
+
+  test('a relay failing twice asks for a single follow-up', () async {
+    final h = _Harness(_query('r1'));
+    addTearDown(h.close);
+
+    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 2));
+    h.collector.onCoordinatorResult(_err('r1', 'v1', 1, 2));
+    await h.flush();
+    h.collector.onReplanNotProduced(h.replans.single);
+    h.collector.onCoordinatorResult(_err('r1', 'v1', 1, 2));
+    h.collector.onCoordinatorResult(_eose('r1', 'v1', 2, 2));
+    await h.flush();
+
+    expect(h.replans, hasLength(1));
+    expect(h.terminals.single.kind, TerminalKind.completed);
+  });
+
+  test('replan depth limits nested follow-ups, not failed relays', () async {
+    final h = _Harness(_query('r1'), maxReplanDepth: 1);
+    addTearDown(h.close);
+
+    h.collector.addPlan(_plan(reqId: 'r1', version: 'v1', n: 3));
+    for (final i in [1, 2, 3]) {
+      h.collector.onCoordinatorResult(_err('r1', 'v1', i, 3));
+    }
+    await h.flush();
+    expect(h.replans, hasLength(3));
+    expect(h.terminals, isEmpty);
+
+    h.collector.addPlan(
+      _plan(reqId: 'r1', version: 'f1', n: 1),
+      replan: h.replans.first,
+    );
+    h.collector.onCoordinatorResult(_err('r1', 'f1', 1, 1));
+    await h.flush();
+    expect(h.terminals.single.kind, TerminalKind.failed);
+  });
 
   test(
     'collector is sole terminal authority (single terminal emission)',
