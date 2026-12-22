@@ -128,6 +128,36 @@ Phases 2–3 and phase 4 can proceed in parallel after the policy boundaries
 are agreed. Phase 5 needs the directory and direct publisher. Keep new gossip
 behavior in the module throughout migration.
 
+### Pull request breakdown
+
+Each phase is delivered as small pull requests that target `master`. New
+behavior stays opt-in until D1. Stack branches at most two deep, and bring
+the matching mock-relay tests with each change.
+
+| # | Phase | Branch | Content | Needs |
+| --- | --- | --- | --- | --- |
+| 01 | Any | `feat/reaction-tags` | `broadcastReaction(event:)` emits author, kind and coordinate tags | None |
+| 02 | Any | `feat/reply-tags` | NIP-10 reply builder, then NIP-18 and NIP-22 tags | None |
+| A1 | 4 | `feat/broadcast-contracts` | `BroadcastPlan`, `BroadcastRoutingPolicy` and a direct policy | None |
+| A2 | 4 | `feat/pool-publish` | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
+| A3 | 4 | `feat/broadcast-pipeline` | Coordinator and collector, including AUTH and timeouts | A1, A2 |
+| A4 | 4 | `feat/broadcast-wiring` | `BroadcastSender` uses the pipeline behind an opt-in flag | A3 |
+| A5 | 4 | `feat/pipeline-pending-delivery` | Pool connectivity triggers pending delivery retries | A4 |
+| B1 | 2 | `feat/relay-directory` | `RelayDirectory` with evidence priority and cache lookups | None |
+| B2 | 2 | `feat/relay-discovery` | Bounded, shared, non-recursive discovery | B1, [#814](https://github.com/relaystr/ndk/pull/814) |
+| B3 | 2 | `feat/relay-ranking` | Ranking and coverage functions with offline fixtures | B1 |
+| C1 | 5 | `feat/gossip-broadcast` | Recipient resolution, inbox routing and target deduplication | A4, B2 |
+| C2 | 1 | `feat/inject-request-routing` | Request policy injection and policy-aware coalescing keys | None |
+| C3 | 3 | `feat/gossip-requests-precomputed` | Precomputed request strategy | B1, C2 |
+| C4 | 3 | `feat/gossip-requests-dynamic` | Dynamic request strategy and bounded replanning | B2, B3, C2 |
+| C5 | 6 | `feat/delivery-coverage` | Outcomes per target role and unresolved recipients | C1 |
+| C6 | 6 | `feat/gossip-retries` | Persistent retries for gossip targets | A5, C5 |
+| D1 | 7 | `feat/pipeline-default` | Default to pipelines and deprecate engine selection | A5, C1, C3, C4 |
+
+Inbox delivery for replies and reactions needs 01, 02, A1–A4, B1, B2 and C1.
+The request policies can follow independently. Phase 8 waits for a breaking
+release.
+
 ### Compatibility and removal
 
 | Existing choice | Migration path |
