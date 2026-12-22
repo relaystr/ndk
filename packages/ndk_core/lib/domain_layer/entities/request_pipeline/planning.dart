@@ -54,11 +54,15 @@ sealed class PlanningOutput {
 class PlanProduced extends PlanningOutput {
   final ExecutionPlan plan;
 
-  const PlanProduced(this.plan);
+  /// The replan request this plan answers, null for the initial plan. A
+  /// follow-up plan must set it: its completion resolves that request only.
+  final ReplanRequest? replan;
+
+  const PlanProduced(this.plan, {this.replan});
 }
 
 /// Explicit signal that a replan trigger did not produce a plan. The collector
-/// keeps the obligation pending; the pipeline only records the trace.
+/// stops waiting for a follow-up to that request.
 class PlanNotProduced extends PlanningOutput {
   final ReplanRequest request;
 

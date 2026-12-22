@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
@@ -100,6 +102,39 @@ void main() {
 
     await waitForActiveSubscriptions(slow, 1);
     await waitForActiveSubscriptions(slow, 0);
+  });
+
+  test('a query completes when two relays fail one after the other', () async {
+    Future<String> startRefusingRelay(Duration delay) async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen((message) async {
+          final frame = jsonDecode(message as String) as List;
+          if (frame.first != 'REQ') return;
+          await Future<void>.delayed(delay);
+          socket.add(jsonEncode(['CLOSED', frame[1], 'error: refused']));
+        });
+      });
+      return 'ws://127.0.0.1:${server.port}';
+    }
+
+    final first = await startRefusingRelay(const Duration(milliseconds: 50));
+    final second = await startRefusingRelay(const Duration(milliseconds: 250));
+
+    var timedOut = false;
+    final response = ndk.requests.query(
+      filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
+      explicitRelays: [relay.url, first, second],
+      cacheRead: false,
+      timeout: const Duration(seconds: 3),
+      timeoutCallback: () => timedOut = true,
+    );
+
+    final events = await response.stream.toList();
+    expect(events.map((e) => e.content), ['pipeline note']);
+    expect(timedOut, isFalse);
   });
 
   test('hintedRelays route a query when no explicit relay is given', () async {

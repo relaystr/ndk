@@ -39,10 +39,12 @@ enum _SlotState { pending, accounted }
 class _PlanObligation {
   final ExecutionPlan plan;
   final Map<int, _SlotState> slots = <int, _SlotState>{};
-  bool hasNonComplete = false;
-  bool followUpRequested = false;
+  final ReplanRequest? replan;
+  final int depth;
+  final Set<int> nonComplete = <int>{};
+  final Set<int> followUpsRequested = <int>{};
 
-  _PlanObligation(this.plan) {
+  _PlanObligation(this.plan, {this.replan, this.depth = 0}) {
     for (final s in plan.subrequests) {
       slots[s.index] = _SlotState.pending;
     }
@@ -81,7 +83,6 @@ class Collector {
   bool _terminalEmitted = false;
   bool _cancelRequested = false;
   bool _timeoutRequested = false;
-  int _replanDepth = 0;
 
   Collector({
     required this.request,
@@ -115,9 +116,10 @@ class Collector {
 
   bool get isTerminal => _terminalEmitted;
 
-  void addPlan(ExecutionPlan plan) {
+  /// Adds [plan]. A follow-up plan passes the [replan] request it answers.
+  void addPlan(ExecutionPlan plan, {ReplanRequest? replan}) {
     if (_terminalEmitted || _inputs.isClosed) return;
-    _inputs.add(AddPlanInput(plan));
+    _inputs.add(AddPlanInput(plan, replan: replan));
   }
 
   void onCoordinatorResult(CoordinatorResult result) {
@@ -157,7 +159,7 @@ class Collector {
 
   Stream<CollectorOutput> _handle(CollectorInput input) async* {
     if (input is AddPlanInput) {
-      yield* _handlePlan(input.plan);
+      yield* _handlePlan(input.plan, input.replan);
       return;
     }
     if (input is CoordinatorResultInput) {
@@ -187,7 +189,10 @@ class Collector {
     }
   }
 
-  Stream<CollectorOutput> _handlePlan(ExecutionPlan plan) async* {
+  Stream<CollectorOutput> _handlePlan(
+    ExecutionPlan plan,
+    ReplanRequest? replan,
+  ) async* {
     if (_terminalEmitted) return;
     if (_findObligation(plan.planVersion) != null) {
       trace.add('collector', 'DuplicatePlanIgnored', {
@@ -196,7 +201,15 @@ class Collector {
       return;
     }
 
-    _stack.add(_PlanObligation(plan));
+    final parent =
+        _findObligation(replan?.fromPlanVersion) ?? _stack.lastOrNull;
+    _stack.add(
+      _PlanObligation(
+        plan,
+        replan: replan,
+        depth: parent == null ? 0 : parent.depth + 1,
+      ),
+    );
     trace.add('collector', 'PlanAccepted', {
       'planVersion': plan.planVersion,
       'n': plan.expectedSubrequestCount,
@@ -276,9 +289,10 @@ class Collector {
     }
 
     if (!hookComplete) {
-      obligation.hasNonComplete = true;
       if (policy.requireFollowUpOnNonComplete) {
         yield* _stream(_followUpOutputs(obligation, hookOutcome, result));
+      } else {
+        obligation.nonComplete.add(result.subrequestIndex);
       }
     }
 
@@ -286,16 +300,15 @@ class Collector {
   }
 
   List<CollectorOutput> _handleReplanNotProduced(ReplanRequest request) {
-    final fromPlanVersion = request.fromPlanVersion;
-    final obligation = fromPlanVersion == null
-        ? null
-        : _findObligation(fromPlanVersion);
-    if (obligation == null || !obligation.followUpRequested) {
+    final obligation = _findObligation(request.fromPlanVersion);
+    if (obligation == null ||
+        !obligation.followUpsRequested.contains(request.subrequestIndex)) {
       return const [];
     }
-    obligation.hasNonComplete = false;
+    obligation.nonComplete.remove(request.subrequestIndex);
     trace.add('collector', 'FollowUpNotProduced', {
       'planVersion': obligation.plan.planVersion,
+      'index': request.subrequestIndex,
       'reason': request.reason,
     });
     return _evaluateTop();
@@ -323,7 +336,7 @@ class Collector {
     }
   }
 
-  _PlanObligation? _findObligation(String planVersion) {
+  _PlanObligation? _findObligation(String? planVersion) {
     for (final o in _stack.reversed) {
       if (o.plan.planVersion == planVersion) return o;
     }
@@ -335,11 +348,12 @@ class Collector {
     HookOutcome outcome,
     CoordinatorResult result,
   ) {
-    // Avoid unbounded repeated follow-up requests for the same obligation.
-    if (obligation.followUpRequested) return const [];
-    obligation.followUpRequested = true;
+    if (!obligation.followUpsRequested.add(result.subrequestIndex)) {
+      return const [];
+    }
+    obligation.nonComplete.add(result.subrequestIndex);
 
-    if (_replanDepth >= maxReplanDepth) {
+    if (obligation.depth >= maxReplanDepth) {
       trace.add('collector', 'ReplanDepthExceeded', {
         'max': maxReplanDepth,
         'planVersion': obligation.plan.planVersion,
@@ -352,20 +366,17 @@ class Collector {
       );
     }
 
-    _replanDepth++;
     final req = ReplanRequest(
       requestId: request.requestId,
       fromPlanVersion: obligation.plan.planVersion,
       reason: outcome.reason ?? 'non-complete hook outcome',
-      context: {
-        'index': result.subrequestIndex,
-        'n': result.subrequestTotal,
-        'relay': result.relayUrl,
-        'hook': outcome.hookType.name,
-      },
+      subrequestIndex: result.subrequestIndex,
+      relayUrl: result.relayUrl,
     );
     trace.add('collector', 'ReplanRequested', {
       'fromPlanVersion': obligation.plan.planVersion,
+      'index': req.subrequestIndex,
+      'relay': req.relayUrl,
       'reason': req.reason,
     });
     return [ReplanRequestedOutput(req)];
@@ -390,24 +401,23 @@ class Collector {
 
       if (!allAccounted) break;
 
-      if (allAccounted && !top.hasNonComplete) {
+      if (allAccounted && top.nonComplete.isEmpty) {
         trace.add('collector', 'ObligationSatisfied', {
           'planVersion': top.plan.planVersion,
           'accounted':
               '${top.accountedCount}/${top.plan.expectedSubrequestCount}',
         });
         _stack.removeLast();
-        // A successfully completed follow-up obligation resolves the pending
-        // non-complete state that caused it on the parent (stack-like).
-        if (_stack.isNotEmpty) {
-          final parent = _stack.last;
-          if (parent.followUpRequested && parent.hasNonComplete) {
-            trace.add('collector', 'FollowUpResolvedNonComplete', {
-              'parentPlanVersion': parent.plan.planVersion,
-              'resolvedByPlanVersion': top.plan.planVersion,
-            });
-            parent.hasNonComplete = false;
-          }
+        final replan = top.replan;
+        final parent = _findObligation(replan?.fromPlanVersion);
+        if (replan != null &&
+            parent != null &&
+            parent.nonComplete.remove(replan.subrequestIndex)) {
+          trace.add('collector', 'FollowUpResolvedNonComplete', {
+            'parentPlanVersion': parent.plan.planVersion,
+            'index': replan.subrequestIndex,
+            'resolvedByPlanVersion': top.plan.planVersion,
+          });
         }
         continue;
       }
