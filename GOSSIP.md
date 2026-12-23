@@ -71,10 +71,11 @@ relay directory or shared account state is required.
 
 ## Module boundaries
 
-- `GossipRoutingPolicy` turns request filters and coverage requirements into
-  pipeline subrequests. It handles initial planning and bounded replanning.
+- `GossipRequestRoutingPolicy` turns request filters and coverage requirements
+  into pipeline subrequests. It handles initial planning and bounded replanning.
 - `GossipBroadcastRoutingPolicy` resolves public recipients and selects the
-  author's outboxes and recipient inboxes. It returns a complete broadcast plan.
+  author's outboxes and recipient inboxes. It returns a complete initial plan
+  and may add targets after a failure. See [policy feedback](ROUTING.md#policy-feedback).
 - `RelayDirectory` supplies directional relay associations, evidence, freshness
   and unresolved keys. Both policies use the same directory.
 - `RelayDiscovery` refreshes missing associations through a restricted query
