@@ -160,4 +160,33 @@ void main() {
       );
     });
   });
+
+  group('FileIO - writeFileStream', () {
+    late Directory tempDir;
+    late FileIONative fileIO;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('file_io_test_');
+      fileIO = FileIONative();
+    });
+
+    tearDown(() => tempDir.delete(recursive: true));
+
+    test('should leave no partial file when the stream fails', () async {
+      final file = File('${tempDir.path}/partial.bin');
+
+      await expectLater(
+        fileIO.writeFileStream(
+          file.path,
+          Stream.value(Uint8List(10)).asyncExpand((chunk) async* {
+            yield chunk;
+            throw const FormatException('interrupted');
+          }),
+        ),
+        throwsFormatException,
+      );
+
+      expect(await file.exists(), false);
+    });
+  });
 }

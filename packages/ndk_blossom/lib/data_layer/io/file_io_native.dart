@@ -34,12 +34,17 @@ class FileIONative implements FileIO {
     await file.create(recursive: true);
     final sink = file.openWrite();
 
-    await for (final chunk in dataStream) {
-      sink.add(chunk);
+    var isComplete = false;
+    try {
+      await for (final chunk in dataStream) {
+        sink.add(chunk);
+      }
+      await sink.flush();
+      isComplete = true;
+    } finally {
+      await sink.close();
+      if (!isComplete) await file.delete();
     }
-
-    await sink.flush();
-    await sink.close();
   }
 
   @override

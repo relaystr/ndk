@@ -15,6 +15,7 @@ abstract class FileIO {
 
   /// Writes a stream of bytes to a file at the given path
   /// Creates the file if it doesn't exist, overwrites if it does
+  /// If [dataStream] fails, no partial file is left behind
   Future<void> writeFileStream(String filePath, Stream<Uint8List> dataStream);
 
   /// Gets the size of a file in bytes
