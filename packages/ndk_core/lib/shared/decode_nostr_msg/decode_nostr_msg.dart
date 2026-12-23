@@ -27,7 +27,7 @@ NostrMessageRaw decodeNostrMsg(String msgJsonStr) {
         final nip01Event = Nip01Event(
           id: eventData['id'],
           pubKey: eventData['pubkey'],
-          createdAt: eventData['created_at'],
+          createdAt: eventData['created_at'] as int,
           kind: eventData['kind'],
           tags: (eventData['tags'] as List)
               .map((tag) => List<String>.from(tag))

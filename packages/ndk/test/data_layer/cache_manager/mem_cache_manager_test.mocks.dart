@@ -674,12 +674,6 @@ class MockNip01Event extends _i1.Mock implements _i3.Nip01Event {
   );
 
   @override
-  set createdAt(int? value) => super.noSuchMethod(
-    Invocation.setter(#createdAt, value),
-    returnValueForMissingStub: null,
-  );
-
-  @override
   _i3.Nip01Event copyWith({
     String? id,
     String? pubKey,
