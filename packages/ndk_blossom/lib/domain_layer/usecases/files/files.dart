@@ -91,6 +91,8 @@ class Files {
   /// and never speaks blossom.
   /// Throws [BlossomBlobTooLargeException] if the file is larger than
   /// [maxBytes].
+  /// Throws [BlossomHashMismatchException] if a blossom url gives other bytes
+  /// than the ones its sha256 stands for.
   Future<BlobResponse> download({
     required String url,
     List<String>? serverUrls,
@@ -136,6 +138,8 @@ class Files {
   /// and never speaks blossom.
   /// Throws [BlossomBlobTooLargeException] if the file is larger than
   /// [maxBytes].
+  /// Throws [BlossomHashMismatchException] if a blossom url gives other bytes
+  /// than the ones its sha256 stands for.
   Future<void> downloadToFile({
     required String url,
     required String outputPath,
