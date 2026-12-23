@@ -44,19 +44,22 @@ class IsolateManager {
     await ready;
 
     final controller = StreamController<P>();
+    unawaited(_runStreamTask(task, argument, controller));
+    yield* controller.stream;
+  }
 
+  Future<void> _runStreamTask<Q, P>(
+    StreamComputeTask<Q, P> task,
+    Q argument,
+    StreamController<P> controller,
+  ) async {
     try {
-      final result = task(argument, controller.add);
-      if (result is Future) {
-        await result;
-      }
-      await controller.close();
+      await task(argument, controller.add);
     } catch (e, stackTrace) {
       controller.addError(e, stackTrace);
+    } finally {
       await controller.close();
     }
-
-    yield* controller.stream;
   }
 
   Future<void> dispose() async {
