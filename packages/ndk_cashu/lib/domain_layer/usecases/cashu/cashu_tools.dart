@@ -24,6 +24,12 @@ class CashuTools {
     return '$mintUrl/$version$path';
   }
 
+  /// Order `n` of the secp256k1 group.
+  static final BigInt secp256k1N = BigInt.parse(
+    'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141',
+    radix: 16,
+  );
+
   static final List<ECPoint> _gPowersOf2 = _precomputeGPowersOf2();
 
   static List<ECPoint> _precomputeGPowersOf2() {
@@ -38,8 +44,21 @@ class CashuTools {
     return powers;
   }
 
-  /// Fast G multiplication using pre-computed table
+  /// Fast G multiplication using pre-computed table.
+  ///
+  /// [scalar] must be a valid secp256k1 scalar in the range `1..n-1`; anything
+  /// else is rejected. This prevents a zero scalar from silently being treated
+  /// as one (which would return `G` instead of the point at infinity) and an
+  /// oversized scalar from indexing past the pre-computed table.
   static ECPoint fastGMultiply(BigInt scalar) {
+    if (scalar <= BigInt.zero || scalar >= secp256k1N) {
+      throw ArgumentError.value(
+        scalar,
+        'scalar',
+        'Must be in the range 1..n-1',
+      );
+    }
+
     ECPoint? result;
 
     // Binary method: iterate through bits of scalar
@@ -58,7 +77,7 @@ class CashuTools {
       bitIndex++;
     }
 
-    return result ?? getG();
+    return result!;
   }
 
   /// Splits an amount into a list of powers of two.
