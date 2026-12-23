@@ -41,20 +41,30 @@ module's contracts.
 ## Execution contracts
 
 ```text
-Requests  -> RequestPipeline   -> RoutingPolicy          -> ExecutionPlan
+Requests  -> RequestPipeline   -> RequestRoutingPolicy   -> ExecutionPlan
 Broadcast -> BroadcastPipeline -> BroadcastRoutingPolicy -> BroadcastPlan
+                    │
+                    └── both share PipelineRelayPool and PipelineAuth
 
 When gossip is enabled for either operation
 
-GossipRoutingPolicy          ─┐    ┌─ Precomputed ─┐
+GossipRequestRoutingPolicy   ─┐    ┌─ Precomputed ─┐
                               ├───►│               ├──► RelayDirectory
 GossipBroadcastRoutingPolicy ─┘    └─ Dynamic ─────┘
 ```
 
+The broadcast pipeline is a separate pipeline, not the request pipeline with a
+different message. The two share only the components that own relay state.
+Each keeps its own routing policy so both contracts stay small and swappable.
+Rename today's `RoutingPolicy` to `RequestRoutingPolicy` when request routing
+is injected (C2). Gossip implements each interface against one `RelayDirectory`.
+
 | Operation | Request pipeline | Proposed broadcast pipeline |
 | --- | --- | --- |
+| Connections and NIP-42 auth | Shared `PipelineRelayPool` and `PipelineAuth` | Same instances |
 | Input | `RequestDescriptor` with filters | Signed event and broadcast options |
-| Selection | `RoutingPolicy` | `BroadcastRoutingPolicy` |
+| Cache stage and deduplication | Cache lookup before routing, event deduplication after | Skipped. The event is signed locally and each target is sent once. |
+| Selection | `RequestRoutingPolicy` | `BroadcastRoutingPolicy` |
 | Output | `ExecutionPlan` with filters per relay | `BroadcastPlan` with unique targets and routing metadata |
 | Coordinator | Sends `REQ` and `CLOSE` | Sends `EVENT` and correlates `OK` |
 | Collector | Accounts for results, replans and closes the stream | Accounts for every target, applies completion rules and reports outcomes |
@@ -62,7 +72,9 @@ GossipBroadcastRoutingPolicy ─┘    └─ Dynamic ─────┘
 
 Policies choose destinations. Coordinators run plans. Collectors alone decide
 when an operation ends. Keep the two completion protocols separate while
-sharing the connection pool and NIP-42 authentication.
+sharing the connection pool and NIP-42 authentication. The pool owns sockets,
+reconnects and message correlation and knows nothing about routing or
+completion.
 
 ### Requests
 
@@ -94,6 +106,36 @@ late responses and simultaneous anonymous and authenticated sends.
 Keep local-first persistence and retry scheduling outside routing. Preserve the
 origin of each plan so a resolved gossip target cannot accidentally opt into
 the explicit-relay retry contract. See [delivery semantics](GOSSIP-INBOX.md#delivery-semantics).
+
+#### Results and errors
+
+Keep the current `NdkBroadcastResponse` API. `broadcastDone` emits the list of
+`RelayBroadcastResponse` on every change and `broadcastDoneFuture` completes
+with the final list. The collector derives both from its per-target state, so
+existing callers see the same shape whichever path publishes.
+
+Improve reporting additively. Signing, planning and invalid-option failures
+complete the future with an error, as today. Relay failures are never stream
+errors. They are outcomes: accepted, rejected with the relay message, timed out,
+auth refused, skipped or unresolved. Phase 6 exposes these outcomes with
+target roles and unresolved recipients next to the legacy list. Early
+completion through `considerDonePercent` must report remaining targets as
+pending, never as successful.
+
+#### Policy feedback
+
+`BroadcastRoutingPolicy` follows the request contract. It returns a stream of
+plans for a stream of inputs: the initial input, then one follow-up input when
+the collector sees a target fail. A follow-up carries the failed target, its
+outcome and the targets already attempted. The policy may answer with
+additional targets or with no plan. The collector registers additional targets
+before dispatch and keeps them within the original deadline.
+
+The direct policy never adds targets. A gossip policy may try the next ranked
+relay for a recipient whose inbox rejected or timed out. Policies cannot
+complete the broadcast, mark a target successful or expand caller-supplied
+relays. The pool and `PipelineAuth` resend after AUTH. Persistent retries stay
+outside routing.
 
 ## Selecting a policy
 
@@ -138,16 +180,16 @@ the matching mock-relay tests with each change.
 | --- | --- | --- | --- | --- |
 | 01 | Any | `feat/reaction-tags` | `broadcastReaction(event:)` emits author, kind and coordinate tags | None |
 | 02 | Any | `feat/reply-tags` | NIP-10 reply builder, then NIP-18 and NIP-22 tags | None |
-| A1 | 4 | `feat/broadcast-contracts` | `BroadcastPlan`, `BroadcastRoutingPolicy` and a direct policy | None |
+| A1 | 4 | `feat/broadcast-contracts` | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
 | A2 | 4 | `feat/pool-publish` | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
-| A3 | 4 | `feat/broadcast-pipeline` | Coordinator and collector, including AUTH and timeouts | A1, A2 |
+| A3 | 4 | `feat/broadcast-pipeline` | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |
 | A4 | 4 | `feat/broadcast-wiring` | `BroadcastSender` uses the pipeline behind an opt-in flag | A3 |
 | A5 | 4 | `feat/pipeline-pending-delivery` | Pool connectivity triggers pending delivery retries | A4 |
 | B1 | 2 | `feat/relay-directory` | `RelayDirectory` with evidence priority and cache lookups | None |
 | B2 | 2 | `feat/relay-discovery` | Bounded, shared, non-recursive discovery | B1, [#814](https://github.com/relaystr/ndk/pull/814) |
 | B3 | 2 | `feat/relay-ranking` | Ranking and coverage functions with offline fixtures | B1 |
 | C1 | 5 | `feat/gossip-broadcast` | Recipient resolution, inbox routing and target deduplication | A4, B2 |
-| C2 | 1 | `feat/inject-request-routing` | Request policy injection and policy-aware coalescing keys | None |
+| C2 | 1 | `feat/inject-request-routing` | Rename to `RequestRoutingPolicy`, inject it and make coalescing keys policy-aware | None |
 | C3 | 3 | `feat/gossip-requests-precomputed` | Precomputed request strategy | B1, C2 |
 | C4 | 3 | `feat/gossip-requests-dynamic` | Dynamic request strategy and bounded replanning | B2, B3, C2 |
 | C5 | 6 | `feat/delivery-coverage` | Outcomes per target role and unresolved recipients | C1 |
