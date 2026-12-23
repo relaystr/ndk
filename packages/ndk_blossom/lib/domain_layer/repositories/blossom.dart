@@ -113,6 +113,9 @@ abstract class BlossomRepository {
   /// If the blob is larger than [maxBytes], fails with
   /// [BlossomBlobTooLargeException], either before returning or as an error of
   /// the stream. The stream never emits more than [maxBytes].
+  ///
+  /// The stream fails with [BlossomRangeMismatchException] if the server
+  /// answers with something else than the range it was asked for.
   Future<Stream<BlobResponse>> getBlobStream({
     required String sha256,
     required List<String> serverUrls,
