@@ -106,21 +106,19 @@ void main() {
       final tempDir = await Directory.systemTemp.createTemp('blossom_range_');
       addTearDown(() => tempDir.delete(recursive: true));
       final outputPath = '${tempDir.path}/blob';
+      final large = Uint8List(3 * 1024 * 1024);
       final server = await HostileBlobServer.start(
-        (_) => Response.ok(
-          Uint8List(3 * 1024 * 1024),
-          headers: {'accept-ranges': 'bytes'},
-        ),
+        (_) => Response.ok(large, headers: {'accept-ranges': 'bytes'}),
       );
       addTearDown(server.stop);
 
       await blossom.downloadBlobToFile(
-        sha256: sha,
+        sha256: sha256.convert(large).toString(),
         outputPath: outputPath,
         serverUrls: [server.url],
       );
 
-      expect(await File(outputPath).length(), 3 * 1024 * 1024);
+      expect(await File(outputPath).length(), large.length);
     });
 
     test('fails when it starts to after a first range', () async {

@@ -39,6 +39,31 @@ class BlossomBlobTooLargeException implements Exception {
       'announced size: ${contentLength ?? 'unknown'}';
 }
 
+/// Thrown when the bytes a server sent do not hash to the sha256 asked for, so
+/// they are not the blob: an error page, a truncated file, another blob.
+class BlossomHashMismatchException implements Exception {
+  /// server that sent the bytes
+  final String serverUrl;
+
+  /// sha256 of the blob asked for
+  final String expectedSha256;
+
+  /// sha256 of the bytes received
+  final String actualSha256;
+
+  /// the bytes received are not the blob
+  BlossomHashMismatchException({
+    required this.serverUrl,
+    required this.expectedSha256,
+    required this.actualSha256,
+  });
+
+  @override
+  String toString() =>
+      'BlossomHashMismatchException: asked $serverUrl for blob '
+      '$expectedSha256, got bytes with sha256 $actualSha256';
+}
+
 /// Thrown when a server answers a range request with something else than that
 /// range, so the blob cannot be put back together.
 class BlossomRangeMismatchException implements Exception {

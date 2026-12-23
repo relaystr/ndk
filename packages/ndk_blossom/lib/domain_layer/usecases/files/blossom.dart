@@ -525,6 +525,8 @@ class Blossom {
   /// [AuthPolicy]. Without it the download stays anonymous.
   /// [maxBytes] is the most to accept from each server, whatever size it
   /// announces. If the blob is larger, throws [BlossomBlobTooLargeException].
+  /// A server whose bytes do not hash to [sha256] is given up on like one that
+  /// fails. Throws [BlossomHashMismatchException] if no other has the blob.
   Future<BlobResponse> getBlob({
     required String sha256,
     AuthPolicy? auth,
@@ -557,6 +559,8 @@ class Blossom {
   /// [AuthPolicy]. Without it the download stays anonymous.
   /// [maxBytes] is the most to accept from each server, whatever size it
   /// announces. If the blob is larger, throws [BlossomBlobTooLargeException].
+  /// Throws [BlossomHashMismatchException], leaving no file behind, if the
+  /// bytes received do not hash to [sha256].
   Future<void> downloadBlobToFile({
     required String sha256,
     required String outputPath,
@@ -618,7 +622,9 @@ class Blossom {
   /// [BlossomBlobTooLargeException], either before returning or as an error of
   /// the stream. The stream never emits more than [maxBytes].
   /// The stream fails with [BlossomRangeMismatchException] if the server
-  /// answers with something else than the range it was asked for.
+  /// answers with something else than the range it was asked for, and with
+  /// [BlossomHashMismatchException], before the last chunk, if the bytes do not
+  /// hash to [sha256]. Chunks already emitted must then be thrown away.
   Future<Stream<BlobResponse>> getBlobStream({
     required String sha256,
     AuthPolicy? auth,

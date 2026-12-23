@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
 import 'package:rxdart/rxdart.dart';
 
@@ -19,9 +20,11 @@ import '../../../domain_layer/usecases/files/blossom_exceptions.dart';
 
 import 'package:ndk_core/data_layer/data_sources/http_request.dart';
 
+import '../../io/digest_sink.dart';
 import '../../io/file_io.dart';
 
 import 'package:ndk_core/data_layer/models/nip_01_event_model.dart';
+import 'package:ndk_core/shared/isolates/isolate_manager.dart';
 
 bool _isSuccessStatus(int statusCode) => statusCode >= 200 && statusCode < 300;
 
@@ -47,6 +50,21 @@ BlobResponse _blobResponse(http.Response response) => BlobResponse(
   contentLength: int.tryParse(response.headers['content-length'] ?? ''),
   contentRange: response.headers['content-range'] ?? '',
 );
+
+String _sha256Hex(Uint8List bytes) => crypto.sha256.convert(bytes).toString();
+
+void _checkHash({
+  required String serverUrl,
+  required String expected,
+  required String actual,
+}) {
+  if (actual == expected.toLowerCase()) return;
+  throw BlossomHashMismatchException(
+    serverUrl: serverUrl,
+    expectedSha256: expected,
+    actualSha256: actual,
+  );
+}
 
 final _contentRangePattern = RegExp(
   r'^bytes (\d+)-(\d+)/(\d+|\*)$',
@@ -676,6 +694,8 @@ class BlossomRepositoryImpl implements BlossomRepository {
     ),
   );
 
+  /// Any answer that is not a requested range is taken as the whole blob, and
+  /// returned only if it hashes to [sha256].
   Future<http.Response> _fetchBlob({
     required String sha256,
     required List<String> serverUrls,
@@ -686,6 +706,7 @@ class BlossomRepositoryImpl implements BlossomRepository {
   }) async {
     Exception? lastError;
     BlossomBlobTooLargeException? tooLarge;
+    BlossomHashMismatchException? hashMismatch;
 
     Map<String, String> headersFor(Nip01Event? authEvent) => {
       // Create range header in format "bytes=start-end"
@@ -708,17 +729,31 @@ class BlossomRepositoryImpl implements BlossomRepository {
 
         // Check for both 200 (full content) and 206 (partial content) status codes
         if (response.statusCode == 200 || response.statusCode == 206) {
+          final isRange = start != null && response.statusCode == 206;
+          if (!isRange) {
+            _checkHash(
+              serverUrl: url,
+              expected: sha256,
+              actual: await IsolateManager.instance.runInComputeIsolate(
+                _sha256Hex,
+                response.bodyBytes,
+              ),
+            );
+          }
           return response;
         }
         lastError = Exception('HTTP ${response.statusCode}');
       } on HttpResponseTooLargeException catch (e) {
         tooLarge ??= _tooLarge(e);
+      } on BlossomHashMismatchException catch (e) {
+        hashMismatch ??= e;
       } catch (e) {
         lastError = e is Exception ? e : Exception(e.toString());
       }
     }
 
     if (tooLarge != null) throw tooLarge;
+    if (hashMismatch != null) throw hashMismatch;
 
     throw Exception(
       'Failed to get blob from any of the servers. Last error: $lastError',
@@ -821,7 +856,7 @@ class BlossomRepositoryImpl implements BlossomRepository {
       }
     }
 
-    if (supportedServer == null || contentLength == null) {
+    if (supportedServer == null || contentLength == null || contentLength < 1) {
       // Fallback to regular download if no server supports range requests
       final bytes = await getBlob(
         sha256: sha256,
@@ -846,6 +881,9 @@ class BlossomRepositoryImpl implements BlossomRepository {
   /// never held whole in memory. A server may ignore the range and answer 200
   /// with the whole blob [RFC 9110, section 14.2]: it is emitted once if nothing
   /// was emitted before it.
+  ///
+  /// The hash is checked before the last chunk is emitted, so a caller never
+  /// receives the whole of a wrong blob.
   Stream<BlobResponse> _chunkedBlobStream({
     required String sha256,
     required String serverUrl,
@@ -854,6 +892,8 @@ class BlossomRepositoryImpl implements BlossomRepository {
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
     int? maxBytes,
   }) async* {
+    final digestSink = DigestSink();
+    final hasher = crypto.sha256.startChunkedConversion(digestSink);
     int offset = 0;
     while (offset < contentLength) {
       final end = (offset + chunkSize - 1).clamp(0, contentLength - 1);
@@ -895,8 +935,17 @@ class BlossomRepositoryImpl implements BlossomRepository {
         );
       }
 
-      yield _blobResponse(response);
+      hasher.add(response.bodyBytes);
       offset = end + 1;
+      if (offset >= contentLength) {
+        hasher.close();
+        _checkHash(
+          serverUrl: serverUrl,
+          expected: sha256,
+          actual: digestSink.value.toString(),
+        );
+      }
+      yield _blobResponse(response);
     }
   }
 
