@@ -89,11 +89,14 @@ class Files {
   /// [auth] says which identity the download may be attributed to, see
   /// [AuthPolicy]. It is ignored for a plain url, which is fetched directly
   /// and never speaks blossom.
+  /// Throws [BlossomBlobTooLargeException] if the file is larger than
+  /// [maxBytes].
   Future<BlobResponse> download({
     required String url,
     List<String>? serverUrls,
     String? pubkey,
     AuthPolicy? auth,
+    int? maxBytes,
   }) async {
     // Regular expression to match SHA256 in URLs
     final sha256Match = sha256Regex.firstMatch(url);
@@ -108,9 +111,13 @@ class Files {
         serverUrls: serverUrls,
         pubkeyToFetchUserServerList: pubkey,
         auth: auth,
+        maxBytes: maxBytes,
       );
     } else {
-      return await _blossom.directDownload(url: Uri.parse(url));
+      return await _blossom.directDownload(
+        url: Uri.parse(url),
+        maxBytes: maxBytes,
+      );
     }
   }
 
@@ -127,12 +134,15 @@ class Files {
   /// [auth] says which identity the download may be attributed to, see
   /// [AuthPolicy]. It is ignored for a plain url, which is fetched directly
   /// and never speaks blossom.
+  /// Throws [BlossomBlobTooLargeException] if the file is larger than
+  /// [maxBytes].
   Future<void> downloadToFile({
     required String url,
     required String outputPath,
     AuthPolicy? auth,
     List<String>? serverUrls,
     String? pubkey,
+    int? maxBytes,
   }) async {
     // Regular expression to match SHA256 in URLs
     final sha256Match = sha256Regex.firstMatch(url);
@@ -148,12 +158,14 @@ class Files {
         auth: auth,
         serverUrls: serverUrls,
         pubkeyToFetchUserServerList: pubkey,
+        maxBytes: maxBytes,
       );
     } else {
       // Direct download for non-blossom URLs
       return await _blossom.directDownloadToFile(
         url: Uri.parse(url),
         outputPath: outputPath,
+        maxBytes: maxBytes,
       );
     }
   }

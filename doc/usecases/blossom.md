@@ -59,6 +59,33 @@ instead, and only reaches the servers the handler agrees to.
 | `customSigner: s` alone | the same with the account holding `s`, except on a download or a check, where it never signed: drop it |
 | `useAuth: false` | `auth: const AuthPolicy.never()` on `listBlobs`, nothing elsewhere |
 
+## Limiting the size of a download
+
+A blob often comes from an event someone else wrote, and neither the event nor
+the server can be trusted about its size. `maxBytes` stops a download that is
+too large, whatever size was announced:
+
+```dart
+try {
+  final response = await ndk.blossom.getBlob(
+    sha256: hash,
+    serverUrls: ['https://cdn.example.com'],
+    maxBytes: 10 * 1024 * 1024,
+  );
+} on BlossomBlobTooLargeException catch (e) {
+  // e.contentLength is the size the server announced, null if it did not
+}
+```
+
+The limit applies to each server: one that goes over is skipped like one that is
+offline. The exception is thrown when no server succeeded and at least one went
+over, so it always means "too large" and never "not found".
+
+It works the same on `getBlobStream`, `downloadBlobToFile`, `directDownload` and
+`directDownloadToFile`. A stream can also fail with this exception after it
+started, but never emits more than `maxBytes`. A download to a file leaves no
+partial file behind.
+
 ### methods - Blossom
 
 #### uploadBlob
@@ -121,6 +148,7 @@ Future<BlobResponse> getBlob({
   AuthPolicy? auth,
   List<String>? serverUrls,
   String? pubkeyToFetchUserServerList,
+  int? maxBytes,
 })
 ```
 
@@ -150,6 +178,7 @@ Future<Stream<BlobResponse>> getBlobStream({
   List<String>? serverUrls,
   String? pubkeyToFetchUserServerList,
   int chunkSize = 1024 * 1024,
+  int? maxBytes,
 })
 ```
 
@@ -192,7 +221,7 @@ Future<List<BlobUploadResult>> mirrorToServers({
 #### directDownload
 
 ```dart
-Future<BlobResponse> directDownload({required Uri url})
+Future<BlobResponse> directDownload({required Uri url, int? maxBytes})
 ```
 
 #### report

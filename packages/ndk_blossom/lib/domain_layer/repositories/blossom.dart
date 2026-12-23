@@ -54,22 +54,32 @@ abstract class BlossomRepository {
   /// With [BlossomAuthorization.none] the server must be public
   /// If [start] and [end] are null, the entire blob is returned
   /// [start] and [end] are used to download a range of bytes, @see MDN HTTP range requests
+  ///
+  /// [maxBytes] is the most to accept from each server, whatever size it
+  /// announces. A server that goes over is given up on like one that fails. If
+  /// no server succeeds and at least one went over, throws
+  /// [BlossomBlobTooLargeException].
   Future<BlobResponse> getBlob({
     required String sha256,
     required List<String> serverUrls,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
     int? start,
     int? end,
+    int? maxBytes,
   });
 
   /// Downloads a blob directly to a file path
   /// For web: triggers browser download dialog with the file
   /// For native: saves to the file system at the given path
+  ///
+  /// Throws [BlossomBlobTooLargeException] if the blob is larger than
+  /// [maxBytes], leaving no file behind.
   Future<void> downloadBlobToFile({
     required String sha256,
     required String outputPath,
     required List<String> serverUrls,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
+    int? maxBytes,
   });
 
   /// Checks if the blob exists on the server
@@ -83,21 +93,32 @@ abstract class BlossomRepository {
   });
 
   /// Directly downloads a blob from the url, without blossom
-  Future<BlobResponse> directDownload({required Uri url});
+  ///
+  /// Throws [BlossomBlobTooLargeException] if it is larger than [maxBytes].
+  Future<BlobResponse> directDownload({required Uri url, int? maxBytes});
 
   /// Directly downloads a blob from the url to a file, without blossom
+  ///
+  /// Throws [BlossomBlobTooLargeException] if it is larger than [maxBytes],
+  /// leaving no file behind.
   Future<void> directDownloadToFile({
     required Uri url,
     required String outputPath,
+    int? maxBytes,
   });
 
   /// checks if the server supports range requests, if no server supports range requests, the entire blob is returned
   /// otherwise, the blob is returned in chunks. @see MDN HTTP range requests
+  ///
+  /// If the blob is larger than [maxBytes], fails with
+  /// [BlossomBlobTooLargeException], either before returning or as an error of
+  /// the stream. The stream never emits more than [maxBytes].
   Future<Stream<BlobResponse>> getBlobStream({
     required String sha256,
     required List<String> serverUrls,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
     int chunkSize = 1024 * 1024, // 1MB chunks
+    int? maxBytes,
   });
 
   /// Checks if the server supports range requests and gets the content length \

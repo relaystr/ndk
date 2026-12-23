@@ -14,6 +14,7 @@ import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/domain_layer/entities/tuple.dart';
 
 import '../../../domain_layer/repositories/blossom.dart';
+import '../../../domain_layer/usecases/files/blossom_exceptions.dart';
 
 import 'package:ndk_core/data_layer/data_sources/http_request.dart';
 
@@ -32,6 +33,12 @@ int? _statusCode(Object error) =>
 /// the human readable explanation a server may give with an error [BUD-01]
 String? _reason(Object error) =>
     error is HttpRequestException ? error.headers['x-reason'] : null;
+
+BlossomBlobTooLargeException _tooLarge(HttpResponseTooLargeException error) =>
+    BlossomBlobTooLargeException(
+      maxBytes: error.maxBytes,
+      contentLength: error.contentLength,
+    );
 
 BlobUploadResult _uploadFailure(String serverUrl, Object error) =>
     BlobUploadResult(
@@ -621,8 +628,10 @@ class BlossomRepositoryImpl implements BlossomRepository {
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
     int? start,
     int? end,
+    int? maxBytes,
   }) async {
     Exception? lastError;
+    BlossomBlobTooLargeException? tooLarge;
 
     Map<String, String> headersFor(Nip01Event? authEvent) => {
       // Create range header in format "bytes=start-end"
@@ -639,6 +648,7 @@ class BlossomRepositoryImpl implements BlossomRepository {
           (authEvent) => client.get(
             url: Uri.parse('$url/$sha256'),
             headers: headersFor(authEvent),
+            maxBytes: maxBytes,
           ),
         );
 
@@ -654,10 +664,14 @@ class BlossomRepositoryImpl implements BlossomRepository {
           );
         }
         lastError = Exception('HTTP ${response.statusCode}');
+      } on HttpResponseTooLargeException catch (e) {
+        tooLarge ??= _tooLarge(e);
       } catch (e) {
         lastError = e is Exception ? e : Exception(e.toString());
       }
     }
+
+    if (tooLarge != null) throw tooLarge;
 
     throw Exception(
       'Failed to get blob from any of the servers. Last error: $lastError',
@@ -735,6 +749,7 @@ class BlossomRepositoryImpl implements BlossomRepository {
     required List<String> serverUrls,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
     int chunkSize = 1024 * 1024, // 1MB chunks
+    int? maxBytes,
   }) async {
     // Find a server that supports range requests
     String? supportedServer;
@@ -747,9 +762,11 @@ class BlossomRepositoryImpl implements BlossomRepository {
           serverUrl: url,
           authorization: authorization,
         );
-        if (rangeResponse.first) {
+        final size = rangeResponse.second;
+        final fits = maxBytes == null || size == null || size <= maxBytes;
+        if (rangeResponse.first && fits) {
           supportedServer = url;
-          contentLength = rangeResponse.second;
+          contentLength = size;
           break;
         }
       } catch (_) {
@@ -763,6 +780,7 @@ class BlossomRepositoryImpl implements BlossomRepository {
         sha256: sha256,
         serverUrls: serverUrls,
         authorization: authorization,
+        maxBytes: maxBytes,
       );
       return Stream.value(bytes);
     }
@@ -773,6 +791,7 @@ class BlossomRepositoryImpl implements BlossomRepository {
       authorization: authorization,
       contentLength: contentLength,
       chunkSize: chunkSize,
+      maxBytes: maxBytes,
     );
   }
 
@@ -784,17 +803,30 @@ class BlossomRepositoryImpl implements BlossomRepository {
     required int contentLength,
     required int chunkSize,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
+    int? maxBytes,
   }) async* {
     int offset = 0;
+    int received = 0;
     while (offset < contentLength) {
       final end = (offset + chunkSize - 1).clamp(0, contentLength - 1);
-      yield await getBlob(
-        sha256: sha256,
-        serverUrls: [serverUrl],
-        authorization: authorization,
-        start: offset,
-        end: end,
-      );
+      final BlobResponse chunk;
+      try {
+        chunk = await getBlob(
+          sha256: sha256,
+          serverUrls: [serverUrl],
+          authorization: authorization,
+          start: offset,
+          end: end,
+          maxBytes: maxBytes == null ? null : maxBytes - received,
+        );
+      } on BlossomBlobTooLargeException catch (e) {
+        throw BlossomBlobTooLargeException(
+          maxBytes: maxBytes ?? e.maxBytes,
+          contentLength: contentLength,
+        );
+      }
+      yield chunk;
+      received += chunk.data.length;
       offset = end + 1;
     }
   }
@@ -895,26 +927,35 @@ class BlossomRepositoryImpl implements BlossomRepository {
   }
 
   @override
-  Future<BlobResponse> directDownload({required Uri url}) async {
-    final response = await client.get(url: url);
-    return BlobResponse(
-      data: response.bodyBytes,
-      mimeType: response.headers['content-type'],
-      contentLength: int.tryParse(response.headers['content-length'] ?? ''),
-      contentRange: response.headers['content-range'] ?? '',
-    );
+  Future<BlobResponse> directDownload({required Uri url, int? maxBytes}) async {
+    try {
+      final response = await client.get(url: url, maxBytes: maxBytes);
+      return BlobResponse(
+        data: response.bodyBytes,
+        mimeType: response.headers['content-type'],
+        contentLength: int.tryParse(response.headers['content-length'] ?? ''),
+        contentRange: response.headers['content-range'] ?? '',
+      );
+    } on HttpResponseTooLargeException catch (e) {
+      throw _tooLarge(e);
+    }
   }
 
   @override
   Future<void> directDownloadToFile({
     required Uri url,
     required String outputPath,
+    int? maxBytes,
   }) async {
-    final response = client.getStream(url: url);
-    await fileIO.writeFileStream(
-      outputPath,
-      response.map((chunk) => Uint8List.fromList(chunk)),
-    );
+    final response = client.getStream(url: url, maxBytes: maxBytes);
+    try {
+      await fileIO.writeFileStream(
+        outputPath,
+        response.map((chunk) => Uint8List.fromList(chunk)),
+      );
+    } on HttpResponseTooLargeException catch (e) {
+      throw _tooLarge(e);
+    }
   }
 
   @override
@@ -923,12 +964,14 @@ class BlossomRepositoryImpl implements BlossomRepository {
     required String outputPath,
     required List<String> serverUrls,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
+    int? maxBytes,
   }) async {
     // Use the streaming method to download and write to file
     final stream = await getBlobStream(
       sha256: sha256,
       serverUrls: serverUrls,
       authorization: authorization,
+      maxBytes: maxBytes,
     );
 
     await fileIO.writeFileStream(

@@ -18,3 +18,23 @@ class BlossomAuthUnavailableException implements Exception {
       'BlossomAuthUnavailableException: $pubkey cannot sign or may not be '
       'revealed, so no blossom $operation request can be authorised';
 }
+
+/// Thrown when a download is larger than the `maxBytes` the caller allowed.
+/// The request is cancelled, so the caller can offer to download the blob
+/// anyway with a higher limit or none.
+class BlossomBlobTooLargeException implements Exception {
+  /// largest size the caller allowed, in bytes
+  final int maxBytes;
+
+  /// size the server announced, null when it announced none. It can be wrong,
+  /// and even be below [maxBytes]
+  final int? contentLength;
+
+  /// the download was larger than [maxBytes]
+  BlossomBlobTooLargeException({required this.maxBytes, this.contentLength});
+
+  @override
+  String toString() =>
+      'BlossomBlobTooLargeException: the blob is larger than $maxBytes bytes, '
+      'announced size: ${contentLength ?? 'unknown'}';
+}
