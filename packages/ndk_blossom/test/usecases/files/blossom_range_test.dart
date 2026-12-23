@@ -121,7 +121,7 @@ void main() {
       expect(await File(outputPath).length(), large.length);
     });
 
-    test('fails when it starts to after a first range', () async {
+    test('gives the rest when it starts to after a first range', () async {
       final server = await serve(
         (range) => range.start == 0
             ? partial(range, contentRange: contentRangeOf(range))
@@ -129,17 +129,9 @@ void main() {
       );
 
       for (final maxBytes in [null, blob.length]) {
-        final received = <int>[];
-        await expectLater(
-          download(
-            server,
-            maxBytes: maxBytes,
-            onChunk: (chunk) => received.addAll(chunk.data),
-          ),
-          rangeMismatch(start: 1000, end: 1999),
-        );
-        expect(received, blob.sublist(0, chunkSize));
+        expect(await download(server, maxBytes: maxBytes), blob);
       }
+      expect(server.count('GET'), 4);
     });
   });
 

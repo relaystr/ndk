@@ -76,9 +76,13 @@ abstract class BlossomRepository {
   /// For web: triggers browser download dialog with the file
   /// For native: saves to the file system at the given path
   ///
-  /// Throws [BlossomBlobTooLargeException] if the blob is larger than
-  /// [maxBytes], or [BlossomHashMismatchException] if the bytes received do not
-  /// hash to [sha256], leaving no file behind.
+  /// When a server fails, the download goes on with the next one. If the bytes
+  /// received do not hash to [sha256], it starts again without the server they
+  /// came from.
+  ///
+  /// If no server succeeds, throws [BlossomBlobTooLargeException] if the blob is
+  /// larger than [maxBytes], or [BlossomHashMismatchException] if a server sent
+  /// other bytes, leaving no file behind.
   Future<void> downloadBlobToFile({
     required String sha256,
     required String outputPath,
@@ -119,10 +123,14 @@ abstract class BlossomRepository {
   /// [BlossomBlobTooLargeException], either before returning or as an error of
   /// the stream. The stream never emits more than [maxBytes].
   ///
-  /// The stream fails with [BlossomRangeMismatchException] if the server
-  /// answers with something else than the range it was asked for, and with
-  /// [BlossomHashMismatchException], before the last chunk, if the bytes do not
-  /// hash to [sha256]. Chunks already emitted must then be thrown away.
+  /// When a server fails, or answers with something else than the range it was
+  /// asked for, the next one is asked for the same range. The stream only fails
+  /// if none gives it, with [BlossomRangeMismatchException] if one answered with
+  /// something else.
+  ///
+  /// The stream fails with [BlossomHashMismatchException], before the last
+  /// chunk, if the bytes do not hash to [sha256]. Chunks already emitted must
+  /// then be thrown away.
   Future<Stream<BlobResponse>> getBlobStream({
     required String sha256,
     required List<String> serverUrls,
