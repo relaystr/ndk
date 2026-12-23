@@ -220,14 +220,14 @@ void main() {
       await body.cancelled;
     });
 
-    test('never emits more than the limit when ranges lie', () async {
+    test('emits nothing over the limit when the range is ignored', () async {
       final server = await serve(
         (request) => request.method == 'HEAD'
             ? Response.ok(
                 null,
                 headers: {'accept-ranges': 'bytes', 'content-length': '4000'},
               )
-            : Response(206, body: Stream.value(Uint8List(1500))),
+            : Response.ok(Stream.value(Uint8List(maxBytes + 1))),
       );
       var received = 0;
 
@@ -242,7 +242,7 @@ void main() {
         tooLarge(contentLength: 4000),
       );
 
-      expect(received, 3000);
+      expect(received, 0);
     });
   });
 

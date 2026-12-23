@@ -38,3 +38,41 @@ class BlossomBlobTooLargeException implements Exception {
       'BlossomBlobTooLargeException: the blob is larger than $maxBytes bytes, '
       'announced size: ${contentLength ?? 'unknown'}';
 }
+
+/// Thrown when a server answers a range request with something else than that
+/// range, so the blob cannot be put back together.
+class BlossomRangeMismatchException implements Exception {
+  /// server that sent the answer
+  final String serverUrl;
+
+  /// first byte requested
+  final int start;
+
+  /// last byte requested, inclusive
+  final int end;
+
+  /// status code of the answer, 200 when the server ignored the range
+  final int statusCode;
+
+  /// `Content-Range` header of the answer, null when it had none
+  final String? contentRange;
+
+  /// size of the body received, in bytes
+  final int receivedBytes;
+
+  /// the answer is not the requested range
+  BlossomRangeMismatchException({
+    required this.serverUrl,
+    required this.start,
+    required this.end,
+    required this.statusCode,
+    required this.contentRange,
+    required this.receivedBytes,
+  });
+
+  @override
+  String toString() =>
+      'BlossomRangeMismatchException: asked $serverUrl for bytes $start-$end, '
+      'got HTTP $statusCode with $receivedBytes bytes, '
+      'content-range: ${contentRange ?? 'none'}';
+}
