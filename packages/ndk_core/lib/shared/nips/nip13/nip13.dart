@@ -1,21 +1,32 @@
-import 'dart:math';
-
 import '../../../domain_layer/entities/nip_01_event.dart';
 import '../../isolates/isolate_manager.dart';
+import 'nip13_exceptions.dart';
 
 class _MiningParams {
   final Nip01Event event;
   final int targetDifficulty;
-  final int maxIterations;
+  final int firstNonce;
+  final int? maxIterations;
 
   _MiningParams({
     required this.event,
     required this.targetDifficulty,
+    required this.firstNonce,
     required this.maxIterations,
   });
 }
 
+class _MiningTurn {
+  final Nip01Event? minedEvent;
+  final int nextNonce;
+
+  _MiningTurn({this.minedEvent, required this.nextNonce});
+}
+
 class Nip13 {
+  static const int _idBits = 256;
+  static const Duration _maxBusy = Duration(milliseconds: 10);
+
   static int countLeadingZeroBits(String hex) {
     int count = 0;
     for (int i = 0; i < hex.length; i++) {
@@ -40,58 +51,93 @@ class Nip13 {
     return getDifficulty(eventId) >= targetDifficulty;
   }
 
+  /// Returns a copy of [event] with a `nonce` tag that brings its id to
+  /// [targetDifficulty] leading zero bits, from 0 to 256. The copy is unsigned.
+  ///
+  /// Each extra bit doubles the work: difficulty d takes 2^d attempts on
+  /// average. Mining goes on until it succeeds, unless [maxIterations] limits
+  /// the number of attempts or [cancelSignal] completes.
+  ///
+  /// Throws a [Nip13MaxIterationsException] once [maxIterations] attempts have
+  /// failed, and a [Nip13CancelledException] when [cancelSignal] completes
+  /// first.
   static Future<Nip01Event> mineEvent(
     Nip01Event event,
     int targetDifficulty, {
     int? maxIterations,
+    Future<void>? cancelSignal,
   }) async {
-    return await IsolateManager.instance
-        .runInComputeIsolate<_MiningParams, Nip01Event>(
-          _mineEventInIsolate,
-          _MiningParams(
-            event: event,
-            targetDifficulty: targetDifficulty,
-            maxIterations: maxIterations ?? 1000000,
-          ),
-        );
+    RangeError.checkValueInInterval(
+      targetDifficulty,
+      0,
+      _idBits,
+      'targetDifficulty',
+    );
+
+    var cancelled = false;
+    cancelSignal?.then(
+      (_) => cancelled = true,
+      onError: (_) => cancelled = true,
+    );
+
+    final isolateManager = IsolateManager.instance;
+    var nonce = 0;
+
+    while (maxIterations == null || nonce < maxIterations) {
+      await Future<void>.delayed(Duration.zero);
+      if (cancelled) throw Nip13CancelledException(targetDifficulty);
+
+      final turn = await isolateManager
+          .runInComputeIsolate<_MiningParams, _MiningTurn>(
+            _mineForOneTurn,
+            _MiningParams(
+              event: event,
+              targetDifficulty: targetDifficulty,
+              firstNonce: nonce,
+              maxIterations: maxIterations,
+            ),
+          );
+
+      final minedEvent = turn.minedEvent;
+      if (minedEvent != null) return minedEvent;
+      nonce = turn.nextNonce;
+    }
+
+    throw Nip13MaxIterationsException(
+      targetDifficulty: targetDifficulty,
+      maxIterations: maxIterations,
+    );
   }
 
-  static Nip01Event _mineEventInIsolate(_MiningParams params) {
-    final random = Random();
-    int nonce = 0;
-    int iterations = 0;
+  static _MiningTurn _mineForOneTurn(_MiningParams params) {
+    final sinceStart = Stopwatch()..start();
+    final maxIterations = params.maxIterations;
+    final otherTags = [
+      for (final tag in params.event.tags)
+        if (tag.isEmpty || tag[0] != 'nonce') tag,
+    ];
 
-    List<List<String>> tags = List.from(params.event.tags);
-    tags.removeWhere((tag) => tag.isNotEmpty && tag[0] == 'nonce');
-
-    while (iterations < params.maxIterations) {
-      nonce = random.nextInt(0x100000000);
-
-      final updatedTags = List<List<String>>.from(tags);
-      updatedTags.add([
-        'nonce',
-        nonce.toString(),
-        params.targetDifficulty.toString(),
-      ]);
-
-      final minedEvent = Nip01Event(
+    var nonce = params.firstNonce;
+    do {
+      final candidate = Nip01Event(
         pubKey: params.event.pubKey,
         kind: params.event.kind,
-        tags: updatedTags,
+        tags: [
+          ...otherTags,
+          ['nonce', nonce.toString(), params.targetDifficulty.toString()],
+        ],
         content: params.event.content,
         createdAt: params.event.createdAt,
       );
+      nonce++;
 
-      if (checkDifficulty(minedEvent.id, params.targetDifficulty)) {
-        return minedEvent;
+      if (checkDifficulty(candidate.id, params.targetDifficulty)) {
+        return _MiningTurn(minedEvent: candidate, nextNonce: nonce);
       }
+    } while (sinceStart.elapsed < _maxBusy &&
+        (maxIterations == null || nonce < maxIterations));
 
-      iterations++;
-    }
-
-    throw Exception(
-      'Failed to mine event with difficulty ${params.targetDifficulty} after ${params.maxIterations} iterations',
-    );
+    return _MiningTurn(nextNonce: nonce);
   }
 
   static int? getTargetDifficultyFromEvent(Nip01Event event) {
