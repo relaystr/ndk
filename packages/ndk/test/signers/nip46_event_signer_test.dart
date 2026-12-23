@@ -85,6 +85,17 @@ void main() {
       expect(signedEvent.sig, isNotNull);
     });
 
+    test('requests to the remote signer are dated now', () async {
+      final before = Nip01Event.secondsSinceEpoch();
+      await signer.getPublicKeyAsync();
+      final after = Nip01Event.secondsSinceEpoch();
+
+      final request = mockRelay.receivedEvents.singleWhere(
+        (event) => event.kind == MockRelay.kNip46Kind,
+      );
+      expect(request.createdAt, inInclusiveRange(before, after));
+    });
+
     test('sign should use event body returned by remote signer', () async {
       mockRelay.signEventCreatedAtOffsetSeconds = 11;
       mockRelay.signEventContentOverride = 'mutated by remote signer';

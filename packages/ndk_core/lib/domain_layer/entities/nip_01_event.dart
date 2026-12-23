@@ -11,7 +11,7 @@ class Nip01Event {
   final String pubKey;
 
   /// Event creation timestamp in Unix time.
-  late final int createdAt;
+  final int createdAt;
 
   /// Event kind identifier (e.g. text_note, set_metadata, etc).
   final int kind;
@@ -44,8 +44,8 @@ class Nip01Event {
   /// [tags] is a JSON object of event tags.
   /// [content] is an arbitrary string.
   ///
-  /// Nostr event `id` and `created_at` fields are calculated automatically.
-  ///
+  /// [id] is calculated when omitted.
+  /// [createdAt] is the current time when omitted; 0 stays 0.
   Nip01Event({
     String? id,
     required this.pubKey,
@@ -55,11 +55,8 @@ class Nip01Event {
     this.sig,
     this.validSig,
     this.sources = const [],
-    int createdAt = 0,
-  }) {
-    this.createdAt = (createdAt == 0)
-        ? DateTime.now().millisecondsSinceEpoch ~/ 1000
-        : createdAt;
+    int? createdAt,
+  }) : createdAt = createdAt ?? secondsSinceEpoch() {
     this.id =
         id ??
         Nip01Utils.calculateEventIdSync(

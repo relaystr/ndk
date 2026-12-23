@@ -12,7 +12,7 @@ class Nip01EventModel extends Nip01Event {
   Nip01EventModel({
     required super.id,
     required super.pubKey,
-    required super.createdAt,
+    required int super.createdAt,
     required super.kind,
     required super.tags,
     required super.content,

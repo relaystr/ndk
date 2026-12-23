@@ -28,6 +28,29 @@ void _runEventTests(
     expect(loadedEvent.createdAt, equals(event.createdAt));
   });
 
+  test('an event at created_at 0 is loaded unchanged', () async {
+    final cacheManager = getCacheManager();
+    final event = Nip01Event(
+      pubKey: 'pubkey_created_at_0',
+      kind: 1,
+      tags: [],
+      content: 'epoch',
+      createdAt: 0,
+    );
+
+    await cacheManager.saveEvent(event);
+
+    final byId = await cacheManager.loadEvent(event.id);
+    expect(byId?.createdAt, 0);
+
+    final byFilter = await cacheManager.loadEvents(
+      pubKeys: [event.pubKey],
+      until: 0,
+    );
+    expect(byFilter.map((e) => e.id), [event.id]);
+    expect(Nip01Utils.isIdValid(byFilter.single), isTrue);
+  });
+
   test('saveEventIfAbsent does not overwrite an existing id', () async {
     final cacheManager = getCacheManager();
     final original = Nip01Event(
