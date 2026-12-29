@@ -364,15 +364,14 @@ class PipelineRelayPool {
     if (!identical(_connections[key], connection)) return;
     if (data is! List || data.length < 3) return;
     final eventId = data[1];
-    if (eventId is! String) return;
+    final accepted = data[2];
+    if (eventId is! String || accepted is! bool) return;
 
     final message = data.length > 3 ? data[3] : null;
     _resolvePublish(
       (key: key, generation: generationOf(key), eventId: eventId),
       RelayPublishOutcome(
-        data[2] == true
-            ? RelayPublishStatus.accepted
-            : RelayPublishStatus.rejected,
+        accepted ? RelayPublishStatus.accepted : RelayPublishStatus.rejected,
         message: message is String ? _capOkMessage(message) : null,
       ),
     );

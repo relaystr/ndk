@@ -329,6 +329,8 @@ void main() {
         ..emit(['OK', event.id])
         ..emit(['OK', null, true, ''])
         ..emit(['OK', 7, true, ''])
+        ..emit(['OK', event.id, null])
+        ..emit(['OK', event.id, 'true', ''])
         ..emit(['OK', 'unknown', true, '']);
       await flush();
       transport.emit([
