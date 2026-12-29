@@ -358,7 +358,8 @@ class PipelineRelayPool {
         request.onEose(key.url);
       } else {
         request.endedByRelay = true;
-        request.onClosed(data.length > 2 ? data[2] as String? : null, key.url);
+        final message = data.length > 2 ? data[2] : null;
+        request.onClosed(message is String ? message : null, key.url);
       }
     }
   }
