@@ -1,7 +1,3 @@
-## Unreleased
-
- - **FEAT**(broadcast): `broadcastReaction` accepts the target `event` and an optional `relayHint`, and tags the author, kind and coordinate (NIP-25) so the reaction reaches the author's inbox relays. `eventId` keeps working and is now optional.
-
 ## 0.11.0-dev.3
 
 > Note: This release has breaking changes.
