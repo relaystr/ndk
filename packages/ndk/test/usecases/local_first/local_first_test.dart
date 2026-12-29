@@ -13,8 +13,14 @@ import 'package:test/test.dart';
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 
-void main() {
-  group('local first', () {
+bool _useBroadcastPipeline = false;
+
+void main() => localFirstTests(useBroadcastPipeline: false);
+
+void localFirstTests({required bool useBroadcastPipeline}) {
+  _useBroadcastPipeline = useBroadcastPipeline;
+  final path = useBroadcastPipeline ? 'pipeline' : 'engine';
+  group('local first [$path]', () {
     late Directory tempDir;
     late KeyPair authorKey;
     late Ndk ndk;
@@ -1019,6 +1025,7 @@ Future<Ndk> _createNdk(
       bootstrapRelays: bootstrapRelays,
       ignoreRelays: const [],
       logLevel: LogLevel.all,
+      useBroadcastPipeline: _useBroadcastPipeline,
       pendingDeliveryRetryInterval:
           pendingDeliveryRetryInterval ?? const Duration(seconds: 15),
       cashuUserSeedphrase: CashuUserSeedphrase(

@@ -1,11 +1,32 @@
 import 'dart:async';
 
 import 'package:ndk/entities.dart';
+import 'package:ndk/domain_layer/usecases/connectivity/connectivity.dart';
 import 'package:ndk/ndk.dart';
+import 'package:ndk_core/ndk_core.dart'
+    show NostrTransport, NostrTransportFactory, PipelineRelayPool;
 import 'package:test/test.dart';
 
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
+
+class _CountingPool extends PipelineRelayPool {
+  int reconnects = 0;
+
+  _CountingPool() : super(transportFactory: _NoTransports());
+
+  @override
+  Future<void> reconnectDropped() async => reconnects++;
+}
+
+class _NoTransports implements NostrTransportFactory {
+  @override
+  NostrTransport call(
+    String url, {
+    Function? onReconnect,
+    Function(int?, Object?, String?)? onDisconnect,
+  }) => throw UnimplementedError();
+}
 
 void main() async {
   group('connectivity test', () {
@@ -38,6 +59,12 @@ void main() async {
       await ndk.destroy();
       await relay0.stopServer();
       await relay1.stopServer();
+    });
+
+    test('tryReconnect also reaches the pipeline connections', () async {
+      final pool = _CountingPool();
+      await Connectivy(ndk.relays, pipelineRelayPool: pool).tryReconnect();
+      expect(pool.reconnects, 1);
     });
 
     test('state updates are received', () async {

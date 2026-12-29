@@ -167,6 +167,23 @@ void main() {
           return targets.single.state == state;
         });
 
+    test('a relay the pool reaches again gets what it missed', () async {
+      final relay = await startRelay('rejects once', rejectFirst: 1);
+      final ndk = ndkWith();
+      final missed = event(content: 'missed');
+
+      await ndk.broadcast
+          .broadcast(nostrEvent: missed, specificRelays: [relay.url])
+          .broadcastDoneFuture;
+      await settlesAs(RelayDeliveryState.transientFailure, missed);
+      expect(ndk.relays.connectedRelays, isEmpty);
+
+      await relay.closeClientSockets();
+
+      await settlesAs(RelayDeliveryState.acked, missed);
+      expect(received(relay), [missed.id, missed.id]);
+    });
+
     test('opening the connection does not resend what is on its way', () async {
       final relay = MockRelay(name: 'slow');
       await relay.startServer(delayResponse: const Duration(milliseconds: 500));
