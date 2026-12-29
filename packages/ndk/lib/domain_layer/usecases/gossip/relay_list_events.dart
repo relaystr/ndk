@@ -1,0 +1,78 @@
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/domain_layer/entities/read_write_marker.dart';
+import 'package:ndk_core/shared/helpers/relay_helper.dart';
+
+import '../../entities/contact_list.dart';
+import '../../entities/nip_65.dart';
+import 'relay_associations.dart';
+
+const int _maxRelayUrlLength = 512;
+final RegExp _pubkeyPattern = RegExp(r'^[0-9a-f]{64}$');
+
+/// Whether [pubkey] is a lowercase hex key, the only form relays accept.
+bool isValidPubkey(String pubkey) => _pubkeyPattern.hasMatch(pubkey);
+
+/// [url] normalized, or null when it is not a usable relay url.
+String? usableRelayUrl(String url) =>
+    url.length > _maxRelayUrlLength ? null : cleanRelayUrl(url);
+
+/// The kinds that carry relay lists.
+List<int> relayListKinds({required bool contactLists}) => [
+  Nip65.kKind,
+  if (contactLists) ContactList.kKind,
+];
+
+/// The relay lists of one user, the latest event of each kind.
+class RelayListEvents {
+  final Map<int, Nip01Event> _latest = {};
+
+  /// Keeps [event] if it replaces the one known for its kind, by the NIP-01
+  /// rules for replaceable events.
+  void add(Nip01Event event) {
+    final known = _latest[event.kind];
+    if (known == null || _replaces(event, known)) _latest[event.kind] = event;
+  }
+
+  /// the latest event of each kind
+  Iterable<Nip01Event> get events => _latest.values;
+
+  /// The markers of the list that counts and where it comes from, null without
+  /// a list. A kind-3 event only counts without a NIP-65 list.
+  ({RelayEvidence evidence, Map<String, ReadWriteMarker> relays})? list({
+    required bool contactLists,
+  }) {
+    final nip65 = _latest[Nip65.kKind];
+    if (nip65 != null) {
+      return (
+        evidence: RelayEvidence.nip65,
+        relays: Nip65.fromEvent(nip65).relays,
+      );
+    }
+    final contacts = contactLists ? _latest[ContactList.kKind] : null;
+    if (contacts == null) return null;
+    final relays = ContactList.relaysFromContent(contacts);
+    return relays.isEmpty
+        ? null
+        : (evidence: RelayEvidence.contactList, relays: relays);
+  }
+
+  static bool _replaces(Nip01Event event, Nip01Event known) =>
+      event.createdAt > known.createdAt ||
+      event.createdAt == known.createdAt && event.id.compareTo(known.id) < 0;
+}
+
+/// Groups [events] by author, leaving out what [pubkeys] and [kinds] exclude.
+Map<String, RelayListEvents> groupRelayLists(
+  Iterable<Nip01Event> events, {
+  required Set<String> pubkeys,
+  required List<int> kinds,
+}) {
+  final byPubkey = <String, RelayListEvents>{};
+  for (final event in events) {
+    if (!pubkeys.contains(event.pubKey) || !kinds.contains(event.kind)) {
+      continue;
+    }
+    byPubkey.putIfAbsent(event.pubKey, RelayListEvents.new).add(event);
+  }
+  return byPubkey;
+}
