@@ -13,3 +13,20 @@ class BroadcastAuthUnavailableException implements Exception {
       'BroadcastAuthUnavailableException: $pubkey cannot sign, so no '
       'connection can carry this broadcast';
 }
+
+/// Thrown when a new event cannot refer to another one the way its NIP
+/// requires, because of what that other event contains. Nothing is sent.
+class UnreferenceableEventException implements Exception {
+  /// id of the event that cannot be referred to
+  final String eventId;
+
+  /// what makes the event unusable
+  final String reason;
+
+  /// [eventId] cannot be referred to because of [reason]
+  UnreferenceableEventException(this.eventId, this.reason);
+
+  @override
+  String toString() =>
+      'UnreferenceableEventException: cannot refer to $eventId, $reason';
+}
