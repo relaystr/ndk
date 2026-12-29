@@ -3,6 +3,9 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/helpers/relay_helper.dart';
 
 import '../../../shared/nips/nip09/deletion.dart';
+import '../../../shared/nips/nip10/reply.dart';
+import '../../../shared/nips/nip18/repost.dart';
+import '../../../shared/nips/nip22/comment.dart';
 import '../../../shared/nips/nip25/reactions.dart';
 import 'broadcast_sender.dart';
 import 'pending_broadcast_delivery.dart';
@@ -220,21 +223,143 @@ class Broadcast {
       );
     }
 
-    final signer = _checkSinger();
-    final reactionEvent = Nip01Event(
-      pubKey: signer.getPublicKey(),
+    return _broadcastBuilt(
       kind: Reaction.kKind,
       tags: tags,
       content: reaction,
-      createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-    );
-    return broadcast(
-      nostrEvent: reactionEvent,
-      specificRelays: customRelays,
+      customRelays: customRelays,
       auth: auth,
       retryDelivery: retryDelivery,
     );
   }
+
+  /// broadcast a reply to a text note (NIP-10) \
+  /// [event] the kind 1 note you reply to. Its thread root is kept, and its author, the known
+  /// root author and the participants it lists are tagged, so the reply can reach their inbox
+  /// relays. Participants are cut to 32, the first listed stay. Use [broadcastComment] for other
+  /// kinds \
+  /// [mentions] hex public keys the content mentions, tagged so the event reaches them \
+  /// [relayHint] a relay where [event] can be found. It is published, so never pass a URL with a
+  /// secret in its path. Ignored when it is not a valid relay URL or has a query or fragment \
+  /// [customRelays] sends it to these relays only \
+  /// [auth] which identity it may be attributed to on relays (NIP-42), see [AuthPolicy] \
+  /// [retryDelivery] `false` to send once and forget, see [broadcast] \
+  /// [throws] [ArgumentError] if [event] is not a kind 1 note or a mention is not a hex public key
+  NdkBroadcastResponse broadcastReply({
+    required Nip01Event event,
+    required String content,
+    Iterable<String> mentions = const [],
+    String? relayHint,
+    Iterable<String>? customRelays,
+    AuthPolicy? auth,
+    bool retryDelivery = true,
+  }) => _broadcastBuilt(
+    kind: Nip01Event.kTextNodeKind,
+    tags: Reply.tagsFor(event, relayHint: relayHint, mentions: mentions),
+    content: content,
+    customRelays: customRelays,
+    auth: auth,
+    retryDelivery: retryDelivery,
+  );
+
+  /// broadcast a comment on an event (NIP-22) \
+  /// [event] what you comment on. When it is itself a comment, its root is kept. Use
+  /// [broadcastReply] for kind 1 notes \
+  /// [mentions] hex public keys the content mentions, tagged so the event reaches them \
+  /// [relayHint] a relay where [event] can be found. It is published, so never pass a URL with a
+  /// secret in its path. Ignored when it is not a valid relay URL or has a query or fragment \
+  /// [customRelays] sends it to these relays only \
+  /// [auth] which identity it may be attributed to on relays (NIP-42), see [AuthPolicy] \
+  /// [retryDelivery] `false` to send once and forget, see [broadcast] \
+  /// [throws] [ArgumentError] if a mention is not a hex public key \
+  /// [throws] [UnreferenceableEventException] if [event] is a comment that names no valid root
+  NdkBroadcastResponse broadcastComment({
+    required Nip01Event event,
+    required String content,
+    Iterable<String> mentions = const [],
+    String? relayHint,
+    Iterable<String>? customRelays,
+    AuthPolicy? auth,
+    bool retryDelivery = true,
+  }) => _broadcastBuilt(
+    kind: Comment.kKind,
+    tags: Comment.tagsFor(event, relayHint: relayHint, mentions: mentions),
+    content: content,
+    customRelays: customRelays,
+    auth: auth,
+    retryDelivery: retryDelivery,
+  );
+
+  /// broadcast a text note that quotes an event (NIP-18) \
+  /// [event] what you quote. Its author is tagged, so the quote can reach their inbox relays \
+  /// [content] the note. Cite [event] in it with a `nostr:` URI (NIP-21), nothing is added \
+  /// [mentions] hex public keys the content mentions, tagged so the event reaches them \
+  /// [relayHint] a relay where [event] can be found. It is published, so never pass a URL with a
+  /// secret in its path. Ignored when it is not a valid relay URL or has a query or fragment \
+  /// [customRelays] sends it to these relays only \
+  /// [auth] which identity it may be attributed to on relays (NIP-42), see [AuthPolicy] \
+  /// [retryDelivery] `false` to send once and forget, see [broadcast] \
+  /// [throws] [ArgumentError] if a mention is not a hex public key
+  NdkBroadcastResponse broadcastQuote({
+    required Nip01Event event,
+    required String content,
+    Iterable<String> mentions = const [],
+    String? relayHint,
+    Iterable<String>? customRelays,
+    AuthPolicy? auth,
+    bool retryDelivery = true,
+  }) => _broadcastBuilt(
+    kind: Nip01Event.kTextNodeKind,
+    tags: Quote.tagsFor(event, relayHint: relayHint, mentions: mentions),
+    content: content,
+    customRelays: customRelays,
+    auth: auth,
+    retryDelivery: retryDelivery,
+  );
+
+  /// broadcast a repost of an event (NIP-18), kind 6 for a text note and 16 otherwise \
+  /// [event] what you repost. It is embedded unless it is protected (NIP-70) or too large \
+  /// [relayHint] the relay where [event] can be fetched, required by NIP-18. It is published, so
+  /// never pass a URL with a secret in its path \
+  /// [customRelays] sends it to these relays only \
+  /// [auth] which identity it may be attributed to on relays (NIP-42), see [AuthPolicy] \
+  /// [retryDelivery] `false` to send once and forget, see [broadcast] \
+  /// [throws] [ArgumentError] if [relayHint] is not a valid relay URL or has a query or fragment \
+  /// [throws] [UnreferenceableEventException] if [event] is not signed, or can neither be embedded
+  /// nor named by its coordinate
+  NdkBroadcastResponse broadcastRepost({
+    required Nip01Event event,
+    required String relayHint,
+    Iterable<String>? customRelays,
+    AuthPolicy? auth,
+    bool retryDelivery = true,
+  }) => _broadcastBuilt(
+    kind: Repost.kindFor(event),
+    tags: Repost.tagsFor(event, relayHint: relayHint),
+    content: Repost.contentFor(event),
+    customRelays: customRelays,
+    auth: auth,
+    retryDelivery: retryDelivery,
+  );
+
+  NdkBroadcastResponse _broadcastBuilt({
+    required int kind,
+    required List<List<String>> tags,
+    required String content,
+    required Iterable<String>? customRelays,
+    required AuthPolicy? auth,
+    required bool retryDelivery,
+  }) => broadcast(
+    nostrEvent: Nip01Event(
+      pubKey: _checkSinger().getPublicKey(),
+      kind: kind,
+      tags: tags,
+      content: content,
+    ),
+    specificRelays: customRelays,
+    auth: auth,
+    retryDelivery: retryDelivery,
+  );
 
   /// Request a deletion of an event (NIP-09 compliant).
   ///
