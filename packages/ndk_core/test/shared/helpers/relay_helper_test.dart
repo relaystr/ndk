@@ -58,6 +58,14 @@ void main() {
         expect(cleanRelayUrl('wss://relay.damus.io/'), 'wss://relay.damus.io');
       });
 
+      test('removes all trailing slashes, so cleaning twice is stable', () {
+        for (final path in ['', '/', '//', '/path//', '/path///']) {
+          final cleaned = cleanRelayUrl('wss://relay.damus.io$path');
+          expect(cleaned, isNot(endsWith('/')));
+          expect(cleanRelayUrl(cleaned!), cleaned);
+        }
+      });
+
       test('trims whitespace', () {
         expect(
           cleanRelayUrl('  wss://relay.damus.io  '),
