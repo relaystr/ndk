@@ -58,6 +58,50 @@ author, so it is not sent to their read relays. Passing both `event` and
 `eventId`, neither of them, or `relayHint` with `eventId` throws an
 `ArgumentError`.
 
+## Replies, comments, quotes and reposts
+
+Each of these takes the event it refers to and builds the tags for you:
+
+```dart
+ndk.broadcast.broadcastReply(event: note, content: 'I agree');
+
+ndk.broadcast.broadcastComment(event: article, content: 'Great article!');
+
+ndk.broadcast.broadcastQuote(
+  event: note,
+  content: 'Worth reading nostr:nevent1...',
+);
+
+ndk.broadcast.broadcastRepost(
+  event: note,
+  relayHint: 'wss://relay.example.com',
+);
+```
+
+| method | refers to | tagged people |
+| --- | --- | --- |
+| `broadcastReply` ([NIP-10](https://github.com/nostr-protocol/nips/blob/master/10.md)) | a kind 1 note | its author, the known thread root author, `mentions` and the participants it lists |
+| `broadcastComment` ([NIP-22](https://github.com/nostr-protocol/nips/blob/master/22.md)) | any other event, or another comment | its author and `mentions`. The root author is tagged with `P` |
+| `broadcastQuote` ([NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)) | any event | its author and `mentions` |
+| `broadcastRepost` ([NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)) | any signed event | its author |
+
+With the inbox/outbox model the event goes to your write relays and to the read
+relays of everyone in a `p` tag whose relay list is in the cache. `P` tags are
+not used for routing.
+
+- `mentions` takes hex public keys. Anything else throws an `ArgumentError`.
+- `relayHint` follows the same rules as for [reactions](#reactions). Only a
+  repost requires it, and throws an `ArgumentError` when it is not usable.
+- A reply stops copying participants from the note once it tags 32 people.
+  Authors and `mentions` are never left out.
+- A quote does not change your `content`. Put the `nostr:` link in it yourself.
+- A repost embeds the event, unless it is protected (NIP-70) or larger than
+  64 KiB.
+
+`UnreferenceableEventException` is thrown, and nothing is sent, when the event
+cannot be referred to correctly: a repost of an unsigned event, or a reply to a
+comment that names no valid root.
+
 ## Relay authentication (NIP-42)
 
 Some relays only accept an event from a client that authenticated. The `auth`
@@ -152,8 +196,8 @@ ndk.broadcast.broadcast(
 No delivery record is written for that event, so nothing retries it whatever the
 relays answer, and it never shows up in `loadPendingDeliveries()`. Only
 specific-relay broadcasts are ever enrolled, so a gossip broadcast is already
-never retried. `broadcastReaction()` and `broadcastDeletion()` take the same
-parameter.
+never retried. The other `broadcast...()` methods on this page and
+`broadcastDeletion()` take the same parameter.
 
 To turn background retries off for the whole client instead, use
 `NdkConfig(pendingDeliveryRetriesEnabled: false)`. That one keeps persisting
