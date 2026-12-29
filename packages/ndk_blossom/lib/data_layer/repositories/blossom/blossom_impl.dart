@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
@@ -26,6 +27,8 @@ import '../../io/file_io.dart';
 import 'package:ndk_core/data_layer/models/nip_01_event_model.dart';
 import 'package:ndk_core/shared/isolates/isolate_manager.dart';
 
+const int _defaultChunkSize = 1024 * 1024;
+
 bool _isSuccessStatus(int statusCode) => statusCode >= 200 && statusCode < 300;
 
 String _authHeader(Nip01Event event) =>
@@ -50,6 +53,19 @@ BlobResponse _blobResponse(http.Response response) => BlobResponse(
   contentLength: int.tryParse(response.headers['content-length'] ?? ''),
   contentRange: response.headers['content-range'] ?? '',
 );
+
+/// What is left of the whole blob in [response] from byte [start] on, as if it
+/// had been asked for as a range.
+BlobResponse _restOfBlob(http.Response response, int start) {
+  final blob = response.bodyBytes;
+  final rest = Uint8List.sublistView(blob, min(start, blob.length));
+  return BlobResponse(
+    data: rest,
+    mimeType: response.headers['content-type'],
+    contentLength: rest.length,
+    contentRange: 'bytes $start-${blob.length - 1}/${blob.length}',
+  );
+}
 
 String _sha256Hex(Uint8List bytes) => crypto.sha256.convert(bytes).toString();
 
@@ -92,6 +108,38 @@ bool _isRequestedRange(
   return int.tryParse(match.group(1) ?? '') == start &&
       int.tryParse(match.group(2) ?? '') == end &&
       (total == '*' || int.tryParse(total ?? '') == size);
+}
+
+/// A server that answers range requests, and the size of the blob it announced.
+typedef _RangeSource = ({String serverUrl, int size});
+
+/// What went wrong on each server a download has asked so far.
+class _DownloadFailures {
+  BlossomBlobTooLargeException? _tooLarge;
+  BlossomHashMismatchException? _hashMismatch;
+  BlossomRangeMismatchException? _rangeMismatch;
+  Object? _last;
+
+  void add(Object failure) {
+    switch (failure) {
+      case BlossomBlobTooLargeException():
+        _tooLarge ??= failure;
+      case BlossomHashMismatchException():
+        _hashMismatch ??= failure;
+      case BlossomRangeMismatchException():
+        _rangeMismatch ??= failure;
+      default:
+        _last = failure;
+    }
+  }
+
+  Exception get mostTelling =>
+      _tooLarge ??
+      _hashMismatch ??
+      _rangeMismatch ??
+      Exception(
+        'Failed to get blob from any of the servers. Last error: $_last',
+      );
 }
 
 BlobUploadResult _uploadFailure(String serverUrl, Object error) =>
@@ -691,23 +739,46 @@ class BlossomRepositoryImpl implements BlossomRepository {
       start: start,
       end: end,
       maxBytes: maxBytes,
+      failures: _DownloadFailures(),
     ),
   );
 
-  /// Any answer that is not a requested range is taken as the whole blob, and
-  /// returned only if it hashes to [sha256].
   Future<http.Response> _fetchBlob({
     required String sha256,
     required List<String> serverUrls,
+    required BlossomAuthorization authorization,
+    required _DownloadFailures failures,
+    int? start,
+    int? end,
+    int? maxBytes,
+  }) async {
+    for (final url in serverUrls) {
+      try {
+        return await _fetchBlobFrom(
+          serverUrl: url,
+          sha256: sha256,
+          authorization: authorization,
+          start: start,
+          end: end,
+          maxBytes: maxBytes,
+        );
+      } catch (e) {
+        failures.add(e);
+      }
+    }
+    throw failures.mostTelling;
+  }
+
+  /// Any answer that is not a requested range is taken as the whole blob, and
+  /// returned only if it hashes to [sha256].
+  Future<http.Response> _fetchBlobFrom({
+    required String serverUrl,
+    required String sha256,
     required BlossomAuthorization authorization,
     int? start,
     int? end,
     int? maxBytes,
   }) async {
-    Exception? lastError;
-    BlossomBlobTooLargeException? tooLarge;
-    BlossomHashMismatchException? hashMismatch;
-
     Map<String, String> headersFor(Nip01Event? authEvent) => {
       // Create range header in format "bytes=start-end"
       // If end is null, it means "until the end of the file"
@@ -715,49 +786,38 @@ class BlossomRepositoryImpl implements BlossomRepository {
       if (authEvent != null) 'Authorization': _authHeader(authEvent),
     };
 
-    for (final url in serverUrls) {
-      try {
-        final response = await _withAuthRetry(
-          authorization,
-          url,
-          (authEvent) => client.get(
-            url: Uri.parse('$url/$sha256'),
-            headers: headersFor(authEvent),
-            maxBytes: maxBytes,
-          ),
-        );
-
-        // Check for both 200 (full content) and 206 (partial content) status codes
-        if (response.statusCode == 200 || response.statusCode == 206) {
-          final isRange = start != null && response.statusCode == 206;
-          if (!isRange) {
-            _checkHash(
-              serverUrl: url,
-              expected: sha256,
-              actual: await IsolateManager.instance.runInComputeIsolate(
-                _sha256Hex,
-                response.bodyBytes,
-              ),
-            );
-          }
-          return response;
-        }
-        lastError = Exception('HTTP ${response.statusCode}');
-      } on HttpResponseTooLargeException catch (e) {
-        tooLarge ??= _tooLarge(e);
-      } on BlossomHashMismatchException catch (e) {
-        hashMismatch ??= e;
-      } catch (e) {
-        lastError = e is Exception ? e : Exception(e.toString());
-      }
+    final http.Response response;
+    try {
+      response = await _withAuthRetry(
+        authorization,
+        serverUrl,
+        (authEvent) => client.get(
+          url: Uri.parse('$serverUrl/$sha256'),
+          headers: headersFor(authEvent),
+          maxBytes: maxBytes,
+        ),
+      );
+    } on HttpResponseTooLargeException catch (e) {
+      throw _tooLarge(e);
     }
 
-    if (tooLarge != null) throw tooLarge;
-    if (hashMismatch != null) throw hashMismatch;
+    // Check for both 200 (full content) and 206 (partial content) status codes
+    if (response.statusCode != 200 && response.statusCode != 206) {
+      throw Exception('HTTP ${response.statusCode}');
+    }
 
-    throw Exception(
-      'Failed to get blob from any of the servers. Last error: $lastError',
-    );
+    final isRange = start != null && response.statusCode == 206;
+    if (!isRange) {
+      _checkHash(
+        serverUrl: serverUrl,
+        expected: sha256,
+        actual: await IsolateManager.instance.runInComputeIsolate(
+          _sha256Hex,
+          response.bodyBytes,
+        ),
+      );
+    }
+    return response;
   }
 
   @override
@@ -830,123 +890,221 @@ class BlossomRepositoryImpl implements BlossomRepository {
     required String sha256,
     required List<String> serverUrls,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
-    int chunkSize = 1024 * 1024, // 1MB chunks
+    int chunkSize = _defaultChunkSize,
     int? maxBytes,
+  }) => _openBlobStream(
+    sha256: sha256,
+    serverUrls: serverUrls,
+    authorization: authorization,
+    chunkSize: chunkSize,
+    maxBytes: maxBytes,
+    failures: _DownloadFailures(),
+  );
+
+  Future<Stream<BlobResponse>> _openBlobStream({
+    required String sha256,
+    required List<String> serverUrls,
+    required BlossomAuthorization authorization,
+    required int chunkSize,
+    required int? maxBytes,
+    required _DownloadFailures failures,
   }) async {
-    // Find a server that supports range requests
-    String? supportedServer;
-    int? contentLength;
+    final source = await _findRangeSource(
+      sha256: sha256,
+      serverUrls: serverUrls,
+      authorization: authorization,
+      maxBytes: maxBytes,
+    );
 
-    for (final url in serverUrls) {
-      try {
-        final rangeResponse = await supportsRangeRequests(
-          sha256: sha256,
-          serverUrl: url,
-          authorization: authorization,
-        );
-        final size = rangeResponse.second;
-        final fits = maxBytes == null || size == null || size <= maxBytes;
-        if (rangeResponse.first && fits) {
-          supportedServer = url;
-          contentLength = size;
-          break;
-        }
-      } catch (_) {
-        continue;
-      }
-    }
-
-    if (supportedServer == null || contentLength == null || contentLength < 1) {
+    if (source == null) {
       // Fallback to regular download if no server supports range requests
-      final bytes = await getBlob(
+      final response = await _fetchBlob(
         sha256: sha256,
         serverUrls: serverUrls,
         authorization: authorization,
         maxBytes: maxBytes,
+        failures: failures,
       );
-      return Stream.value(bytes);
+      return Stream.value(_blobResponse(response));
     }
 
     return _chunkedBlobStream(
       sha256: sha256,
-      serverUrl: supportedServer,
+      source: source,
+      serverUrls: serverUrls,
       authorization: authorization,
-      contentLength: contentLength,
       chunkSize: chunkSize,
       maxBytes: maxBytes,
+      failures: failures,
     );
   }
 
+  Future<_RangeSource?> _findRangeSource({
+    required String sha256,
+    required List<String> serverUrls,
+    required BlossomAuthorization authorization,
+    required int? maxBytes,
+  }) async {
+    for (final url in serverUrls) {
+      final support = await supportsRangeRequests(
+        sha256: sha256,
+        serverUrl: url,
+        authorization: authorization,
+      );
+      final size = support.second;
+      if (!support.first || size == null || size < 1) continue;
+      if (maxBytes == null || size <= maxBytes) {
+        return (serverUrl: url, size: size);
+      }
+    }
+    return null;
+  }
+
   /// Fetches one range at a time, as the caller reads, so a large blob is
-  /// never held whole in memory. A server may ignore the range and answer 200
-  /// with the whole blob [RFC 9110, section 14.2]: it is emitted once if nothing
-  /// was emitted before it.
+  /// never held whole in memory. When a server fails, the next one is asked for
+  /// the same range. A server may ignore the range and answer 200 with the
+  /// whole blob [RFC 9110, section 14.2]: what is missing is taken from it.
+  ///
+  /// The size [source] announced is only trusted once its first range is
+  /// emitted. Until then a failure starts over with the other servers.
   ///
   /// The hash is checked before the last chunk is emitted, so a caller never
   /// receives the whole of a wrong blob.
   Stream<BlobResponse> _chunkedBlobStream({
     required String sha256,
-    required String serverUrl,
-    required int contentLength,
+    required _RangeSource source,
+    required List<String> serverUrls,
+    required BlossomAuthorization authorization,
     required int chunkSize,
-    BlossomAuthorization authorization = const BlossomAuthorization.none(),
-    int? maxBytes,
+    required int? maxBytes,
+    required _DownloadFailures failures,
   }) async* {
+    final (serverUrl: sourceUrl, :size) = source;
+    final sourceIndex = serverUrls.indexOf(sourceUrl);
+    final otherUrls = [
+      ...serverUrls.skip(sourceIndex + 1),
+      ...serverUrls.take(sourceIndex),
+    ];
+
     final digestSink = DigestSink();
     final hasher = crypto.sha256.startChunkedConversion(digestSink);
+    var candidates = [sourceUrl];
     int offset = 0;
-    while (offset < contentLength) {
-      final end = (offset + chunkSize - 1).clamp(0, contentLength - 1);
-      final http.Response response;
-      try {
-        response = await _fetchBlob(
-          sha256: sha256,
-          serverUrls: [serverUrl],
-          authorization: authorization,
-          start: offset,
-          end: end,
-          maxBytes: maxBytes,
-        );
-      } on BlossomBlobTooLargeException catch (e) {
-        throw BlossomBlobTooLargeException(
-          maxBytes: e.maxBytes,
-          contentLength: contentLength,
-        );
-      }
 
-      if (response.statusCode == 200 && offset == 0) {
+    while (offset < size) {
+      final end = (offset + chunkSize - 1).clamp(0, size - 1);
+      final answer = await _fetchRange(
+        sha256: sha256,
+        serverUrls: candidates,
+        authorization: authorization,
+        start: offset,
+        end: end,
+        size: size,
+        maxBytes: maxBytes,
+        failures: failures,
+      );
+      if (answer == null) break;
+
+      final (:serverUrl, :response) = answer;
+      final isWholeBlob = response.statusCode == 200;
+      if (isWholeBlob && offset == 0) {
         yield _blobResponse(response);
         return;
       }
 
-      if (!_isRequestedRange(
-        response,
-        start: offset,
-        end: end,
-        size: contentLength,
-      )) {
-        throw BlossomRangeMismatchException(
-          serverUrl: serverUrl,
-          start: offset,
-          end: end,
-          statusCode: response.statusCode,
-          contentRange: response.headers['content-range'],
-          receivedBytes: response.bodyBytes.length,
-        );
+      final chunk = isWholeBlob
+          ? _restOfBlob(response, offset)
+          : _blobResponse(response);
+      hasher.add(chunk.data);
+
+      final isLast = isWholeBlob || end == size - 1;
+      if (isLast) {
+        hasher.close();
+        try {
+          _checkHash(
+            serverUrl: sourceUrl,
+            expected: sha256,
+            actual: digestSink.value.toString(),
+          );
+        } on BlossomHashMismatchException catch (e) {
+          failures.add(e);
+          if (offset > 0) rethrow;
+          break;
+        }
       }
 
-      hasher.add(response.bodyBytes);
+      yield chunk;
+      if (isLast) return;
+
+      if (offset == 0) candidates = [sourceUrl, ...otherUrls];
+      final answeredIndex = candidates.indexOf(serverUrl);
+      candidates = [
+        ...candidates.skip(answeredIndex),
+        ...candidates.take(answeredIndex),
+      ];
       offset = end + 1;
-      if (offset >= contentLength) {
-        hasher.close();
-        _checkHash(
-          serverUrl: serverUrl,
-          expected: sha256,
-          actual: digestSink.value.toString(),
-        );
-      }
-      yield _blobResponse(response);
     }
+
+    if (offset > 0) throw failures.mostTelling;
+
+    yield* await _openBlobStream(
+      sha256: sha256,
+      serverUrls: otherUrls,
+      authorization: authorization,
+      chunkSize: chunkSize,
+      maxBytes: maxBytes,
+      failures: failures,
+    );
+  }
+
+  /// The first answer that is either the range or the whole blob, null when no
+  /// server gives one.
+  Future<({String serverUrl, http.Response response})?> _fetchRange({
+    required String sha256,
+    required List<String> serverUrls,
+    required BlossomAuthorization authorization,
+    required int start,
+    required int end,
+    required int size,
+    required int? maxBytes,
+    required _DownloadFailures failures,
+  }) async {
+    for (final url in serverUrls) {
+      try {
+        final response = await _fetchBlobFrom(
+          serverUrl: url,
+          sha256: sha256,
+          authorization: authorization,
+          start: start,
+          end: end,
+          maxBytes: maxBytes,
+        );
+        if (response.statusCode == 200 ||
+            _isRequestedRange(response, start: start, end: end, size: size)) {
+          return (serverUrl: url, response: response);
+        }
+        failures.add(
+          BlossomRangeMismatchException(
+            serverUrl: url,
+            start: start,
+            end: end,
+            statusCode: response.statusCode,
+            contentRange: response.headers['content-range'],
+            receivedBytes: response.bodyBytes.length,
+          ),
+        );
+      } on BlossomBlobTooLargeException catch (e) {
+        failures.add(
+          BlossomBlobTooLargeException(
+            maxBytes: e.maxBytes,
+            contentLength: size,
+          ),
+        );
+      } catch (e) {
+        failures.add(e);
+      }
+    }
+    return null;
   }
 
   @override
@@ -1079,18 +1237,34 @@ class BlossomRepositoryImpl implements BlossomRepository {
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
     int? maxBytes,
   }) async {
-    // Use the streaming method to download and write to file
-    final stream = await getBlobStream(
-      sha256: sha256,
-      serverUrls: serverUrls,
-      authorization: authorization,
-      maxBytes: maxBytes,
-    );
+    final failures = _DownloadFailures();
+    final candidates = [...serverUrls];
 
-    await fileIO.writeFileStream(
-      outputPath,
-      stream.map((response) => response.data),
-    );
+    while (true) {
+      var hasStarted = false;
+      try {
+        // Use the streaming method to download and write to file
+        final stream = await _openBlobStream(
+          sha256: sha256,
+          serverUrls: candidates,
+          authorization: authorization,
+          chunkSize: _defaultChunkSize,
+          maxBytes: maxBytes,
+          failures: failures,
+        );
+        await fileIO.writeFileStream(
+          outputPath,
+          stream.map((response) {
+            hasStarted = true;
+            return response.data;
+          }),
+        );
+        return;
+      } on BlossomHashMismatchException catch (e) {
+        // before the first chunk, every server has already been tried
+        if (!hasStarted || !candidates.remove(e.serverUrl)) rethrow;
+      }
+    }
   }
 
   @override

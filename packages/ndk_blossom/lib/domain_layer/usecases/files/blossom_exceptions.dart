@@ -42,7 +42,7 @@ class BlossomBlobTooLargeException implements Exception {
 /// Thrown when the bytes a server sent do not hash to the sha256 asked for, so
 /// they are not the blob: an error page, a truncated file, another blob.
 class BlossomHashMismatchException implements Exception {
-  /// server that sent the bytes
+  /// server that sent the bytes, or the first of them if several did
   final String serverUrl;
 
   /// sha256 of the blob asked for
