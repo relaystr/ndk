@@ -184,31 +184,52 @@ class Broadcast {
   /// convenience methods
   /// **********************************************************************************************************
 
-  /// broadcast a reaction to an event \
-  /// [eventId] the event you want to react to \
-  /// [customRelays] relay URls to send the deletion request to specific relays \
-  /// [reaction] the reaction, default + (like) can be 🤔 (emoji)
+  /// broadcast a reaction to an event (NIP-25) \
+  /// [event] the event you want to react to. Tags its author, kind and, for addressable
+  /// events, its coordinate, so the reaction can reach the author's inbox relays \
+  /// [eventId] id of the event you want to react to, when the event itself is not available.
+  /// Tags only the id, so the reaction is not routed to the author. Prefer [event] \
+  /// [relayHint] a relay where [event] can be found. It is published in the reaction, so never
+  /// pass a URL with a secret in its path. Ignored when it is not a valid relay URL or has a
+  /// query or fragment \
+  /// [customRelays] relay URLs to send the reaction to specific relays \
+  /// [reaction] the reaction, default + (like) can be 🤔 (emoji) \
+  /// [throws] [ArgumentError] unless exactly one of [event] and [eventId] is provided, or if
+  /// [relayHint] is provided without [event] \
   /// [auth] which identity this reaction may be attributed to on relays (NIP-42), see [AuthPolicy]
   /// [retryDelivery] `false` to send once and forget, see [broadcast]
   NdkBroadcastResponse broadcastReaction({
-    required String eventId,
+    Nip01Event? event,
+    String? eventId,
+    String? relayHint,
     Iterable<String>? customRelays,
     String reaction = "+",
     AuthPolicy? auth,
     bool retryDelivery = true,
   }) {
+    final List<List<String>> tags;
+    if (event != null && eventId == null) {
+      tags = Reaction.tagsFor(event, relayHint: relayHint);
+    } else if (eventId != null && event == null && relayHint == null) {
+      tags = [
+        ["e", eventId],
+      ];
+    } else {
+      throw ArgumentError(
+        "Provide either event, optionally with relayHint, or eventId.",
+      );
+    }
+
     final signer = _checkSinger();
-    Nip01Event event = Nip01Event(
+    final reactionEvent = Nip01Event(
       pubKey: signer.getPublicKey(),
       kind: Reaction.kKind,
-      tags: [
-        ["e", eventId],
-      ],
+      tags: tags,
       content: reaction,
       createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
     );
     return broadcast(
-      nostrEvent: event,
+      nostrEvent: reactionEvent,
       specificRelays: customRelays,
       auth: auth,
       retryDelivery: retryDelivery,

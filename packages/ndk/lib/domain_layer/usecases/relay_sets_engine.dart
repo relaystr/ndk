@@ -5,6 +5,7 @@ import 'dart:math';
 
 import '../../config/broadcast_defaults.dart';
 
+import 'package:ndk_core/shared/helpers/relay_helper.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
 import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 import 'package:ndk_core/shared/nips/nip01/helpers.dart';
@@ -162,7 +163,8 @@ class RelaySetsEngine extends ExplicitRelaysEngine {
     );
   }
 
-  /// Own outbox, then the inbox of every p-tagged pubkey.
+  /// Own outbox, or the bootstrap relays while the author's relay list is not
+  /// cached, then the inbox of every p-tagged pubkey.
   @override
   Future<void> broadcastToDefaultRelays(
     Nip01Event workingEvent,
@@ -176,13 +178,7 @@ class RelaySetsEngine extends ExplicitRelaysEngine {
       pubkeys: [workingEvent.pubKey],
       userRelayListStore: _userRelayListStore,
     ));
-    // make a copy of the keys since connectRelay may mutate the underlying map
-    // several connections can share a url, and broadcasting twice to the
-    // same relay would duplicate the event
-    List<String> writeRelaysUrls = relayManager.globalState.relays.keys
-        .map((key) => key.url)
-        .toSet()
-        .toList();
+    final List<String> writeRelaysUrls;
     if (nip65List.isNotEmpty) {
       writeRelaysUrls = nip65List.first.relays.entries
           .where((element) => element.value.isWrite)
@@ -192,6 +188,7 @@ class RelaySetsEngine extends ExplicitRelaysEngine {
       Logger.log.w(
         () => "could not find user relay list from nip65, using default bootstrap relays",
       );
+      writeRelaysUrls = cleanRelayUrls(bootstrapRelays).toSet().toList();
     }
 
     await Future.wait(
