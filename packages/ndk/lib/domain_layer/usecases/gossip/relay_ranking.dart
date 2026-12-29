@@ -60,7 +60,7 @@ RelayCover coverPubkeys(
   int? maxRelays,
 }) {
   final ranking = _Ranking(health);
-  final pubkeysOf = _byRelay(candidates, exclude);
+  final pubkeysOf = _byRelay(candidates, _normalized(exclude));
   final missing = {for (final pubkey in candidates.keys) pubkey: coverage}
     ..removeWhere((_, count) => count <= 0);
   final useful = {
@@ -143,10 +143,11 @@ RelayDestinations selectDestinations(
   Set<String> exclude = const {},
 }) {
   final ranking = _Ranking(health);
-  final pubkeysOf = _byRelay(declared, exclude);
+  final excluded = _normalized(exclude);
+  final pubkeysOf = _byRelay(declared, excluded);
   final open = {
     for (final MapEntry(key: pubkey, value: urls) in declared.entries)
-      pubkey: _usable(urls, exclude).toList(),
+      pubkey: _normalized(urls).difference(excluded).toList(),
   };
   final targets = <String>{};
   for (var round = 0; round < maxPerPubkey; round++) {
@@ -174,10 +175,8 @@ RelayDestinations selectDestinations(
   );
 }
 
-Set<String> _usable(Iterable<String> urls, Set<String> exclude) => {
-  for (final url in urls.map(usableRelayUrl))
-    if (url != null && !exclude.contains(url)) url,
-};
+Set<String> _normalized(Iterable<String> urls) =>
+    urls.map(usableRelayUrl).nonNulls.toSet();
 
 Map<String, Set<String>> _byRelay(
   Map<String, Iterable<String>> relaysByPubkey,
@@ -185,7 +184,7 @@ Map<String, Set<String>> _byRelay(
 ) {
   final pubkeysOf = <String, Set<String>>{};
   for (final MapEntry(key: pubkey, value: urls) in relaysByPubkey.entries) {
-    for (final url in _usable(urls, exclude)) {
+    for (final url in _normalized(urls).difference(exclude)) {
       pubkeysOf.putIfAbsent(url, () => {}).add(pubkey);
     }
   }

@@ -26,6 +26,7 @@ void main() {
     Iterable<String> relays = const [_indexer],
     Set<String> blocked = const {},
     int batchSize = 2,
+    int maxConcurrentQueries = 2,
     int maxRemembered = 100,
     Duration timeout = const Duration(seconds: 5),
   }) => RelayDiscovery(
@@ -35,6 +36,7 @@ void main() {
     isAllowed: (url) => !blocked.contains(url),
     now: () => now,
     batchSize: batchSize,
+    maxConcurrentQueries: maxConcurrentQueries,
     maxRemembered: maxRemembered,
     timeout: timeout,
   );
@@ -296,6 +298,56 @@ void main() {
       ),
     );
     expect(relays.declaredUrls, ['wss://b.test']);
+  });
+
+  test('a list that could not be stored is looked up again', () async {
+    final cached = MemoryRelayLists([
+      listOf(bob, 'wss://old.test'),
+    ], failsToSave: true);
+    query.answers[bob] = listOf(bob, 'wss://new.test', createdAt: 1800000000);
+    final subject = directory(
+      using: discovery(into: cached),
+      over: cached,
+    );
+    expect((await bobIn(subject)).declaredUrls, ['wss://new.test']);
+
+    final next = await bobIn(subject);
+    expect(next.declaredUrls, ['wss://old.test']);
+    expect(next.isStale, isTrue);
+    now = now.add(const Duration(minutes: 2));
+    expect((await bobIn(subject)).declaredUrls, ['wss://new.test']);
+  });
+
+  test('a list the cache lost is not reported absent', () async {
+    query.answers[bob] = listOf(bob, 'wss://b.test');
+    final subject = directory();
+    await bobIn(subject);
+    store.failsToLoad = true;
+    query.complete = false;
+    query.answers.clear();
+    expect((await bobIn(subject)).status, RelayListStatus.unknown);
+    expect(query.sent, hasLength(2));
+  });
+
+  test('a stuck cache does not block later queries', () async {
+    final stuck = MemoryRelayLists([])..hangs = true;
+    query.answers[bob] = listOf(bob, 'wss://b.test');
+    final using = discovery(
+      into: stuck,
+      maxConcurrentQueries: 1,
+      timeout: const Duration(milliseconds: 50),
+    );
+    final subject = directory(using: using);
+    expect((await bobIn(subject)).declaredUrls, ['wss://b.test']);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final result = await subject.resolve({alice}, direction: .inbox);
+    expect(result.byPubkey[alice]!.status, RelayListStatus.absent);
+  });
+
+  test('limits below one still let lookups finish', () async {
+    final using = discovery(batchSize: 0, maxConcurrentQueries: 0);
+    final relays = await bobIn(directory(using: using));
+    expect(relays.status, RelayListStatus.absent);
   });
 
   test('the memory of past lookups is bounded', () async {

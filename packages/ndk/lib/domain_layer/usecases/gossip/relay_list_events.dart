@@ -7,6 +7,8 @@ import '../../entities/nip_65.dart';
 import 'relay_associations.dart';
 
 const int _maxRelayUrlLength = 512;
+const int _maxRelayTags = 1000;
+const int _maxContactListContent = 64 * 1024;
 final RegExp _pubkeyPattern = RegExp(r'^[0-9a-f]{64}$');
 
 /// Whether [pubkey] is a lowercase hex key, the only form relays accept.
@@ -49,16 +51,25 @@ class RelayListEvents {
     if (nip65 != null) {
       return (
         evidence: RelayEvidence.nip65,
-        relays: Nip65.fromEvent(nip65).relays,
+        relays: Nip65.fromEvent(_bounded(nip65)).relays,
       );
     }
     final contacts = contactLists ? _latest[ContactList.kKind] : null;
-    if (contacts == null) return null;
+    if (contacts == null || contacts.content.length > _maxContactListContent) {
+      return null;
+    }
     final relays = ContactList.relaysFromContent(contacts);
     return relays.isEmpty
         ? null
         : (evidence: RelayEvidence.contactList, relays: relays);
   }
+
+  static Nip01Event _bounded(Nip01Event event) => event.copyWith(
+    tags: event.tags
+        .take(_maxRelayTags)
+        .where((tag) => tag.length > 1 && tag[1].length <= _maxRelayUrlLength)
+        .toList(),
+  );
 
   static bool _replaces(Nip01Event event, Nip01Event known) =>
       event.createdAt > known.createdAt ||

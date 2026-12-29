@@ -95,7 +95,7 @@ void main() {
           'p2': [_a],
         },
         coverage: 1,
-        exclude: const {_a},
+        exclude: const {'WSS://A.test/'},
       );
       expect(cover.assignments, {
         _b: {'p1'},
@@ -232,7 +232,7 @@ void main() {
         },
         maxPerPubkey: 5,
         maxTargets: 20,
-        exclude: const {_a},
+        exclude: const {'WSS://A.test/'},
       );
       expect(destinations.targets, {
         _b: {'bob'},

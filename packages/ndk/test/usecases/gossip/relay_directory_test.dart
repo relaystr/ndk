@@ -208,6 +208,28 @@ void main() {
     expect(alices.byPubkey[alice]!.status, RelayListStatus.unknown);
   });
 
+  test('oversized kind-3 content is not parsed', () async {
+    final padding = ' ' * (64 * 1024);
+    await cache.saveEvent(
+      contactList(bob, '{"wss://old.test":{"read":true}}$padding'),
+    );
+    final relays = await bobIn(
+      directory(useContactLists: true),
+      RelayDirection.inbox,
+    );
+    expect(relays.status, RelayListStatus.unknown);
+  });
+
+  test('cancelling ends a lookup stuck in the cache', () async {
+    final result = await directory(
+      store: MemoryRelayLists([])..hangs = true,
+      configured: {
+        alice: {'wss://mine.test': ReadWriteMarker.readWrite},
+      },
+    ).resolve({alice, bob}, direction: .inbox, cancelled: Future.value());
+    expect(result.unresolved, {bob});
+  });
+
   test('a broken cache leaves pubkeys unresolved', () async {
     final result = await directory(
       store: MemoryRelayLists(const [], failsToLoad: true),

@@ -55,8 +55,15 @@ class GossipRelayDirectory implements RelayDirectory {
       for (final pubkey in pubkeys)
         if (!_configured.containsKey(pubkey) && isValidPubkey(pubkey)) pubkey,
     };
-    final lists = await _load(toLookUp);
-    await _refresh(lists, toLookUp, cancelled);
+    final loading = _load(toLookUp);
+    final loaded = cancelled == null
+        ? await loading
+        : await Future.any([
+            loading,
+            cancelled.then((_) => null, onError: (_, _) => null),
+          ]);
+    final lists = loaded ?? {};
+    if (loaded != null) await _refresh(lists, toLookUp, cancelled);
     final inferred = _inferredRelays(hints);
 
     return RelayLookupResult(

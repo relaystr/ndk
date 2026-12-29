@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ndk/domain_layer/usecases/gossip/relay_directory.dart';
 import 'package:ndk/entities.dart';
 
@@ -30,8 +32,9 @@ Nip01Event contactList(String pubkey, String content) => Nip01Event(
 
 class MemoryRelayLists implements RelayListStore {
   final List<Nip01Event> events;
-  final bool failsToLoad;
-  final bool failsToSave;
+  bool failsToLoad;
+  bool failsToSave;
+  bool hangs = false;
   final List<Set<String>> loaded = [];
   final List<Nip01Event> saved = [];
 
@@ -44,12 +47,14 @@ class MemoryRelayLists implements RelayListStore {
   @override
   Future<List<Nip01Event>> load(Set<String> pubkeys, List<int> kinds) async {
     loaded.add(pubkeys);
+    if (hangs) await Completer<void>().future;
     if (failsToLoad) throw StateError('cache is broken');
     return events;
   }
 
   @override
   Future<void> save(List<Nip01Event> events) async {
+    if (hangs) await Completer<void>().future;
     if (failsToSave) throw StateError('disk is full');
     saved.addAll(events);
     this.events.addAll(events);

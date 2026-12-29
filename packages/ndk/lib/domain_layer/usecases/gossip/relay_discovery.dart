@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math';
 
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
 
+import 'relay_associations.dart';
 import 'relay_directory.dart';
 import 'relay_list_events.dart';
 
@@ -81,14 +83,15 @@ class RelayDiscovery {
   /// finds in [store].
   ///
   /// Relays that [isAllowed] refuses at the time of a lookup are left out.
+  /// [batchSize] and [maxConcurrentQueries] are at least 1.
   RelayDiscovery({
     required this._query,
     required this._store,
     required Iterable<String> discoveryRelays,
     bool Function(String relayUrl)? isAllowed,
     DateTime Function()? now,
-    this.batchSize = 200,
-    this.maxConcurrentQueries = 2,
+    int batchSize = 200,
+    int maxConcurrentQueries = 2,
     this.timeout = const Duration(seconds: 5),
     this.listMaxAge = const Duration(hours: 6),
     this.absenceMaxAge = const Duration(minutes: 5),
@@ -99,6 +102,8 @@ class RelayDiscovery {
            .whereType<String>()
            .toSet(),
        _isAllowed = isAllowed ?? ((_) => true),
+       batchSize = max(1, batchSize),
+       maxConcurrentQueries = max(1, maxConcurrentQueries),
        _now = now ?? DateTime.now;
 
   /// When the relays last gave an answer about [pubkey], null if never.
@@ -106,14 +111,18 @@ class RelayDiscovery {
       _checks[(pubkey: pubkey, contactLists: contactLists)]?.answeredAt;
 
   /// Whether the last answer about [pubkey] can still be relied on.
+  ///
+  /// [hasList] tells whether the caller has a list. If it has none although the
+  /// last answer had one, that answer is of no use to it.
   bool isCurrent(
     String pubkey, {
     required bool contactLists,
     required bool hasList,
-  }) => _isWithin(
-    checkedAt(pubkey, contactLists: contactLists),
-    hasList ? listMaxAge : absenceMaxAge,
-  );
+  }) {
+    final check = _checks[(pubkey: pubkey, contactLists: contactLists)];
+    if (check == null || check.hadList && !hasList) return false;
+    return _isWithin(check.answeredAt, hasList ? listMaxAge : absenceMaxAge);
+  }
 
   /// Looks for newer lists of [pubkeys] and returns the events found.
   ///
@@ -226,9 +235,14 @@ class RelayDiscovery {
         stackTrace: stackTrace,
       );
     }
-    await _save(batch);
+    final lists = groupRelayLists(
+      batch.events,
+      pubkeys: batch.pubkeys.toSet(),
+      kinds: relayListKinds(contactLists: batch.contactLists),
+    );
+    final isSaved = await _save(lists);
     if (complete || !batch.abandoned.isCompleted || batch.timedOut) {
-      _remember(batch, complete: complete);
+      _remember(batch, lists, complete: complete, isSaved: isSaved);
     }
     _forget(batch);
     batch.done.complete();
@@ -270,37 +284,41 @@ class RelayDiscovery {
     return Future.any([answer.isComplete, batch.abandoned.future]);
   }
 
-  Future<void> _save(_Batch batch) async {
-    final lists = groupRelayLists(
-      batch.events,
-      pubkeys: batch.pubkeys.toSet(),
-      kinds: relayListKinds(contactLists: batch.contactLists),
-    );
-    if (lists.isEmpty) return;
+  Future<bool> _save(Map<String, RelayListEvents> lists) async {
+    if (lists.isEmpty) return true;
     try {
-      await _store.save([for (final list in lists.values) ...list.events]);
+      await _store
+          .save([for (final list in lists.values) ...list.events])
+          .timeout(timeout);
+      return true;
     } catch (error, stackTrace) {
       Logger.log.w(
         () => 'could not store relay lists',
         error: error,
         stackTrace: stackTrace,
       );
+      return false;
     }
   }
 
-  void _remember(_Batch batch, {required bool complete}) {
-    final found = {
-      for (final event in batch.events)
-        if (relayListKinds(contactLists: false).contains(event.kind))
-          event.pubKey,
-    };
+  void _remember(
+    _Batch batch,
+    Map<String, RelayListEvents> lists, {
+    required bool complete,
+    required bool isSaved,
+  }) {
     final now = _now();
     for (final key in batch.keys) {
-      final answered = complete || found.contains(key.pubkey);
+      final list = lists[key.pubkey];
+      final content = list?.content(contactLists: key.contactLists);
+      final answered = list == null
+          ? complete
+          : isSaved && (complete || content?.evidence == RelayEvidence.nip65);
       final previous = _checks.remove(key);
       _checks[key] = _Check(
         askedAt: now,
         answeredAt: answered ? now : previous?.answeredAt,
+        hadList: answered ? content != null : previous?.hadList ?? false,
       );
     }
     while (_checks.length > maxRemembered) {
@@ -334,7 +352,13 @@ class _Check {
   final DateTime askedAt;
   final DateTime? answeredAt;
 
-  const _Check({required this.askedAt, required this.answeredAt});
+  final bool hadList;
+
+  const _Check({
+    required this.askedAt,
+    required this.answeredAt,
+    required this.hadList,
+  });
 }
 
 class _Batch {
