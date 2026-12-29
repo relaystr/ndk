@@ -16,13 +16,18 @@ class ObjectBoxInit {
 
   /// Create an instance of ObjectBox to use throughout the app.
   /// [directory] optional custom directory for the database (useful for testing)
+  /// [macosApplicationGroup] app group ID, required in a sandboxed macOS app
+  /// (see [Store.new])
   ///
   /// If the store on disk was created with a model this one cannot open (a
   /// [SchemaException], e.g. a store from ndk_objectbox 0.2.x, whose model
   /// was regenerated with new UIDs in 0.3.0), it is moved aside with
   /// [incompatibleStoreSuffix] and an empty store is created in its place.
   /// The old files are kept, not deleted.
-  static Future<ObjectBoxInit> create({String? directory}) async {
+  static Future<ObjectBoxInit> create({
+    String? directory,
+    String? macosApplicationGroup,
+  }) async {
     final String dbPath;
     if (directory != null) {
       dbPath = directory;
@@ -31,8 +36,12 @@ class ObjectBoxInit {
       dbPath = p.join(docsDir.path, "ndk-obx-default");
     }
     // Future<Store> openStore() {...} is defined in the generated objectbox.g.dart
+    Future<Store> open() => openStore(
+      directory: dbPath,
+      macosApplicationGroup: macosApplicationGroup,
+    );
     try {
-      return ObjectBoxInit._create(await openStore(directory: dbPath));
+      return ObjectBoxInit._create(await open());
     } on SchemaException catch (e) {
       final movedTo = await moveIncompatibleStore(dbPath);
       Logger.log.w(
@@ -40,7 +49,7 @@ class ObjectBoxInit {
             'ObjectBox store at $dbPath has an incompatible schema ($e); '
             'moved it to $movedTo and created an empty store',
       );
-      return ObjectBoxInit._create(await openStore(directory: dbPath));
+      return ObjectBoxInit._create(await open());
     }
   }
 

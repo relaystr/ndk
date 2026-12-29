@@ -33,3 +33,9 @@ await ndk.files.upload(
   auth: AuthPolicy.require(account),
 );
 ```
+
+## Limiting the size of a download
+
+`download` and `downloadToFile` take a `maxBytes` parameter, for blossom and
+plain urls alike, described in
+[blossom](/usecases/blossom.md#limiting-the-size-of-a-download).

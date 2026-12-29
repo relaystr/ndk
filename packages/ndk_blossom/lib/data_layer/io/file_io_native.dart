@@ -7,6 +7,7 @@ import '../../domain_layer/entities/file_hash_progress.dart';
 
 import 'package:ndk_core/shared/isolates/isolate_manager.dart';
 
+import 'digest_sink.dart';
 import 'file_io.dart';
 
 /// Native platform implementation using dart:io
@@ -34,12 +35,17 @@ class FileIONative implements FileIO {
     await file.create(recursive: true);
     final sink = file.openWrite();
 
-    await for (final chunk in dataStream) {
-      sink.add(chunk);
+    var isComplete = false;
+    try {
+      await for (final chunk in dataStream) {
+        sink.add(chunk);
+      }
+      await sink.flush();
+      isComplete = true;
+    } finally {
+      await sink.close();
+      if (!isComplete) await file.delete();
     }
-
-    await sink.flush();
-    await sink.close();
   }
 
   @override
@@ -86,7 +92,7 @@ Future<void> _computeFileHashTask(
   final file = File(filePath);
   final totalBytes = await file.length();
 
-  final digestSink = _DigestSink();
+  final digestSink = DigestSink();
   final input = sha256.startChunkedConversion(digestSink);
 
   int processedBytes = 0;
@@ -112,16 +118,4 @@ Future<void> _computeFileHashTask(
       hash: digestSink.value?.toString(),
     ),
   );
-}
-
-class _DigestSink implements Sink<Digest> {
-  Digest? value;
-
-  @override
-  void add(Digest data) {
-    value = data;
-  }
-
-  @override
-  void close() {}
 }

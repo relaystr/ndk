@@ -26,6 +26,27 @@ class HttpRequestException implements Exception {
   String toString() => "error fetching STATUS: $statusCode, $body, Link: $url";
 }
 
+/// Exception thrown when a response body is larger than the caller allowed.
+class HttpResponseTooLargeException implements Exception {
+  /// largest body the caller allowed, in bytes
+  final int maxBytes;
+
+  /// size the server announced, null when it announced none. It can be wrong
+  final int? contentLength;
+  final String url;
+
+  const HttpResponseTooLargeException({
+    required this.maxBytes,
+    required this.url,
+    this.contentLength,
+  });
+
+  @override
+  String toString() =>
+      "response larger than $maxBytes bytes, "
+      "announced: ${contentLength ?? 'unknown'}, Link: $url";
+}
+
 /// Upload progress information
 class UploadProgress {
   final int sentBytes;
@@ -255,7 +276,28 @@ class HttpRequestDS {
     return response;
   }
 
-  Future<http.Response> get({required Uri url, headers}) async {
+  /// With [maxBytes] the request is cancelled and
+  /// [HttpResponseTooLargeException] thrown as soon as the body is known to be
+  /// larger, and the body of an error response is not read.
+  Future<http.Response> get({required Uri url, headers, int? maxBytes}) async {
+    if (maxBytes != null) {
+      final streamed = await _openGet(
+        url: url,
+        headers: headers,
+        maxBytes: maxBytes,
+      );
+      final body = _limitBody(streamed, url: url, maxBytes: maxBytes);
+      return http.Response.bytes(
+        await http.ByteStream(body).toBytes(),
+        streamed.statusCode,
+        request: streamed.request,
+        headers: streamed.headers,
+        isRedirect: streamed.isRedirect,
+        persistentConnection: streamed.persistentConnection,
+        reasonPhrase: streamed.reasonPhrase,
+      );
+    }
+
     http.Response response = await _client.get(url, headers: headers);
 
     if (!_isSuccessStatus(response.statusCode)) {
@@ -272,27 +314,83 @@ class HttpRequestDS {
 
   /// Get data as a stream to avoid loading entire file into memory
   /// Returns a stream of bytes that can be written directly to a file
+  ///
+  /// With [maxBytes] the request is cancelled and the stream fails with
+  /// [HttpResponseTooLargeException] as soon as the body is known to be larger.
+  /// It never emits more than [maxBytes].
   Stream<List<int>> getStream({
     required Uri url,
     Map<String, String>? headers,
+    int? maxBytes,
   }) async* {
+    final response = await _openGet(
+      url: url,
+      headers: headers,
+      maxBytes: maxBytes,
+    );
+    yield* _limitBody(response, url: url, maxBytes: maxBytes);
+  }
+
+  Future<http.StreamedResponse> _openGet({
+    required Uri url,
+    required Map<String, String>? headers,
+    required int? maxBytes,
+  }) async {
     final request = http.Request('GET', url);
     if (headers != null) {
       request.headers.addAll(headers);
     }
 
-    final streamedResponse = await _client.send(request);
+    final response = await _client.send(request);
 
-    if (!_isSuccessStatus(streamedResponse.statusCode)) {
+    if (!_isSuccessStatus(response.statusCode)) {
+      await _discardBody(response);
       throw HttpRequestException(
-        statusCode: streamedResponse.statusCode,
+        statusCode: response.statusCode,
         body: '',
         url: url.toString(),
-        headers: streamedResponse.headers,
+        headers: response.headers,
       );
     }
 
-    yield* streamedResponse.stream;
+    final contentLength = response.contentLength;
+    if (maxBytes != null && contentLength != null && contentLength > maxBytes) {
+      await _discardBody(response);
+      throw HttpResponseTooLargeException(
+        maxBytes: maxBytes,
+        contentLength: contentLength,
+        url: url.toString(),
+      );
+    }
+
+    return response;
+  }
+
+  Future<void> _discardBody(http.StreamedResponse response) =>
+      response.stream.listen(null).cancel();
+
+  Stream<List<int>> _limitBody(
+    http.StreamedResponse response, {
+    required Uri url,
+    required int? maxBytes,
+  }) async* {
+    if (maxBytes == null) {
+      yield* response.stream;
+      return;
+    }
+
+    var received = 0;
+    await for (final chunk in response.stream) {
+      received += chunk.length;
+      if (received > maxBytes) {
+        throw HttpResponseTooLargeException(
+          maxBytes: maxBytes,
+          contentLength: response.contentLength,
+          url: url.toString(),
+        );
+      }
+      yield chunk;
+    }
   }
 
   Future<http.Response> delete({required Uri url, required headers}) async {

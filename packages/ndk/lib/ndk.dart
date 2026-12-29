@@ -154,6 +154,8 @@ export 'domain_layer/entities/nip46_client_metadata.dart';
 export 'domain_layer/usecases/bunkers/models/nostr_connect.dart';
 export 'domain_layer/usecases/proof_of_work/proof_of_work.dart';
 
+export 'package:ndk_core/shared/nips/nip13/nip13_exceptions.dart';
+
 export 'package:ndk_core/domain_layer/entities/nip_01_utils.dart';
 
 export 'domain_layer/usecases/nip77/nip77.dart'

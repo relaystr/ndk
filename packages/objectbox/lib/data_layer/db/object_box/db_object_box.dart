@@ -51,23 +51,37 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   /// crates objectbox db instace
   /// [attach] to attach to already open instance (e.g. for isolates)
   /// [directory] optional custom directory for the database (useful for testing)
+  /// [macosApplicationGroup] app group ID, required in a sandboxed macOS app,
+  /// at most 19 characters (see the README). Not needed with [attach], the
+  /// instance that opened the store already set it for the whole process.
   ///
   /// If opening the store fails, [dbRdy] completes with that error, so callers
   /// can fall back to another cache manager instead of waiting forever.
-  DbObjectBox({bool attach = false, String? directory}) {
+  DbObjectBox({
+    bool attach = false,
+    String? directory,
+    String? macosApplicationGroup,
+  }) {
     // don't report the error as unhandled when nobody awaits dbRdy;
     // everyone who does still gets it
     _initCompleter.future.ignore();
-    _init(attach, directory);
+    _init(attach, directory, macosApplicationGroup);
   }
 
-  Future<void> _init(bool attach, String? directory) async {
+  Future<void> _init(
+    bool attach,
+    String? directory,
+    String? macosApplicationGroup,
+  ) async {
     try {
       final ObjectBoxInit objectbox;
       if (attach) {
         objectbox = await ObjectBoxInit.attach(directory: directory);
       } else {
-        objectbox = await ObjectBoxInit.create(directory: directory);
+        objectbox = await ObjectBoxInit.create(
+          directory: directory,
+          macosApplicationGroup: macosApplicationGroup,
+        );
       }
 
       _objectBox = objectbox;

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:http/http.dart' as http;
 import 'package:rxdart/rxdart.dart';
 
 import '../../../domain_layer/entities/blob_upload_progress.dart';
@@ -14,12 +16,15 @@ import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/domain_layer/entities/tuple.dart';
 
 import '../../../domain_layer/repositories/blossom.dart';
+import '../../../domain_layer/usecases/files/blossom_exceptions.dart';
 
 import 'package:ndk_core/data_layer/data_sources/http_request.dart';
 
+import '../../io/digest_sink.dart';
 import '../../io/file_io.dart';
 
 import 'package:ndk_core/data_layer/models/nip_01_event_model.dart';
+import 'package:ndk_core/shared/isolates/isolate_manager.dart';
 
 bool _isSuccessStatus(int statusCode) => statusCode >= 200 && statusCode < 300;
 
@@ -32,6 +37,62 @@ int? _statusCode(Object error) =>
 /// the human readable explanation a server may give with an error [BUD-01]
 String? _reason(Object error) =>
     error is HttpRequestException ? error.headers['x-reason'] : null;
+
+BlossomBlobTooLargeException _tooLarge(HttpResponseTooLargeException error) =>
+    BlossomBlobTooLargeException(
+      maxBytes: error.maxBytes,
+      contentLength: error.contentLength,
+    );
+
+BlobResponse _blobResponse(http.Response response) => BlobResponse(
+  data: response.bodyBytes,
+  mimeType: response.headers['content-type'],
+  contentLength: int.tryParse(response.headers['content-length'] ?? ''),
+  contentRange: response.headers['content-range'] ?? '',
+);
+
+String _sha256Hex(Uint8List bytes) => crypto.sha256.convert(bytes).toString();
+
+void _checkHash({
+  required String serverUrl,
+  required String expected,
+  required String actual,
+}) {
+  if (actual == expected.toLowerCase()) return;
+  throw BlossomHashMismatchException(
+    serverUrl: serverUrl,
+    expectedSha256: expected,
+    actualSha256: actual,
+  );
+}
+
+final _contentRangePattern = RegExp(
+  r'^bytes (\d+)-(\d+)/(\d+|\*)$',
+  caseSensitive: false,
+);
+
+/// Whether [response] holds bytes [start] to [end] of a blob of [size] bytes.
+/// A missing `Content-Range` is accepted when the length is right: a browser
+/// hides that header unless the server exposes it.
+bool _isRequestedRange(
+  http.Response response, {
+  required int start,
+  required int end,
+  required int size,
+}) {
+  if (response.statusCode != 206) return false;
+  if (response.bodyBytes.length != end - start + 1) return false;
+
+  final contentRange = response.headers['content-range'];
+  if (contentRange == null) return true;
+
+  final match = _contentRangePattern.firstMatch(contentRange.trim());
+  if (match == null) return false;
+  final total = match.group(3);
+  return int.tryParse(match.group(1) ?? '') == start &&
+      int.tryParse(match.group(2) ?? '') == end &&
+      (total == '*' || int.tryParse(total ?? '') == size);
+}
 
 BlobUploadResult _uploadFailure(String serverUrl, Object error) =>
     BlobUploadResult(
@@ -621,8 +682,31 @@ class BlossomRepositoryImpl implements BlossomRepository {
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
     int? start,
     int? end,
+    int? maxBytes,
+  }) async => _blobResponse(
+    await _fetchBlob(
+      sha256: sha256,
+      serverUrls: serverUrls,
+      authorization: authorization,
+      start: start,
+      end: end,
+      maxBytes: maxBytes,
+    ),
+  );
+
+  /// Any answer that is not a requested range is taken as the whole blob, and
+  /// returned only if it hashes to [sha256].
+  Future<http.Response> _fetchBlob({
+    required String sha256,
+    required List<String> serverUrls,
+    required BlossomAuthorization authorization,
+    int? start,
+    int? end,
+    int? maxBytes,
   }) async {
     Exception? lastError;
+    BlossomBlobTooLargeException? tooLarge;
+    BlossomHashMismatchException? hashMismatch;
 
     Map<String, String> headersFor(Nip01Event? authEvent) => {
       // Create range header in format "bytes=start-end"
@@ -639,25 +723,37 @@ class BlossomRepositoryImpl implements BlossomRepository {
           (authEvent) => client.get(
             url: Uri.parse('$url/$sha256'),
             headers: headersFor(authEvent),
+            maxBytes: maxBytes,
           ),
         );
 
         // Check for both 200 (full content) and 206 (partial content) status codes
         if (response.statusCode == 200 || response.statusCode == 206) {
-          return BlobResponse(
-            data: response.bodyBytes,
-            mimeType: response.headers['content-type'],
-            contentLength: int.tryParse(
-              response.headers['content-length'] ?? '',
-            ),
-            contentRange: response.headers['content-range'] ?? '',
-          );
+          final isRange = start != null && response.statusCode == 206;
+          if (!isRange) {
+            _checkHash(
+              serverUrl: url,
+              expected: sha256,
+              actual: await IsolateManager.instance.runInComputeIsolate(
+                _sha256Hex,
+                response.bodyBytes,
+              ),
+            );
+          }
+          return response;
         }
         lastError = Exception('HTTP ${response.statusCode}');
+      } on HttpResponseTooLargeException catch (e) {
+        tooLarge ??= _tooLarge(e);
+      } on BlossomHashMismatchException catch (e) {
+        hashMismatch ??= e;
       } catch (e) {
         lastError = e is Exception ? e : Exception(e.toString());
       }
     }
+
+    if (tooLarge != null) throw tooLarge;
+    if (hashMismatch != null) throw hashMismatch;
 
     throw Exception(
       'Failed to get blob from any of the servers. Last error: $lastError',
@@ -735,6 +831,7 @@ class BlossomRepositoryImpl implements BlossomRepository {
     required List<String> serverUrls,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
     int chunkSize = 1024 * 1024, // 1MB chunks
+    int? maxBytes,
   }) async {
     // Find a server that supports range requests
     String? supportedServer;
@@ -747,9 +844,11 @@ class BlossomRepositoryImpl implements BlossomRepository {
           serverUrl: url,
           authorization: authorization,
         );
-        if (rangeResponse.first) {
+        final size = rangeResponse.second;
+        final fits = maxBytes == null || size == null || size <= maxBytes;
+        if (rangeResponse.first && fits) {
           supportedServer = url;
-          contentLength = rangeResponse.second;
+          contentLength = size;
           break;
         }
       } catch (_) {
@@ -757,12 +856,13 @@ class BlossomRepositoryImpl implements BlossomRepository {
       }
     }
 
-    if (supportedServer == null || contentLength == null) {
+    if (supportedServer == null || contentLength == null || contentLength < 1) {
       // Fallback to regular download if no server supports range requests
       final bytes = await getBlob(
         sha256: sha256,
         serverUrls: serverUrls,
         authorization: authorization,
+        maxBytes: maxBytes,
       );
       return Stream.value(bytes);
     }
@@ -773,29 +873,79 @@ class BlossomRepositoryImpl implements BlossomRepository {
       authorization: authorization,
       contentLength: contentLength,
       chunkSize: chunkSize,
+      maxBytes: maxBytes,
     );
   }
 
   /// Fetches one range at a time, as the caller reads, so a large blob is
-  /// never held whole in memory.
+  /// never held whole in memory. A server may ignore the range and answer 200
+  /// with the whole blob [RFC 9110, section 14.2]: it is emitted once if nothing
+  /// was emitted before it.
+  ///
+  /// The hash is checked before the last chunk is emitted, so a caller never
+  /// receives the whole of a wrong blob.
   Stream<BlobResponse> _chunkedBlobStream({
     required String sha256,
     required String serverUrl,
     required int contentLength,
     required int chunkSize,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
+    int? maxBytes,
   }) async* {
+    final digestSink = DigestSink();
+    final hasher = crypto.sha256.startChunkedConversion(digestSink);
     int offset = 0;
     while (offset < contentLength) {
       final end = (offset + chunkSize - 1).clamp(0, contentLength - 1);
-      yield await getBlob(
-        sha256: sha256,
-        serverUrls: [serverUrl],
-        authorization: authorization,
+      final http.Response response;
+      try {
+        response = await _fetchBlob(
+          sha256: sha256,
+          serverUrls: [serverUrl],
+          authorization: authorization,
+          start: offset,
+          end: end,
+          maxBytes: maxBytes,
+        );
+      } on BlossomBlobTooLargeException catch (e) {
+        throw BlossomBlobTooLargeException(
+          maxBytes: e.maxBytes,
+          contentLength: contentLength,
+        );
+      }
+
+      if (response.statusCode == 200 && offset == 0) {
+        yield _blobResponse(response);
+        return;
+      }
+
+      if (!_isRequestedRange(
+        response,
         start: offset,
         end: end,
-      );
+        size: contentLength,
+      )) {
+        throw BlossomRangeMismatchException(
+          serverUrl: serverUrl,
+          start: offset,
+          end: end,
+          statusCode: response.statusCode,
+          contentRange: response.headers['content-range'],
+          receivedBytes: response.bodyBytes.length,
+        );
+      }
+
+      hasher.add(response.bodyBytes);
       offset = end + 1;
+      if (offset >= contentLength) {
+        hasher.close();
+        _checkHash(
+          serverUrl: serverUrl,
+          expected: sha256,
+          actual: digestSink.value.toString(),
+        );
+      }
+      yield _blobResponse(response);
     }
   }
 
@@ -895,26 +1045,30 @@ class BlossomRepositoryImpl implements BlossomRepository {
   }
 
   @override
-  Future<BlobResponse> directDownload({required Uri url}) async {
-    final response = await client.get(url: url);
-    return BlobResponse(
-      data: response.bodyBytes,
-      mimeType: response.headers['content-type'],
-      contentLength: int.tryParse(response.headers['content-length'] ?? ''),
-      contentRange: response.headers['content-range'] ?? '',
-    );
+  Future<BlobResponse> directDownload({required Uri url, int? maxBytes}) async {
+    try {
+      final response = await client.get(url: url, maxBytes: maxBytes);
+      return _blobResponse(response);
+    } on HttpResponseTooLargeException catch (e) {
+      throw _tooLarge(e);
+    }
   }
 
   @override
   Future<void> directDownloadToFile({
     required Uri url,
     required String outputPath,
+    int? maxBytes,
   }) async {
-    final response = client.getStream(url: url);
-    await fileIO.writeFileStream(
-      outputPath,
-      response.map((chunk) => Uint8List.fromList(chunk)),
-    );
+    final response = client.getStream(url: url, maxBytes: maxBytes);
+    try {
+      await fileIO.writeFileStream(
+        outputPath,
+        response.map((chunk) => Uint8List.fromList(chunk)),
+      );
+    } on HttpResponseTooLargeException catch (e) {
+      throw _tooLarge(e);
+    }
   }
 
   @override
@@ -923,12 +1077,14 @@ class BlossomRepositoryImpl implements BlossomRepository {
     required String outputPath,
     required List<String> serverUrls,
     BlossomAuthorization authorization = const BlossomAuthorization.none(),
+    int? maxBytes,
   }) async {
     // Use the streaming method to download and write to file
     final stream = await getBlobStream(
       sha256: sha256,
       serverUrls: serverUrls,
       authorization: authorization,
+      maxBytes: maxBytes,
     );
 
     await fileIO.writeFileStream(

@@ -117,6 +117,8 @@ Good fit:
 - larger apps
 - apps with heavy local event storage needs
 
+> **Note:** A sandboxed macOS app needs an app group, passed as `DbObjectBox(macosApplicationGroup: 'TEAMID.ndk')`. See the [package README](https://pub.dev/packages/ndk_objectbox) for the entitlement to add.
+
 ## Practical recommendation
 
 If you just want a good default:

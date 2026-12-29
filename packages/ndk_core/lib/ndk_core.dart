@@ -94,5 +94,6 @@ export 'shared/nips/nip01/helpers.dart';
 export 'shared/nips/nip01/key_pair.dart';
 export 'shared/nips/nip04/nip04.dart';
 export 'shared/nips/nip13/nip13.dart';
+export 'shared/nips/nip13/nip13_exceptions.dart';
 export 'shared/nips/nip19/nip19.dart';
 export 'shared/nips/nip44/nip44.dart';

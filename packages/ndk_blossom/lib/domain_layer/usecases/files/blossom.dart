@@ -523,11 +523,16 @@ class Blossom {
   /// if the pukey has no UserServerList (kind: 10063), throws an error
   /// [auth] says which identity the download may be attributed to, see
   /// [AuthPolicy]. Without it the download stays anonymous.
+  /// [maxBytes] is the most to accept from each server, whatever size it
+  /// announces. If the blob is larger, throws [BlossomBlobTooLargeException].
+  /// A server whose bytes do not hash to [sha256] is given up on like one that
+  /// fails. Throws [BlossomHashMismatchException] if no other has the blob.
   Future<BlobResponse> getBlob({
     required String sha256,
     AuthPolicy? auth,
     List<String>? serverUrls,
     String? pubkeyToFetchUserServerList,
+    int? maxBytes,
   }) async {
     final plan = await _readAuthPlan(
       auth: auth,
@@ -540,6 +545,7 @@ class Blossom {
       sha256: sha256,
       authorization: plan.authorization,
       serverUrls: plan.servers,
+      maxBytes: maxBytes,
     );
   }
 
@@ -551,12 +557,17 @@ class Blossom {
   /// if the pubkey has no UserServerList (kind: 10063), throws an error
   /// [auth] says which identity the download may be attributed to, see
   /// [AuthPolicy]. Without it the download stays anonymous.
+  /// [maxBytes] is the most to accept from each server, whatever size it
+  /// announces. If the blob is larger, throws [BlossomBlobTooLargeException].
+  /// Throws [BlossomHashMismatchException], leaving no file behind, if the
+  /// bytes received do not hash to [sha256].
   Future<void> downloadBlobToFile({
     required String sha256,
     required String outputPath,
     AuthPolicy? auth,
     List<String>? serverUrls,
     String? pubkeyToFetchUserServerList,
+    int? maxBytes,
   }) async {
     final plan = await _readAuthPlan(
       auth: auth,
@@ -570,6 +581,7 @@ class Blossom {
       outputPath: outputPath,
       authorization: plan.authorization,
       serverUrls: plan.servers,
+      maxBytes: maxBytes,
     );
   }
 
@@ -606,12 +618,20 @@ class Blossom {
   /// if the pukey has no UserServerList (kind: 10063), throws an error
   /// [auth] says which identity the download may be attributed to, see
   /// [AuthPolicy]. Without it the download stays anonymous.
+  /// If the blob is larger than [maxBytes], fails with
+  /// [BlossomBlobTooLargeException], either before returning or as an error of
+  /// the stream. The stream never emits more than [maxBytes].
+  /// The stream fails with [BlossomRangeMismatchException] if the server
+  /// answers with something else than the range it was asked for, and with
+  /// [BlossomHashMismatchException], before the last chunk, if the bytes do not
+  /// hash to [sha256]. Chunks already emitted must then be thrown away.
   Future<Stream<BlobResponse>> getBlobStream({
     required String sha256,
     AuthPolicy? auth,
     List<String>? serverUrls,
     String? pubkeyToFetchUserServerList,
     int chunkSize = 1024 * 1024, // 1MB chunks,
+    int? maxBytes,
   }) async {
     final plan = await _readAuthPlan(
       auth: auth,
@@ -625,6 +645,7 @@ class Blossom {
       authorization: plan.authorization,
       serverUrls: plan.servers,
       chunkSize: chunkSize,
+      maxBytes: maxBytes,
     );
   }
 
@@ -708,16 +729,26 @@ class Blossom {
   }
 
   /// Directly downloads a blob from the url, without blossom
-  Future<BlobResponse> directDownload({required Uri url}) {
-    return _blossomImpl.directDownload(url: url);
+  ///
+  /// Throws [BlossomBlobTooLargeException] if it is larger than [maxBytes].
+  Future<BlobResponse> directDownload({required Uri url, int? maxBytes}) {
+    return _blossomImpl.directDownload(url: url, maxBytes: maxBytes);
   }
 
   /// Directly downloads a blob from the url to a file, without blossom
+  ///
+  /// Throws [BlossomBlobTooLargeException] if it is larger than [maxBytes],
+  /// leaving no file behind.
   Future<void> directDownloadToFile({
     required Uri url,
     required String outputPath,
+    int? maxBytes,
   }) {
-    return _blossomImpl.directDownloadToFile(url: url, outputPath: outputPath);
+    return _blossomImpl.directDownloadToFile(
+      url: url,
+      outputPath: outputPath,
+      maxBytes: maxBytes,
+    );
   }
 
   /// Reports a blob to the server

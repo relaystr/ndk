@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:web/web.dart';
 
 import '../../domain_layer/entities/file_hash_progress.dart';
+import 'digest_sink.dart';
 import 'file_io.dart';
 
 /// Web platform implementation using File System Access API
@@ -252,7 +253,7 @@ class FileIOWeb implements FileIO {
 
     final totalBytes = file.size;
 
-    final digestSink = _DigestSink();
+    final digestSink = DigestSink();
     final input = sha256.startChunkedConversion(digestSink);
 
     int processedBytes = 0;
@@ -279,16 +280,4 @@ class FileIOWeb implements FileIO {
       hash: digestSink.value?.toString(),
     );
   }
-}
-
-class _DigestSink implements Sink<Digest> {
-  Digest? value;
-
-  @override
-  void add(Digest data) {
-    value = data;
-  }
-
-  @override
-  void close() {}
 }
