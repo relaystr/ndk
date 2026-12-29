@@ -63,6 +63,13 @@ class IsolatePool {
   }
 }
 
+class _TaskFailure {
+  final Object error;
+  final StackTrace stackTrace;
+
+  const _TaskFailure(this.error, this.stackTrace);
+}
+
 class IsolateManager {
   static IsolateManager? _instance;
   static IsolateManager get instance {
@@ -131,8 +138,8 @@ class IsolateManager {
     sendPort.send([task, argument, port.sendPort]);
     port.listen((message) {
       port.close();
-      if (message is Map && message['error'] != null) {
-        completer.completeError(message['error']);
+      if (message is _TaskFailure) {
+        completer.completeError(message.error, message.stackTrace);
       } else {
         completer.complete(message as R);
       }
@@ -143,18 +150,27 @@ class IsolateManager {
   Future<void> get ready => _readyCompleter.future;
 
   /// dedicated for decoding/encoding json
+  ///
+  /// An error thrown by [task] reaches the caller with its type and stack
+  /// trace, or as a [RemoteError] when it cannot be sent between isolates.
   Future<R> runInEncodingIsolate<Q, R>(R Function(Q) task, Q argument) async {
     await ready;
     return _runTask(task, argument, _encodePool);
   }
 
   /// dedicated for compute operations (like crypto, hashing, etc)
+  ///
+  /// An error thrown by [task] reaches the caller with its type and stack
+  /// trace, or as a [RemoteError] when it cannot be sent between isolates.
   Future<R> runInComputeIsolate<Q, R>(R Function(Q) task, Q argument) async {
     await ready;
     return _runTask(task, argument, _computePool);
   }
 
   /// dedicated for compute operations that need streaming progress updates
+  ///
+  /// An error thrown by [task] ends the stream. It keeps its type and stack
+  /// trace, or becomes a [RemoteError] when it cannot be sent between isolates.
   ///
   /// Example:
   /// ```dart
@@ -188,9 +204,9 @@ class IsolateManager {
       } else if (message is Map && message['type'] == 'done') {
         port.close();
         break;
-      } else if (message is Map && message['error'] != null) {
+      } else if (message is _TaskFailure) {
         port.close();
-        throw Exception(message['error']);
+        Error.throwWithStackTrace(message.error, message.stackTrace);
       }
     }
   }
@@ -199,6 +215,15 @@ class IsolateManager {
     _encodePool.killAll();
     _computePool.killAll();
     _instance = null;
+  }
+}
+
+void _sendFailure(SendPort replyPort, Object error, StackTrace stackTrace) {
+  try {
+    replyPort.send(_TaskFailure(error, stackTrace));
+  } catch (_) {
+    final remoteError = RemoteError('$error', '$stackTrace');
+    replyPort.send(_TaskFailure(remoteError, remoteError.stackTrace));
   }
 }
 
@@ -227,9 +252,7 @@ void _isolateEntry(SendPort sendPort) {
 
         replyPort.send({'type': 'done'});
       } catch (e, stackTrace) {
-        // ignore: avoid_print
-        print('_isolateEntry Stream Error: $e\n$stackTrace');
-        replyPort.send({'error': 'Error: $e'});
+        _sendFailure(replyPort, e, stackTrace);
       }
       return;
     }
@@ -246,9 +269,7 @@ void _isolateEntry(SendPort sendPort) {
       final result = task(argument);
       replyPort.send(result);
     } catch (e, stackTrace) {
-      // ignore: avoid_print
-      print('_isolateEntry Error: $e\n$stackTrace');
-      replyPort.send({'error': 'Error: $e'});
+      _sendFailure(replyPort, e, stackTrace);
     }
   });
 }
