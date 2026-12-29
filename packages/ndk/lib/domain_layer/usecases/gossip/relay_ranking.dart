@@ -50,6 +50,8 @@ class RelayCover {
 /// the relay that fails less, then to a connected one, then to the lower url,
 /// so equal input gives an equal result.
 ///
+/// [health] is keyed by normalized url.
+///
 /// To replace a failed relay, pass only the pubkeys it leaves uncovered and
 /// [exclude] what was already tried. At most [maxRelays] are picked.
 RelayCover coverPubkeys(
@@ -132,6 +134,8 @@ class RelayDestinations {
 /// [coverPubkeys] this does not settle for the fewest relays, as a recipient
 /// expects delivery on each of them. A relay already picked for another pubkey
 /// comes first, then the one that fails less, then the order of the list.
+///
+/// [health] is keyed by normalized url.
 ///
 /// With more than [maxTargets] relays to pick, every pubkey gets its first
 /// choice before anyone gets a second one.

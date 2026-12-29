@@ -126,7 +126,7 @@ class GossipRelayDirectory implements RelayDirectory {
       _discovery?.isCurrent(
         pubkey,
         contactLists: useContactLists,
-        hasList: list != null,
+        list: list?.version,
       ) ??
       false;
 
@@ -137,15 +137,16 @@ class GossipRelayDirectory implements RelayDirectory {
     required List<RelayAssociation> inferred,
   }) {
     final configured = _configured[pubkey];
-    final known = configured == null
-        ? list
-        : (evidence: RelayEvidence.configured, relays: configured);
+    final relays = configured ?? list?.relays;
+    final evidence = configured == null
+        ? list?.version.evidence
+        : RelayEvidence.configured;
     final checkedAt = _discovery?.checkedAt(
       pubkey,
       contactLists: useContactLists,
     );
     final isCurrent = _isCurrent(pubkey, list);
-    if (known == null) {
+    if (relays == null || evidence == null) {
       return PubkeyRelays(
         pubkey: pubkey,
         status: isCurrent ? RelayListStatus.absent : RelayListStatus.unknown,
@@ -154,7 +155,7 @@ class GossipRelayDirectory implements RelayDirectory {
       );
     }
     final declared = _usable(
-      known.relays.entries
+      relays.entries
           .where((entry) => direction.matchesMarker(entry.value))
           .map((entry) => entry.key),
     ).take(maxDeclaredRelays);
@@ -163,7 +164,7 @@ class GossipRelayDirectory implements RelayDirectory {
       status: declared.isEmpty
           ? RelayListStatus.noneUsable
           : RelayListStatus.found,
-      declared: declared.map((url) => RelayAssociation(url, known.evidence)),
+      declared: declared.map((url) => RelayAssociation(url, evidence)),
       checkedAt: checkedAt,
       isStale: configured == null && !isCurrent,
     );

@@ -24,9 +24,12 @@ List<int> relayListKinds({required bool contactLists}) => [
   if (contactLists) ContactList.kKind,
 ];
 
-/// The relays a list declares, and what kind of list it is.
+/// Which list something is about, to tell an outdated one from a newer one.
+typedef RelayListVersion = ({RelayEvidence evidence, int createdAt});
+
+/// The relays a list declares, and which list it is.
 typedef RelayListContent = ({
-  RelayEvidence evidence,
+  RelayListVersion version,
   Map<String, ReadWriteMarker> relays,
 });
 
@@ -50,7 +53,7 @@ class RelayListEvents {
     final nip65 = _latest[Nip65.kKind];
     if (nip65 != null) {
       return (
-        evidence: RelayEvidence.nip65,
+        version: (evidence: RelayEvidence.nip65, createdAt: nip65.createdAt),
         relays: Nip65.fromEvent(_bounded(nip65)).relays,
       );
     }
@@ -61,7 +64,13 @@ class RelayListEvents {
     final relays = ContactList.relaysFromContent(contacts);
     return relays.isEmpty
         ? null
-        : (evidence: RelayEvidence.contactList, relays: relays);
+        : (
+            version: (
+              evidence: RelayEvidence.contactList,
+              createdAt: contacts.createdAt,
+            ),
+            relays: relays,
+          );
   }
 
   static Nip01Event _bounded(Nip01Event event) => event.copyWith(

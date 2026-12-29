@@ -110,18 +110,21 @@ class RelayDiscovery {
   DateTime? checkedAt(String pubkey, {required bool contactLists}) =>
       _checks[(pubkey: pubkey, contactLists: contactLists)]?.answeredAt;
 
-  /// Whether the last answer about [pubkey] can still be relied on.
+  /// Whether [list], which is null without one, is still good enough to use.
   ///
-  /// [hasList] tells whether the caller has a list. If it has none although the
-  /// last answer had one, that answer is of no use to it.
+  /// It is not if the relays already gave a newer one, which happens when that
+  /// one could not be stored or was lost since.
   bool isCurrent(
     String pubkey, {
     required bool contactLists,
-    required bool hasList,
+    required RelayListVersion? list,
   }) {
     final check = _checks[(pubkey: pubkey, contactLists: contactLists)];
-    if (check == null || check.hadList && !hasList) return false;
-    return _isWithin(check.answeredAt, hasList ? listMaxAge : absenceMaxAge);
+    if (check == null || _isOutdated(list, check.list)) return false;
+    return _isWithin(
+      check.answeredAt,
+      list == null ? absenceMaxAge : listMaxAge,
+    );
   }
 
   /// Looks for newer lists of [pubkeys] and returns the events found.
@@ -240,9 +243,9 @@ class RelayDiscovery {
       pubkeys: batch.pubkeys.toSet(),
       kinds: relayListKinds(contactLists: batch.contactLists),
     );
-    final isSaved = await _save(lists);
+    await _save(lists);
     if (complete || !batch.abandoned.isCompleted || batch.timedOut) {
-      _remember(batch, lists, complete: complete, isSaved: isSaved);
+      _remember(batch, lists, complete: complete);
     }
     _forget(batch);
     batch.done.complete();
@@ -284,20 +287,18 @@ class RelayDiscovery {
     return Future.any([answer.isComplete, batch.abandoned.future]);
   }
 
-  Future<bool> _save(Map<String, RelayListEvents> lists) async {
-    if (lists.isEmpty) return true;
+  Future<void> _save(Map<String, RelayListEvents> lists) async {
+    if (lists.isEmpty) return;
     try {
       await _store
           .save([for (final list in lists.values) ...list.events])
           .timeout(timeout);
-      return true;
     } catch (error, stackTrace) {
       Logger.log.w(
         () => 'could not store relay lists',
         error: error,
         stackTrace: stackTrace,
       );
-      return false;
     }
   }
 
@@ -305,25 +306,31 @@ class RelayDiscovery {
     _Batch batch,
     Map<String, RelayListEvents> lists, {
     required bool complete,
-    required bool isSaved,
   }) {
     final now = _now();
     for (final key in batch.keys) {
-      final list = lists[key.pubkey];
-      final content = list?.content(contactLists: key.contactLists);
-      final answered = list == null
-          ? complete
-          : isSaved && (complete || content?.evidence == RelayEvidence.nip65);
+      final list = lists[key.pubkey]
+          ?.content(contactLists: key.contactLists)
+          ?.version;
+      final answered = complete || list?.evidence == RelayEvidence.nip65;
       final previous = _checks.remove(key);
       _checks[key] = _Check(
         askedAt: now,
         answeredAt: answered ? now : previous?.answeredAt,
-        hadList: answered ? content != null : previous?.hadList ?? false,
+        list: answered ? list : previous?.list,
       );
     }
     while (_checks.length > maxRemembered) {
       _checks.remove(_checks.keys.first);
     }
+  }
+
+  static bool _isOutdated(RelayListVersion? list, RelayListVersion? newest) {
+    if (newest == null) return false;
+    if (list == null) return true;
+    return list.evidence == newest.evidence
+        ? list.createdAt < newest.createdAt
+        : list.evidence.index > newest.evidence.index;
   }
 
   void _forget(_Batch batch) {
@@ -352,12 +359,12 @@ class _Check {
   final DateTime askedAt;
   final DateTime? answeredAt;
 
-  final bool hadList;
+  final RelayListVersion? list;
 
   const _Check({
     required this.askedAt,
     required this.answeredAt,
-    required this.hadList,
+    required this.list,
   });
 }
 

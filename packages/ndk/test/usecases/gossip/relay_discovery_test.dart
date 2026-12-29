@@ -224,6 +224,13 @@ void main() {
     expect(query.sent, hasLength(2), reason: 'cancelling is no failure');
   });
 
+  test('a lookup cancelled while the cache loads asks no relay', () async {
+    final stuck = MemoryRelayLists([])..hangs = true;
+    await bobIn(directory(over: stuck), cancelled: Future.value());
+    await settle();
+    expect(query.sent, isEmpty);
+  });
+
   test('a cancelled lookup takes its waiting queries along', () async {
     query.hold = true;
     final leave = Completer<void>();
@@ -300,22 +307,47 @@ void main() {
     expect(relays.declaredUrls, ['wss://b.test']);
   });
 
-  test('a list that could not be stored is looked up again', () async {
-    final cached = MemoryRelayLists([
-      listOf(bob, 'wss://old.test'),
-    ], failsToSave: true);
-    query.answers[bob] = listOf(bob, 'wss://new.test', createdAt: 1800000000);
-    final subject = directory(
-      using: discovery(into: cached),
-      over: cached,
-    );
-    expect((await bobIn(subject)).declaredUrls, ['wss://new.test']);
+  test('failing to store lists does not change the answers', () async {
+    for (final old in [
+      <Nip01Event>[],
+      [listOf(bob, 'wss://old.test')],
+    ]) {
+      final full = MemoryRelayLists(old, failsToSave: true);
+      query.answers[bob] = listOf(bob, 'wss://new.test', createdAt: 1800000000);
+      final subject = directory(
+        using: discovery(into: full),
+        over: full,
+      );
+      for (var i = 0; i < 2; i++) {
+        final relays = await bobIn(subject);
+        expect(relays.declaredUrls, ['wss://new.test']);
+        expect(relays.isStale, isFalse);
+      }
 
-    final next = await bobIn(subject);
-    expect(next.declaredUrls, ['wss://old.test']);
-    expect(next.isStale, isTrue);
-    now = now.add(const Duration(minutes: 2));
-    expect((await bobIn(subject)).declaredUrls, ['wss://new.test']);
+      query
+        ..complete = false
+        ..answers.clear();
+      final offline = await bobIn(subject);
+      expect(offline.declaredUrls, old.isEmpty ? isEmpty : ['wss://old.test']);
+      expect(
+        offline.status,
+        old.isEmpty ? RelayListStatus.unknown : RelayListStatus.found,
+      );
+      expect(offline.isStale, old.isNotEmpty);
+      query.complete = true;
+    }
+  });
+
+  test('kind 3 from relays does not outdate a cached NIP-65 list', () async {
+    store.events.add(listOf(bob, 'wss://b.test', createdAt: 1000));
+    query.answers[bob] = contactList(bob, '{"wss://old.test":{"read":true}}');
+    final subject = directory(useContactLists: true);
+    for (var i = 0; i < 2; i++) {
+      final relays = await bobIn(subject);
+      expect(relays.declaredUrls, ['wss://b.test']);
+      expect(relays.isStale, isFalse);
+    }
+    expect(query.sent, hasLength(1));
   });
 
   test('a list the cache lost is not reported absent', () async {
