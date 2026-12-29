@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:ndk_cashu/domain_layer/usecases/cashu/cashu_bdhke.dart';
+import 'package:ndk_cashu/domain_layer/usecases/cashu/cashu_tools.dart';
 
 void main() {
   group('CashuBdhke.blindMessage', () {
@@ -45,23 +46,43 @@ void main() {
       expect(returnedR, equals(r));
     });
 
-    test('blindMessage returns valid blinded message without r', () {
+    test('blindMessage generates a full-range blinding factor without r', () {
       // Test that the function works when r is not provided
       final secret =
           'd341ee4871f1f889041e63cf0d3823c713eea6aff01e80f1719f08f9e5be98f6';
 
-      final (blindedMessage, r) = CashuBdhke.blindMessage(secret);
+      // The old default only produced factors in `1..1000000`, which still pass
+      // a naive `0 < r < n` check. Sample several outputs and assert the high
+      // bits are populated, otherwise a regression to that range goes unnoticed.
+      for (var i = 0; i < 16; i++) {
+        final (blindedMessage, r) = CashuBdhke.blindMessage(secret);
 
-      // Should return a valid hex string for the blinded message
-      expect(blindedMessage, isNotEmpty);
+        // Should return a valid hex string for the blinded message
+        expect(blindedMessage, isNotEmpty);
+        expect(
+          blindedMessage.length,
+          greaterThan(60),
+        ); // Compressed EC point should be 66 chars (33 bytes)
+
+        // Should return a valid, full-range r value
+        expect(r, greaterThan(BigInt.zero));
+        expect(r, lessThan(CashuTools.secp256k1N));
+        expect(r.bitLength, greaterThan(128));
+      }
+    });
+
+    test('blindMessage rejects a caller-supplied r outside 1..n-1', () {
+      final secret =
+          'd341ee4871f1f889041e63cf0d3823c713eea6aff01e80f1719f08f9e5be98f6';
+
       expect(
-        blindedMessage.length,
-        greaterThan(60),
-      ); // Compressed EC point should be 66 chars (33 bytes)
-
-      // Should return a valid r value
-      expect(r, isNotNull);
-      expect(r, greaterThan(BigInt.zero));
+        () => CashuBdhke.blindMessage(secret, r: BigInt.zero),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => CashuBdhke.blindMessage(secret, r: CashuTools.secp256k1N),
+        throwsA(isA<ArgumentError>()),
+      );
     });
 
     test('blindMessage produces consistent results with same inputs', () {

@@ -1,9 +1,9 @@
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
 
 import 'package:ndk_core/shared/logger/logger.dart';
+import 'package:ndk_core/shared/nips/nip01/helpers.dart';
 
 import '../../entities/cashu/cashu_keyset.dart';
 import '../../entities/cashu/cashu_blinded_message.dart';
@@ -78,11 +78,20 @@ class CashuBdhke {
     return items;
   }
 
+  /// Blinds [secret] for Cashu's blind-signature protocol.
+  ///
+  /// Hashes the secret to a curve point and adds [r] times the secp256k1
+  /// generator. If [r] is omitted, a secure random scalar is generated.
+  /// Returns the blinded point as hex together with the factor [r], which is
+  /// required to unblind the mint's signature.
   static BlindMessageResult blindMessage(String secret, {BigInt? r}) {
     final Y = CashuTools.hashToCurve(secret);
 
-    Random random = Random.secure();
-    r ??= BigInt.from(random.nextInt(1000000)) + BigInt.one;
+    r ??= _randomBlindingFactor();
+
+    if (r <= BigInt.zero || r >= CashuTools.secp256k1N) {
+      throw ArgumentError.value(r, 'r', 'Must be in the range 1..n-1');
+    }
 
     // Use fast multiplication (10-20x faster!)
     final rG = CashuTools.fastGMultiply(r);
@@ -94,6 +103,19 @@ class CashuBdhke {
 
     final String blindedMessageHex = CashuTools.ecPointToHex(blindedMessage);
     return (blindedMessageHex, r);
+  }
+
+  /// Generates a uniform secp256k1 scalar in the range `1..n-1`.
+  ///
+  /// Samples 256-bit candidates from a secure random source and rejects zero
+  /// or candidates greater than or equal to the secp256k1 curve order.
+  static BigInt _randomBlindingFactor() {
+    while (true) {
+      final candidate = BigInt.parse(Helpers.getSecureRandomHex(32), radix: 16);
+      if (candidate > BigInt.zero && candidate < CashuTools.secp256k1N) {
+        return candidate;
+      }
+    }
   }
 
   static ECPoint? unblindingSignature({

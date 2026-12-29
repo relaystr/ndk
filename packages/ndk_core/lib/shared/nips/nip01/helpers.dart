@@ -12,6 +12,10 @@ class Helpers {
   // coverage:ignore-line
   static final Random _rnd = Random();
 
+  /// Reusable cryptographically secure source, so callers of
+  /// [getSecureRandomHex] don't rebuild a CSPRNG on every call.
+  static final Random _secureRnd = Random.secure();
+
   /// return a random string of given length
   static String getRandomString(int length) {
     return String.fromCharCodes(
@@ -24,8 +28,7 @@ class Helpers {
 
   /// returns [bytes] secure random bytes as a hex string (2 chars per byte)
   static String getSecureRandomHex(int bytes) {
-    final random = Random.secure();
-    final values = List<int>.generate(bytes, (i) => random.nextInt(256));
+    final values = List<int>.generate(bytes, (i) => _secureRnd.nextInt(256));
     return convert.hex.encode(values);
   }
 
