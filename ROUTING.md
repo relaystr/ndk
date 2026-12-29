@@ -179,7 +179,7 @@ the matching mock-relay tests with each change.
 | # | Phase | Branch | Content | Needs |
 | --- | --- | --- | --- | --- |
 | 01 | Any | `feat/reaction-tags` ([#1026](https://github.com/relaystr/ndk/pull/1026)) | `broadcastReaction(event:)` emits author, kind and coordinate tags. `RELAY_SETS` falls back to the bootstrap relays only | None |
-| 02 | Any | `feat/reply-tags` | NIP-10 reply builder, then NIP-18 and NIP-22 tags | None |
+| 02 | Any | `feat/reply-tags` | NIP-10 reply builder, then NIP-18 and NIP-22 tags, with [untrusted input](GOSSIP-INBOX.md#untrusted-input) limits | 01 |
 | A1 | 4 | `feat/broadcast-contracts` | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
 | A2 | 4 | `feat/pool-publish` | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
 | A3 | 4 | `feat/broadcast-pipeline` | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |

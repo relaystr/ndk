@@ -140,6 +140,29 @@ A caller with an already signed reaction can still use routing-only lookup.
   deletion, obtain original public targets before removing local records.
   Reapply destination restrictions and keep private delivery history separate.
 
+### Untrusted input
+
+A target event is chosen by its author, who may be hostile. Event builders
+bound what they copy from it before signing. Routing limits apply later and
+cannot shrink an event that is already signed.
+
+- **Relay hints** become public and permanent once signed. Accept only valid
+  relay URLs without a query or fragment, since either can carry an access
+  token. Drop a rejected hint instead of shortening it, because the shorter URL
+  may name another endpoint. Apply the same check to hints NDK selects itself.
+  Prefer relays the target's author declared over the URL of a current
+  connection, whose path may also hold a secret.
+- **Copied tag values** such as `d` have a length limit. Omit an oversized
+  optional tag and never truncate it, because the result names another event.
+  When the tag is required, fail with a typed error.
+- **Inherited `p` tags** are capped when a reply is built. Keep the parent
+  author, root author and explicit mentions first, then fill the remaining
+  places in tag order. Without a cap, a hostile note inflates every reply and
+  directs the client to inbox relays that its author chose, which exposes the
+  user's IP address and identity.
+- **Already signed events** keep their bytes. Apply the recipient and target
+  limits when planning, and report the recipients that were left out.
+
 ## Missing metadata and privacy
 
 Resolve missing or stale lists through [bounded discovery](GOSSIP.md#discovery-without-recursion).
@@ -206,5 +229,8 @@ dynamic routing. Use legacy engines as migration baselines only.
    overrides, including empty targets. Confirm no unintended discovery or AUTH.
 7. Reject Bob's only inbox while accepting every outbox. Check partial coverage
    and ensure early completion never reports a pending relay as successful.
-8. Restart with pending delivery. Retry only eligible unresolved or failed
+8. Build a reply to a note with thousands of `p` tags and a reaction to an event
+   with an oversized `d` tag. Check the caps, the kept recipients and that no
+   hint with a query or fragment is ever signed.
+9. Restart with pending delivery. Retry only eligible unresolved or failed
    targets. Preserve auth restrictions and test deletion against target history.
