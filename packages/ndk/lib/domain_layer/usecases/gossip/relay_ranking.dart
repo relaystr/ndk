@@ -1,0 +1,210 @@
+import 'package:collection/collection.dart';
+
+import 'relay_list_events.dart';
+
+/// What was recently observed about a relay.
+class RelayHealth {
+  /// whether a connection to it is open
+  final bool isConnected;
+
+  /// how many connection attempts succeeded
+  final int successes;
+
+  /// how many connection attempts failed
+  final int failures;
+
+  /// Creates an observation.
+  const RelayHealth({
+    this.isConnected = false,
+    this.successes = 0,
+    this.failures = 0,
+  });
+
+  /// Share of failed attempts, 0 while connected or never tried.
+  double get failureRate {
+    final attempts = successes + failures;
+    return isConnected || attempts <= 0 ? 0 : failures / attempts;
+  }
+}
+
+/// Which relays to read from to reach a set of pubkeys.
+class RelayCover {
+  /// the pubkeys to ask each relay for, most useful relay first
+  final Map<String, Set<String>> assignments;
+
+  /// how many relays each pubkey is short of the requested coverage
+  final Map<String, int> missing;
+
+  /// Creates a cover.
+  RelayCover({
+    required Map<String, Set<String>> assignments,
+    required Map<String, int> missing,
+  }) : assignments = Map.unmodifiable(assignments),
+       missing = Map.unmodifiable(missing);
+}
+
+/// Picks few relays so that each pubkey is read from [coverage] of them.
+///
+/// [candidates] maps pubkeys to the relays that may serve them. Each step takes
+/// the relay that serves the most pubkeys still short of coverage. Ties go to
+/// the relay that fails less, then to a connected one, then to the lower url,
+/// so equal input gives an equal result.
+///
+/// To replace a failed relay, pass only the pubkeys it leaves uncovered and
+/// [exclude] what was already tried. At most [maxRelays] are picked.
+RelayCover coverPubkeys(
+  Map<String, Iterable<String>> candidates, {
+  required int coverage,
+  Map<String, RelayHealth> health = const {},
+  Set<String> exclude = const {},
+  int? maxRelays,
+}) {
+  final ranking = _Ranking(health);
+  final pubkeysOf = _byRelay(candidates, exclude);
+  final missing = {for (final pubkey in candidates.keys) pubkey: coverage}
+    ..removeWhere((_, count) => count <= 0);
+  final useful = {
+    for (final MapEntry(key: url, value: pubkeys) in pubkeysOf.entries)
+      url: pubkeys.where(missing.containsKey).length,
+  };
+  final relaysOf = <String, List<String>>{};
+  for (final MapEntry(key: url, value: pubkeys) in pubkeysOf.entries) {
+    for (final pubkey in pubkeys) {
+      relaysOf.putIfAbsent(pubkey, () => []).add(url);
+    }
+  }
+
+  final queue =
+      HeapPriorityQueue<({String url, int count})>((a, b) {
+        final byCount = b.count.compareTo(a.count);
+        return byCount != 0 ? byCount : ranking.compare(a.url, b.url);
+      })..addAll(
+        useful.entries.map((entry) => (url: entry.key, count: entry.value)),
+      );
+
+  final assignments = <String, Set<String>>{};
+  while (queue.isNotEmpty &&
+      missing.isNotEmpty &&
+      (maxRelays == null || assignments.length < maxRelays)) {
+    final best = queue.removeFirst();
+    final count = useful[best.url] ?? 0;
+    if (count == 0) continue;
+    if (count < best.count) {
+      queue.add((url: best.url, count: count));
+      continue;
+    }
+    final assigned = {...?pubkeysOf[best.url]?.where(missing.containsKey)};
+    assignments[best.url] = assigned;
+    for (final pubkey in assigned) {
+      final left = (missing[pubkey] ?? 1) - 1;
+      if (left > 0) {
+        missing[pubkey] = left;
+        continue;
+      }
+      missing.remove(pubkey);
+      for (final url in relaysOf[pubkey] ?? const <String>[]) {
+        useful.update(url, (count) => count - 1);
+      }
+    }
+  }
+  return RelayCover(assignments: assignments, missing: missing);
+}
+
+/// Where to publish to reach a set of pubkeys.
+class RelayDestinations {
+  /// the pubkeys that declared each destination, first choice first
+  final Map<String, Set<String>> targets;
+
+  /// pubkeys that none of the [targets] serves
+  final Set<String> unreached;
+
+  /// Creates destinations.
+  RelayDestinations({
+    required Map<String, Set<String>> targets,
+    required Set<String> unreached,
+  }) : targets = Map.unmodifiable(targets),
+       unreached = Set.unmodifiable(unreached);
+}
+
+/// Picks the relays to publish to, up to [maxPerPubkey] for each pubkey.
+///
+/// [declared] maps pubkeys to the relays they declared, in their order. Unlike
+/// [coverPubkeys] this does not settle for the fewest relays, as a recipient
+/// expects delivery on each of them. A relay already picked for another pubkey
+/// comes first, then the one that fails less, then the order of the list.
+///
+/// With more than [maxTargets] relays to pick, every pubkey gets its first
+/// choice before anyone gets a second one.
+RelayDestinations selectDestinations(
+  Map<String, Iterable<String>> declared, {
+  required int maxPerPubkey,
+  required int maxTargets,
+  Map<String, RelayHealth> health = const {},
+  Set<String> exclude = const {},
+}) {
+  final ranking = _Ranking(health);
+  final pubkeysOf = _byRelay(declared, exclude);
+  final open = {
+    for (final MapEntry(key: pubkey, value: urls) in declared.entries)
+      pubkey: _usable(urls, exclude).toList(),
+  };
+  final targets = <String>{};
+  for (var round = 0; round < maxPerPubkey; round++) {
+    for (final urls in open.values) {
+      String? best;
+      for (final url in urls) {
+        final isTarget = targets.contains(url);
+        if (!isTarget && targets.length >= maxTargets) continue;
+        if (best == null ||
+            isTarget && !targets.contains(best) ||
+            isTarget == targets.contains(best) &&
+                ranking.failureRate(url) < ranking.failureRate(best)) {
+          best = url;
+        }
+      }
+      if (best == null) continue;
+      urls.remove(best);
+      targets.add(best);
+    }
+  }
+  final reached = {for (final url in targets) ...?pubkeysOf[url]};
+  return RelayDestinations(
+    targets: {for (final url in targets) url: pubkeysOf[url] ?? const {}},
+    unreached: declared.keys.toSet().difference(reached),
+  );
+}
+
+Set<String> _usable(Iterable<String> urls, Set<String> exclude) => {
+  for (final url in urls.map(usableRelayUrl))
+    if (url != null && !exclude.contains(url)) url,
+};
+
+Map<String, Set<String>> _byRelay(
+  Map<String, Iterable<String>> relaysByPubkey,
+  Set<String> exclude,
+) {
+  final pubkeysOf = <String, Set<String>>{};
+  for (final MapEntry(key: pubkey, value: urls) in relaysByPubkey.entries) {
+    for (final url in _usable(urls, exclude)) {
+      pubkeysOf.putIfAbsent(url, () => {}).add(pubkey);
+    }
+  }
+  return pubkeysOf;
+}
+
+class _Ranking {
+  final Map<String, RelayHealth> _health;
+
+  const _Ranking(this._health);
+
+  double failureRate(String url) => _health[url]?.failureRate ?? 0;
+
+  int compare(String a, String b) {
+    final byFailures = failureRate(a).compareTo(failureRate(b));
+    if (byFailures != 0) return byFailures;
+    final aConnected = _health[a]?.isConnected ?? false;
+    final bConnected = _health[b]?.isConnected ?? false;
+    if (aConnected != bConnected) return aConnected ? -1 : 1;
+    return a.compareTo(b);
+  }
+}
