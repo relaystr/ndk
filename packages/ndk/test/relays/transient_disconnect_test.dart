@@ -121,7 +121,10 @@ void main() {
     );
 
     final account = accounts.getLoggedAccount()!;
-    final connectivity = await manager.openConnectionAs(relay.url, account);
+    final connectivity = (await manager.openConnectionAs(
+      relay.url,
+      account,
+    )).first;
     expect(await manager.authenticateConnection(connectivity!.key), true);
     expect(relay.acceptedAuths, 1);
 
@@ -160,7 +163,10 @@ void main() {
     );
 
     final account = accounts.getLoggedAccount()!;
-    final connectivity = await manager.openConnectionAs(relay.url, account);
+    final connectivity = (await manager.openConnectionAs(
+      relay.url,
+      account,
+    )).first;
     final authenticating = manager.authenticateConnection(connectivity!.key);
 
     while (relay.receivedAuths < 1) {
