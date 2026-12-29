@@ -178,8 +178,8 @@ the matching mock-relay tests with each change.
 
 | # | Phase | Branch | Content | Needs |
 | --- | --- | --- | --- | --- |
-| 01 | Any | `feat/reaction-tags` ([#1026](https://github.com/relaystr/ndk/pull/1026)) | `broadcastReaction(event:)` emits author, kind and coordinate tags. `RELAY_SETS` falls back to the bootstrap relays only | None |
-| 02 | Any | `feat/reply-tags` | NIP-10 reply builder, then NIP-18 and NIP-22 tags, with [untrusted input](GOSSIP-INBOX.md#untrusted-input) limits | 01 |
+| 01 | Any | `feat/reaction-tags` ([#1026](https://github.com/relaystr/ndk/pull/1026), merged) | `broadcastReaction(event:)` emits author, kind and coordinate tags. `RELAY_SETS` falls back to the bootstrap relays only | None |
+| 02 | Any | `feat/reply-tags` ([#1027](https://github.com/relaystr/ndk/pull/1027)) | Reply, comment, quote and repost helpers (NIP-10, NIP-18, NIP-22) with [untrusted input](GOSSIP-INBOX.md#untrusted-input) limits | 01 |
 | A1 | 4 | `feat/broadcast-contracts` | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
 | A2 | 4 | `feat/pool-publish` | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
 | A3 | 4 | `feat/broadcast-pipeline` | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |
@@ -188,7 +188,7 @@ the matching mock-relay tests with each change.
 | B1 | 2 | `feat/relay-directory` | `RelayDirectory` with evidence priority and cache lookups | None |
 | B2 | 2 | `feat/relay-discovery` | Bounded, shared, non-recursive discovery | B1, [#814](https://github.com/relaystr/ndk/pull/814) |
 | B3 | 2 | `feat/relay-ranking` | Ranking and coverage functions with offline fixtures | B1 |
-| C1 | 5 | `feat/gossip-broadcast` | Recipient resolution, inbox routing and target deduplication | A4, B2 |
+| C1 | 5 | `feat/gossip-broadcast` | Recipient resolution including `P` root authors, inbox routing and target deduplication | A4, B2 |
 | C2 | 1 | `feat/inject-request-routing` | Rename to `RequestRoutingPolicy`, inject it and make coalescing keys policy-aware | None |
 | C3 | 3 | `feat/gossip-requests-precomputed` | Precomputed request strategy | B1, C2 |
 | C4 | 3 | `feat/gossip-requests-dynamic` | Dynamic request strategy and bounded replanning | B2, B3, C2 |

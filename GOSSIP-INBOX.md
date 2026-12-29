@@ -20,11 +20,10 @@ Explicit broadcast targets bypass gossip. These gaps motivate the new policy.
 
 | Observation | Consequence |
 | --- | --- |
-| [broadcastReaction](packages/ndk/lib/domain_layer/usecases/broadcast/broadcast.dart) emits only an `e` tag | The referenced author gets no inbox route even when the target is cached. [#1026](https://github.com/relaystr/ndk/pull/1026) adds an `event` parameter that tags the author. |
-| Both engines rely on cached lists and lowercase `p` tags | Cold-cache recipients and authors referenced only by `e` can be missed. |
+| [broadcastReaction](packages/ndk/lib/domain_layer/usecases/broadcast/broadcast.dart) called with only an `eventId` emits only an `e` tag | The referenced author gets no inbox route even when the target is cached. Callers that pass `event` are not affected. |
+| Both engines rely on cached lists and lowercase `p` tags | Cold-cache recipients and authors referenced only by `e` can be missed. So can the root author of a nested NIP-22 comment, who is only in `P`. |
 | Outbox sends start before inbox registration | A fast outbox can complete `broadcastDoneFuture` before an inbox is counted. |
 | Engines select outbox and inbox URLs separately | A relay serving both roles can receive the event twice. |
-| Without a cached author relay list, `RELAY_SETS` falls back to every relay contacted before, including relays only used for a query | Unrelated relays can receive later posts. [#1026](https://github.com/relaystr/ndk/pull/1026) falls back to the bootstrap relays instead. |
 | Both engines route public mute lists to listed users. Only JIT skips follow lists. | List membership can trigger unintended delivery. |
 | [UserRelayLists](packages/ndk/lib/domain_layer/usecases/user_relay_lists/user_relay_lists.dart) reconstructs relay metadata | The cached projection can lose the original signature needed for redistribution. |
 
@@ -96,11 +95,13 @@ Use valid tags and author hints, then cached references or an allowed bounded
 lookup to resolve missing authors. Record unresolved references. Routing an
 `e`-only reply to an inbox cannot make it match a relay's `#p` filter.
 
+[#1027](https://github.com/relaystr/ndk/pull/1027) adds `broadcastReply` with this layout.
+
 ### Reactions
 
-Extend the helper to accept a target event. Keep existing `eventId` calls
-working. The proposed call supplies enough information to construct tags
-immediately.
+Since [#1026](https://github.com/relaystr/ndk/pull/1026), the helper accepts a target event, which supplies enough
+information to construct tags immediately. Calls with only an `eventId` keep
+working and tag only the ID.
 
 ```dart
 ndk.broadcast.broadcastReaction(
@@ -129,16 +130,20 @@ A caller with an already signed reaction can still use routing-only lookup.
 
 - [NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md) reposts
   use the referenced author. Preserve the required relay hint for kind 6.
-  Quotes use `q` and stay distinct from thread replies.
+  Quotes use `q` and stay distinct from thread replies. Refuse to repost an
+  unsigned event, which may be a private message.
 - [NIP-22](https://github.com/nostr-protocol/nips/blob/master/22.md) comments
   use uppercase root tags including `P` and lowercase parent tags including
-  `p`. External references without an author add no recipient.
+  `p`. Resolve recipients from both, so the root author of a nested comment is
+  reached. External references without an author add no recipient.
 - Treat list contents as data. For unknown public kinds, use author outboxes
   unless the app supplies a recipient resolver. Private events and dedicated
   protocols stay outside public gossip.
 - For [NIP-09](https://github.com/nostr-protocol/nips/blob/master/09.md)
   deletion, obtain original public targets before removing local records.
   Reapply destination restrictions and keep private delivery history separate.
+
+[#1027](https://github.com/relaystr/ndk/pull/1027) adds `broadcastRepost`, `broadcastQuote` and `broadcastComment`.
 
 ### Untrusted input
 
@@ -162,6 +167,16 @@ cannot shrink an event that is already signed.
   user's IP address and identity.
 - **Already signed events** keep their bytes. Apply the recipient and target
   limits when planning, and report the recipients that were left out.
+
+[#1026](https://github.com/relaystr/ndk/pull/1026) and [#1027](https://github.com/relaystr/ndk/pull/1027)
+start with these builder limits.
+
+| Input | Limit |
+| --- | --- |
+| Relay hint | 512 characters |
+| Copied tag value | 1024 characters |
+| `p` tags in a reply before inheriting stops | 32 |
+| Event embedded in a repost | 64 KiB, otherwise empty content |
 
 ## Missing metadata and privacy
 
