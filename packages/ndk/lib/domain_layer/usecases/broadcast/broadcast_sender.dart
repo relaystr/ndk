@@ -3,6 +3,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/helpers/relay_helper.dart';
 import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
 import 'package:ndk_core/domain_layer/entities/global_state.dart';
+import 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_pipeline.dart';
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 
 /// Low-level broadcaster that sends events to relays immediately. \
@@ -17,7 +18,11 @@ class BroadcastSender {
   final double _considerDonePercent;
   final Duration _timeout;
   final bool _saveToCache;
+  final BroadcastPipeline? _pipeline;
+  final Map<String, int> _pipelineBroadcasts = {};
 
+  /// Creates a sender that goes through [pipeline], or through [networkEngine]
+  /// without one.
   BroadcastSender({
     required this._globalState,
     required this._eventStore,
@@ -26,10 +31,12 @@ class BroadcastSender {
     required this._considerDonePercent,
     required this._timeout,
     required this._saveToCache,
+    this._pipeline,
   }) : _engine = networkEngine;
 
   bool isEventInFlight(String eventId) {
-    return _globalState.inFlightBroadcasts.containsKey(eventId);
+    return _globalState.inFlightBroadcasts.containsKey(eventId) ||
+        _pipelineBroadcasts.containsKey(eventId);
   }
 
   /// [throws] if the default signer and the custom signer are null \
@@ -70,6 +77,23 @@ class BroadcastSender {
         ? _checkSinger(customSigner: customSigner)
         : null;
 
+    final pipeline = _pipeline;
+    if (pipeline != null) {
+      if (mySaveToCache) {
+        _eventStore.saveEvent(nostrEvent);
+      }
+      return _track(
+        pipeline.broadcast(
+          event: nostrEvent,
+          signer: signer,
+          explicitRelays: specificRelays,
+          considerDonePercent: myConsiderDonePercent,
+          timeout: myTimeout,
+          auth: auth,
+        ),
+      );
+    }
+
     final broadcastState = BroadcastState(
       considerDonePercent: myConsiderDonePercent,
       timeout: myTimeout,
@@ -106,5 +130,28 @@ class BroadcastSender {
       specificRelays: cleanedSpecificRelays,
       broadcastState: broadcastState,
     );
+  }
+
+  NdkBroadcastResponse _track(NdkBroadcastResponse response) {
+    final eventId = response.publishEvent.id;
+    _pipelineBroadcasts.update(
+      eventId,
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
+    void untrack() {
+      final left = (_pipelineBroadcasts[eventId] ?? 1) - 1;
+      if (left > 0) {
+        _pipelineBroadcasts[eventId] = left;
+      } else {
+        _pipelineBroadcasts.remove(eventId);
+      }
+    }
+
+    response.broadcastDoneFuture.then(
+      (_) => untrack(),
+      onError: (_, _) => untrack(),
+    );
+    return response;
   }
 }

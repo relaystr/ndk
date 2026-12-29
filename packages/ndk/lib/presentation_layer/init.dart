@@ -17,6 +17,8 @@ import 'package:ndk_core/data_layer/repositories/relay_info_http_impl.dart';
 import 'package:ndk_core/data_layer/repositories/nostr_transport/websocket_client_nostr_transport_factory.dart';
 import 'package:ndk_core/domain_layer/entities/global_state.dart';
 import 'package:ndk_core/domain_layer/entities/connection_source.dart';
+import 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_pipeline.dart';
+import 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_routing_policy.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_auth.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart';
 
@@ -34,6 +36,7 @@ import '../domain_layer/repositories/wallets_repo.dart';
 import '../domain_layer/usecases/accounts/accounts.dart';
 import '../domain_layer/usecases/broadcast/broadcast.dart';
 import '../domain_layer/usecases/broadcast/broadcast_sender.dart';
+import '../domain_layer/usecases/broadcast/obsolete_broadcast.dart';
 import '../domain_layer/usecases/broadcast/pending_broadcast_delivery.dart';
 import '../domain_layer/usecases/bunkers/bunkers.dart';
 import '../domain_layer/usecases/cache_eviction/cache_eviction_scheduler.dart';
@@ -89,10 +92,12 @@ class Initialization {
   late final WebSocketClientNostrTransportFactory
   _webSocketNostrTransportFactory;
 
-  /// Standalone transport/auth stack for the request pipeline. These are null
-  /// on the legacy path and never share state with [relayManager].
+  /// Standalone transport/auth stack shared by the request and broadcast
+  /// pipelines. These are null on the legacy path and never share state with
+  /// [relayManager].
   PipelineRelayPool? _pipelineRelayPool;
   PipelineAuth? _pipelineAuth;
+  BroadcastPipeline? _broadcastPipeline;
 
   /// state obj
 
@@ -153,8 +158,8 @@ class Initialization {
 
     accounts = Accounts(_ndkConfig.eventSignerFactory);
 
-    if (_ndkConfig.useRequestPipeline) {
-      // The pipeline owns its own connections and auth state. RelayManager is
+    if (_ndkConfig.useRequestPipeline || _ndkConfig.useBroadcastPipeline) {
+      // The pipelines own their connections and auth state. RelayManager is
       // not used by this path at all, not even as a transport bridge.
       final pool = PipelineRelayPool(
         transportFactory: _webSocketNostrTransportFactory,
@@ -258,6 +263,20 @@ class Initialization {
       );
     }
 
+    if (_ndkConfig.useBroadcastPipeline) {
+      _broadcastPipeline = BroadcastPipeline(
+        pool: _pipelineRelayPool!,
+        auth: _pipelineAuth!,
+        routingPolicy:
+            _ndkConfig.broadcastRoutingPolicy ??
+            DirectBroadcastRoutingPolicy(
+              defaultRelays: _ndkConfig.bootstrapRelays,
+            ),
+        skipCheck: (event) =>
+            obsoleteBroadcastSkipReason(_ndkConfig.cache, event),
+      );
+    }
+
     final broadcastSender = BroadcastSender(
       globalState: _globalState,
       networkEngine: engine,
@@ -266,6 +285,7 @@ class Initialization {
       considerDonePercent: _ndkConfig.defaultBroadcastConsiderDonePercent,
       timeout: _ndkConfig.defaultBroadcastTimeout,
       saveToCache: _ndkConfig.defaultBroadcastSaveToCache,
+      pipeline: _broadcastPipeline,
     );
     pendingBroadcastDelivery = PendingBroadcastDelivery(
       eventStore: _ndkConfig.cache,
@@ -482,8 +502,11 @@ class Initialization {
   }
 
   Future<void> dispose() async {
-    await cacheEvictionScheduler?.stop();
-    await pendingBroadcastDelivery.stop();
+    _broadcastPipeline?.dispose();
+    await Future.wait([
+      pendingBroadcastDelivery.stop(),
+      ?cacheEvictionScheduler?.stop(),
+    ]);
     await _relayConnectivitySubscription?.cancel();
     await _pipelineAuth?.dispose();
     await _pipelineRelayPool?.closeAll();

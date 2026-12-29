@@ -10,12 +10,14 @@ void main() {
   for (final engine in NdkEngine.values) {
     broadcastAuthTests(engine);
   }
+  broadcastAuthTests(NdkEngine.RELAY_SETS, useBroadcastPipeline: true);
 }
 
 /// The identity a broadcast may be attributed to is decided above the engines,
 /// so both must reach the same connection.
-void broadcastAuthTests(NdkEngine engine) {
-  group('broadcast relay authentication [${engine.name}]', () {
+void broadcastAuthTests(NdkEngine engine, {bool useBroadcastPipeline = false}) {
+  final path = useBroadcastPipeline ? 'pipeline' : engine.name;
+  group('broadcast relay authentication [$path]', () {
     final key = Bip340.generatePrivateKey();
     final other = Bip340.generatePrivateKey();
 
@@ -39,6 +41,7 @@ void broadcastAuthTests(NdkEngine engine) {
           // complete even when the full suite competes for CPU.
           defaultBroadcastTimeout: const Duration(seconds: 10),
           engine: engine,
+          useBroadcastPipeline: useBroadcastPipeline,
           authHandler: authHandler,
         ),
       );
@@ -204,17 +207,18 @@ void broadcastAuthTests(NdkEngine engine) {
         isEmpty,
         reason: 'a socket we opened is one the relay saw, sent on or not',
       );
+      expect(target.connectedClientCount, 1);
       expect(
-        ndk.relays.globalState.relays.keys.where(
-          (connectionKey) => connectionKey.pubkey == key.publicKey,
-        ),
-        isNotEmpty,
+        target.connectionsAuthenticatedAs(key.publicKey),
+        1,
         reason: 'the bound connection is the one that was opened',
       );
     });
 
     test('require binds even when the relay never refuses', () async {
       final relay = await authRelay(requireAuth: false);
+      // challenges, but takes events from anybody
+      relay.requireAuthForRequests = true;
       final ndk = ndkFor(relay);
       final account = signableAccount(key);
       final event = noteFrom(key, "require unrefused");
@@ -229,10 +233,8 @@ void broadcastAuthTests(NdkEngine engine) {
           .broadcastDoneFuture;
 
       expect(
-        ndk.relays.globalState.relays.keys.where(
-          (connectionKey) => connectionKey.pubkey == key.publicKey,
-        ),
-        isNotEmpty,
+        relay.connectionsAuthenticatedAs(key.publicKey),
+        1,
         reason: 'require opens its bound connection whether or not it is asked',
       );
     });

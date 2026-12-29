@@ -13,7 +13,11 @@ export 'package:ndk_core/domain_layer/entities/ndk_request.dart';
 
 export 'domain_layer/entities/request_response.dart';
 
+export 'package:ndk_core/domain_layer/entities/broadcast_pipeline/broadcast_pipeline_entities.dart';
 export 'package:ndk_core/domain_layer/entities/broadcast_response.dart';
+export 'package:ndk_core/domain_layer/entities/relay_publish_outcome.dart';
+export 'package:ndk_core/domain_layer/entities/request_pipeline/request_trace.dart';
+export 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_routing_policy.dart';
 
 /**
  * common entities

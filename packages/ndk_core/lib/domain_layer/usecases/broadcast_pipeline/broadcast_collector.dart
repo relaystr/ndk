@@ -13,7 +13,8 @@ import '../../entities/relay_publish_outcome.dart';
 /// A broadcast is done once every target has an outcome and the routing policy
 /// has answered every input, or earlier once the share of targets whose relay
 /// answered reaches [considerDonePercent]. A rejection is an answer. Targets
-/// without an outcome are then reported as pending, never as delivered.
+/// without an outcome are then reported as pending, or as timed out once the
+/// broadcast [expire]d, never as delivered.
 class BroadcastCollector {
   /// share of targets, from 0 to 1, whose answer completes the broadcast
   final double considerDonePercent;
@@ -27,6 +28,7 @@ class BroadcastCollector {
 
   bool _hasPlan = false;
   bool _planningOpen = true;
+  bool _expired = false;
   int _unansweredInputs = 1;
 
   /// Creates a collector that waits for the answer to the initial input.
@@ -126,7 +128,9 @@ class BroadcastCollector {
 
   /// Ends the broadcast with the outcomes known so far.
   void expire() {
-    if (!isDone) _complete();
+    if (isDone) return;
+    _expired = true;
+    _complete();
   }
 
   /// Ends the broadcast with [error]. The stream of [updates] just closes.
@@ -162,17 +166,23 @@ class BroadcastCollector {
     for (final url in _targets.keys) _response(url, _outcomes[url]),
   ];
 
+  bool _timedOut(RelayPublishOutcome? outcome) => outcome == null
+      ? _expired
+      : outcome.status == RelayPublishStatus.timedOut;
+
   static bool _isAnswer(RelayPublishOutcome outcome) =>
       outcome.status == RelayPublishStatus.accepted ||
       outcome.status == RelayPublishStatus.rejected;
 
-  static RelayBroadcastResponse _response(
+  RelayBroadcastResponse _response(
     String relayUrl,
     RelayPublishOutcome? outcome,
   ) => RelayBroadcastResponse(
     relayUrl: relayUrl,
     okReceived: outcome != null && _isAnswer(outcome),
     broadcastSuccessful: outcome?.isAccepted ?? false,
-    msg: outcome?.message ?? '',
+    msg:
+        outcome?.message ??
+        (_timedOut(outcome) ? 'timed out waiting for the relay' : ''),
   );
 }

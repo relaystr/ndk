@@ -1,3 +1,4 @@
+import 'package:meta/meta.dart';
 import 'package:ndk_core/config/bootstrap_relays.dart';
 
 import '../config/nip85_defaults.dart';
@@ -20,6 +21,7 @@ import '../domain_layer/repositories/cache_manager.dart';
 
 import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
 import 'package:ndk_core/domain_layer/repositories/event_verifier.dart';
+import 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_routing_policy.dart';
 
 import '../domain_layer/repositories/wallets_repo.dart';
 
@@ -167,6 +169,25 @@ class NdkConfig {
   /// [Requests.closeSubscription].
   bool useRequestPipeline;
 
+  /// Publishes events through the broadcast pipeline instead of the engine.
+  ///
+  /// Off by default. The pipeline has no inbox/outbox routing of its own: a
+  /// broadcast that names no relay goes where [broadcastRoutingPolicy] says,
+  /// which without one is [bootstrapRelays] only. [Broadcast] and the retries
+  /// of undelivered events keep working as documented.
+  ///
+  /// Its connections are shared with [useRequestPipeline] and are separate from
+  /// those of [Ndk.relays], which does not list them.
+  @experimental
+  bool useBroadcastPipeline;
+
+  /// Chooses the relays of broadcasts when [useBroadcastPipeline] is on.
+  ///
+  /// Null publishes to the relays the caller names, or to [bootstrapRelays]
+  /// when none are named. A policy can never add to the relays a caller names.
+  @experimental
+  BroadcastRoutingPolicy? broadcastRoutingPolicy;
+
   /// Development aid, off by default. Flutter apps can pass `kDebugMode`.
   ///
   /// When enabled:
@@ -221,6 +242,8 @@ class NdkConfig {
     this.cacheEvictionInterval = const Duration(hours: 1),
     this.runCacheEvictionOnStartup = true,
     this.useRequestPipeline = false,
+    this.useBroadcastPipeline = false,
+    this.broadcastRoutingPolicy,
     this.debugMode = false,
   });
 }

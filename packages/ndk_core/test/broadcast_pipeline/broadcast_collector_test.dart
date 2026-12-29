@@ -158,7 +158,10 @@ void main() {
       ..resolve(_a, _accepted)
       ..expire()
       ..expire();
-    expect((await subject.done).map((r) => r.okReceived), [true, false]);
+    expect((await subject.done).map((r) => (r.okReceived, r.msg)), [
+      (true, ''),
+      (false, 'timed out waiting for the relay'),
+    ]);
     expect(subject.planProduced(plan([_c])), isEmpty);
   });
 

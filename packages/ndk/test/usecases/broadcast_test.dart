@@ -8,8 +8,14 @@ import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
-void main() async {
-  group('broadcast', () {
+void main() {
+  broadcastTests(useBroadcastPipeline: false);
+  broadcastTests(useBroadcastPipeline: true);
+}
+
+void broadcastTests({required bool useBroadcastPipeline}) {
+  final path = useBroadcastPipeline ? 'pipeline' : 'engine';
+  group('broadcast [$path]', () {
     KeyPair key0 = Bip340.generatePrivateKey();
 
     late MockRelay relay0;
@@ -32,6 +38,7 @@ void main() async {
         eventVerifier: MockEventVerifier(),
         cache: cache,
         engine: NdkEngine.RELAY_SETS,
+        useBroadcastPipeline: useBroadcastPipeline,
         bootstrapRelays: [relay0.url],
         ignoreRelays: [],
       );
