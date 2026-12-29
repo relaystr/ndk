@@ -109,6 +109,12 @@ Keep local-first persistence and retry scheduling outside routing. Preserve the
 origin of each plan so a resolved gossip target cannot accidentally opt into
 the explicit-relay retry contract. See [delivery semantics](GOSSIP-INBOX.md#delivery-semantics).
 
+Pending deliveries are retried when the pool reaches a relay again. Until D1,
+`RelayManager` connectivity stays a second signal: it keeps dialing the
+bootstrap relays and may carry the requests of a remote signer. Before removing
+it, the pool must keep dialing bootstrap relays that are down, or their
+deliveries wait for the periodic retry.
+
 #### Results and errors
 
 Keep the current `NdkBroadcastResponse` API. `broadcastDone` emits the list of
@@ -122,7 +128,8 @@ errors. They are outcomes: accepted, rejected with the relay message, timed out,
 auth refused, skipped or unresolved. Phase 6 exposes these outcomes with
 target roles and unresolved recipients next to the legacy list. Early
 completion through `considerDonePercent` must report remaining targets as
-pending, never as successful.
+pending, never as successful. Targets still unanswered at the deadline are
+timed out, not pending, so pending delivery can retry them.
 
 #### Policy feedback
 
@@ -184,9 +191,9 @@ the matching mock-relay tests with each change.
 | 02 | Any | `feat/reply-tags` ([#1027](https://github.com/relaystr/ndk/pull/1027), merged) | Reply, comment, quote and repost helpers (NIP-10, NIP-18, NIP-22) with [untrusted input](GOSSIP-INBOX.md#untrusted-input) limits | 01 |
 | A1 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028)) | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
 | A2 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028)) | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
-| A3 | 4 | `feat/broadcast-pipeline` | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |
-| A4 | 4 | `feat/broadcast-wiring` | `BroadcastSender` uses the pipeline behind an opt-in flag | A3 |
-| A5 | 4 | `feat/pipeline-pending-delivery` | Pool connectivity triggers pending delivery retries | A4 |
+| A3 | 4 | `feat/broadcast-pipeline` ([#1029](https://github.com/relaystr/ndk/pull/1029)) | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |
+| A4 | 4 | `feat/broadcast-wiring` ([#1030](https://github.com/relaystr/ndk/pull/1030)) | `BroadcastSender` uses the pipeline behind `NdkConfig.useBroadcastPipeline` | A3 |
+| A5 | 4 | `feat/broadcast-wiring` ([#1030](https://github.com/relaystr/ndk/pull/1030)) | Pool connectivity triggers pending delivery retries | A4 |
 | B1 | 2 | `feat/relay-directory` | `RelayDirectory` with evidence priority and cache lookups | None |
 | B2 | 2 | `feat/relay-discovery` | Bounded, shared, non-recursive discovery | B1, [#814](https://github.com/relaystr/ndk/pull/814) |
 | B3 | 2 | `feat/relay-ranking` | Ranking and coverage functions with offline fixtures | B1 |
