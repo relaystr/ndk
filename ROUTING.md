@@ -194,9 +194,9 @@ the matching mock-relay tests with each change.
 | A3 | 4 | `feat/broadcast-pipeline` ([#1029](https://github.com/relaystr/ndk/pull/1029)) | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |
 | A4 | 4 | `feat/broadcast-wiring` ([#1030](https://github.com/relaystr/ndk/pull/1030)) | `BroadcastSender` uses the pipeline behind `NdkConfig.useBroadcastPipeline` | A3 |
 | A5 | 4 | `feat/broadcast-wiring` ([#1030](https://github.com/relaystr/ndk/pull/1030)) | Pool connectivity triggers pending delivery retries | A4 |
-| B1 | 2 | `feat/relay-directory` | `RelayDirectory` with evidence priority and cache lookups | None |
-| B2 | 2 | `feat/relay-discovery` | Bounded, shared, non-recursive discovery | B1, [#814](https://github.com/relaystr/ndk/pull/814) |
-| B3 | 2 | `feat/relay-ranking` | Ranking and coverage functions with offline fixtures | B1 |
+| B1 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033)) | `RelayDirectory` with evidence priority and cache lookups | None |
+| B2 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033)) | Bounded, shared, non-recursive discovery | B1 |
+| B3 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033)) | Ranking and coverage functions with offline fixtures | B1 |
 | C1 | 5 | `feat/gossip-broadcast` | Recipient resolution including `P` root authors, inbox routing and target deduplication | A4, B2 |
 | C2 | 1 | `feat/inject-request-routing` | Rename to `RequestRoutingPolicy`, inject it and make coalescing keys policy-aware | None |
 | C3 | 3 | `feat/gossip-requests-precomputed` | Precomputed request strategy | B1, C2 |
