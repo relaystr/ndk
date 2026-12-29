@@ -142,6 +142,48 @@ void main() {
     await waitForActiveSubscriptions(relay, 0);
   });
 
+  test('closeAllSubscription completes with requests still open', () async {
+    final subscription = ndk.requests.subscription(
+      filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
+      explicitRelays: [relay.url],
+      cacheRead: false,
+    );
+    await waitForActiveSubscriptions(relay, 1);
+
+    await ndk.requests.closeAllSubscription().timeout(
+      const Duration(seconds: 2),
+    );
+    await subscription.stream.drain<void>().timeout(const Duration(seconds: 2));
+    await waitForActiveSubscriptions(relay, 0);
+  });
+
+  test('destroy completes while a relay has not answered a query', () async {
+    relay.silenceRequests = true;
+    final response = ndk.requests.query(
+      filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
+      explicitRelays: [relay.url],
+      cacheRead: false,
+    );
+    while (relay.totalRequestedSubscriptionCount == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+
+    await ndk.destroy().timeout(const Duration(seconds: 2));
+    expect(await response.future.timeout(const Duration(seconds: 2)), isEmpty);
+  });
+
+  test('destroy completes right after closing a subscription', () async {
+    final response = ndk.requests.subscription(
+      filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
+      explicitRelays: [relay.url],
+      cacheRead: false,
+    );
+    await waitForActiveSubscriptions(relay, 1);
+
+    await ndk.requests.closeSubscription(response.requestId);
+    await ndk.destroy().timeout(const Duration(seconds: 2));
+  });
+
   test(
     'cancelling the user stream sends CLOSE for pipeline subscriptions',
     () async {

@@ -251,7 +251,7 @@ class PipelineRequestRunner {
 
   /// Closes a pipeline-owned request. Returns true when this runner handled it.
   Future<bool> close(String subId, {String? reason}) async {
-    final handle = _handles.remove(subId);
+    final handle = _handles[subId];
     if (handle == null) return false;
     await handle.cancel();
     return true;
