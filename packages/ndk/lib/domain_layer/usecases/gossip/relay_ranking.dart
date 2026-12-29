@@ -138,7 +138,8 @@ class RelayDestinations {
 /// [health] is keyed by normalized url.
 ///
 /// With more than [maxTargets] relays to pick, every pubkey gets its first
-/// choice before anyone gets a second one.
+/// choice before anyone gets a second one. If that leaves pubkeys out, relays
+/// that serve the most pubkeys come first instead.
 RelayDestinations selectDestinations(
   Map<String, Iterable<String>> declared, {
   required int maxPerPubkey,
@@ -146,16 +147,54 @@ RelayDestinations selectDestinations(
   Map<String, RelayHealth> health = const {},
   Set<String> exclude = const {},
 }) {
-  final ranking = _Ranking(health);
   final excluded = _normalized(exclude);
   final pubkeysOf = _byRelay(declared, excluded);
-  final open = {
+  final relaysOf = {
     for (final MapEntry(key: pubkey, value: urls) in declared.entries)
-      pubkey: _normalized(urls).difference(excluded).toList(),
+      pubkey: _normalized(urls).difference(excluded),
   };
-  final targets = <String>{};
+  RelayDestinations pick(Set<String> initial) {
+    final targets = _pickTargets(
+      relaysOf.values,
+      initial: initial,
+      maxPerPubkey: maxPerPubkey,
+      maxTargets: maxTargets,
+      ranking: _Ranking(health),
+    );
+    final reached = {for (final url in targets) ...?pubkeysOf[url]};
+    return RelayDestinations(
+      targets: {for (final url in targets) url: pubkeysOf[url] ?? const {}},
+      unreached: declared.keys.toSet().difference(reached),
+    );
+  }
+
+  final byChoice = pick(const {});
+  if (byChoice.unreached.isEmpty || byChoice.targets.length < maxTargets) {
+    return byChoice;
+  }
+  final cover = coverPubkeys(
+    relaysOf,
+    coverage: 1,
+    health: health,
+    maxRelays: maxTargets,
+  );
+  final byReach = pick(cover.assignments.keys.toSet());
+  return byReach.unreached.length < byChoice.unreached.length
+      ? byReach
+      : byChoice;
+}
+
+Set<String> _pickTargets(
+  Iterable<Set<String>> relaysOfEach, {
+  required Set<String> initial,
+  required int maxPerPubkey,
+  required int maxTargets,
+  required _Ranking ranking,
+}) {
+  final targets = {...initial};
+  final open = [for (final urls in relaysOfEach) urls.toList()];
   for (var round = 0; round < maxPerPubkey; round++) {
-    for (final urls in open.values) {
+    for (final urls in open) {
       String? best;
       for (final url in urls) {
         final isTarget = targets.contains(url);
@@ -172,11 +211,7 @@ RelayDestinations selectDestinations(
       targets.add(best);
     }
   }
-  final reached = {for (final url in targets) ...?pubkeysOf[url]};
-  return RelayDestinations(
-    targets: {for (final url in targets) url: pubkeysOf[url] ?? const {}},
-    unreached: declared.keys.toSet().difference(reached),
-  );
+  return targets;
 }
 
 Set<String> _normalized(Iterable<String> urls) =>

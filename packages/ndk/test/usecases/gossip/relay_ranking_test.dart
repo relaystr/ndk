@@ -103,6 +103,20 @@ void main() {
       expect(cover.missing, {'p2': 1});
     });
 
+    test('a relay it returned can be excluded, whatever its spelling', () {
+      const candidates = {
+        'p1': ['$_a/path//'],
+      };
+      final first = coverPubkeys(candidates, coverage: 1);
+      final second = coverPubkeys(
+        candidates,
+        coverage: 1,
+        exclude: first.assignments.keys.toSet(),
+      );
+      expect(first.assignments, hasLength(1));
+      expect(second.assignments, isEmpty);
+    });
+
     test('stops at the relay limit', () {
       final cover = coverPubkeys(
         const {
@@ -222,6 +236,27 @@ void main() {
         _a: {'alice', 'bob'},
       });
       expect(destinations.unreached, isEmpty);
+    });
+
+    test('reaches as many as the limit allows, in any order', () {
+      const declared = {
+        'bob': [_b, _a],
+        'alice': [_a],
+      };
+      for (final pubkeys in [
+        ['bob', 'alice'],
+        ['alice', 'bob'],
+      ]) {
+        final destinations = selectDestinations(
+          {for (final pubkey in pubkeys) pubkey: declared[pubkey]!},
+          maxPerPubkey: 5,
+          maxTargets: 1,
+        );
+        expect(destinations.targets, {
+          _a: {'alice', 'bob'},
+        });
+        expect(destinations.unreached, isEmpty);
+      }
     });
 
     test('drops excluded and invalid relays', () {
