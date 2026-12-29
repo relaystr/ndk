@@ -99,9 +99,11 @@ dispatch. A fast response must never hide a slower destination.
 Extend [PipelineRelayPool](packages/ndk_core/lib/domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart)
 with event publishing and ordinary `OK` handling. Let `PipelineAuth` consume
 acknowledgements for its own pending AUTH events first. Match publish responses
-by connection identity, connection generation and event ID. Define how concurrent
-sends of the same event on one connection share the result. Test reconnects,
-late responses and simultaneous anonymous and authenticated sends.
+by connection identity, connection generation and event ID. Concurrent sends of
+the same event on one connection share one frame and its result, each with its
+own timeout. A dropped connection ends the wait as disconnected. The pool does
+not replay the event, so the coordinator decides whether to send it again.
+[#1028](https://github.com/relaystr/ndk/pull/1028) adds this as `PipelineRelayPool.publish`.
 
 Keep local-first persistence and retry scheduling outside routing. Preserve the
 origin of each plan so a resolved gossip target cannot accidentally opt into
@@ -134,7 +136,7 @@ before dispatch and keeps them within the original deadline.
 The direct policy never adds targets. A gossip policy may try the next ranked
 relay for a recipient whose inbox rejected or timed out. Policies cannot
 complete the broadcast, mark a target successful or expand caller-supplied
-relays. The pool and `PipelineAuth` resend after AUTH. Persistent retries stay
+relays. The coordinator resends after AUTH. Persistent retries stay
 outside routing.
 
 ## Selecting a policy
@@ -179,9 +181,9 @@ the matching mock-relay tests with each change.
 | # | Phase | Branch | Content | Needs |
 | --- | --- | --- | --- | --- |
 | 01 | Any | `feat/reaction-tags` ([#1026](https://github.com/relaystr/ndk/pull/1026), merged) | `broadcastReaction(event:)` emits author, kind and coordinate tags. `RELAY_SETS` falls back to the bootstrap relays only | None |
-| 02 | Any | `feat/reply-tags` ([#1027](https://github.com/relaystr/ndk/pull/1027)) | Reply, comment, quote and repost helpers (NIP-10, NIP-18, NIP-22) with [untrusted input](GOSSIP-INBOX.md#untrusted-input) limits | 01 |
-| A1 | 4 | `feat/broadcast-contracts` | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
-| A2 | 4 | `feat/pool-publish` | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
+| 02 | Any | `feat/reply-tags` ([#1027](https://github.com/relaystr/ndk/pull/1027), merged) | Reply, comment, quote and repost helpers (NIP-10, NIP-18, NIP-22) with [untrusted input](GOSSIP-INBOX.md#untrusted-input) limits | 01 |
+| A1 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028)) | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
+| A2 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028)) | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
 | A3 | 4 | `feat/broadcast-pipeline` | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |
 | A4 | 4 | `feat/broadcast-wiring` | `BroadcastSender` uses the pipeline behind an opt-in flag | A3 |
 | A5 | 4 | `feat/pipeline-pending-delivery` | Pool connectivity triggers pending delivery retries | A4 |
