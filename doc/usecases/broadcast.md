@@ -29,6 +29,32 @@ You might encounter a warning about missing `nip65` data. You can ignore this wa
 If you want to use the outbox model, check out the [enabling gossip](/guides/enabling-gossip.md#broadcast-using-outbox) guide (recommended).
 !!!
 
+## Reactions
+
+Pass the event you react to, so the reaction can reach its author:
+
+```dart
+ndk.broadcast.broadcastReaction(
+  event: targetEvent,
+  relayHint: 'wss://relay.example.com',
+  reaction: '🔥',
+);
+```
+
+The reaction carries the [NIP-25](https://github.com/nostr-protocol/nips/blob/master/25.md)
+tags for the id, author and kind of `targetEvent`, plus its coordinate when it
+is addressable. With the inbox/outbox model it goes to your write relays and to
+the read relays of the author, as long as the author's relay list is in the
+cache. `customRelays` sends it to those relays only.
+
+`relayHint` is optional. It names a relay where `targetEvent` can be found, and
+is ignored when it is not a valid relay URL.
+
+If you only have the id, use `eventId` instead. That reaction does not name the
+author, so it is not sent to their read relays. Passing both `event` and
+`eventId`, neither of them, or `relayHint` with `eventId` throws an
+`ArgumentError`.
+
 ## Relay authentication (NIP-42)
 
 Some relays only accept an event from a client that authenticated. The `auth`
@@ -181,6 +207,7 @@ Depending on the event, NDK may target:
 
 - explicit relays
 - author write relays
-- inbox/read relays needed for replies and reactions
+- inbox/read relays of the pubkeys in the event's `p` tags, e.g. for replies and
+  for reactions sent with `event`
 
 Delivery targets are tracked separately from source provenance.
