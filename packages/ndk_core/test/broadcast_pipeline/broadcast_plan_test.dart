@@ -34,6 +34,18 @@ void main() {
     expect(result.skipped, isEmpty);
   });
 
+  test('any number of trailing slashes is the same relay', () {
+    final result = plan([
+      for (final url in [
+        'wss://r.test/a',
+        'wss://r.test/a/',
+        'wss://r.test/a//',
+      ])
+        BroadcastTarget(relayUrl: url, reasons: [inbox]),
+    ]);
+    expect(result.targets.keys, ['wss://r.test/a']);
+  });
+
   test('invalid urls are skipped next to the ones the policy left out', () {
     const blocked = SkippedBroadcastTarget(
       'wss://blocked.test',
