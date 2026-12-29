@@ -43,12 +43,15 @@ ndk.broadcast.broadcastReaction(
 
 The reaction carries the [NIP-25](https://github.com/nostr-protocol/nips/blob/master/25.md)
 tags for the id, author and kind of `targetEvent`, plus its coordinate when it
-is addressable. With the inbox/outbox model it goes to your write relays and to
-the read relays of the author, as long as the author's relay list is in the
-cache. `customRelays` sends it to those relays only.
+is addressable and its `d` tag is at most 1024 characters long. With the
+inbox/outbox model it goes to your write relays and to the read relays of the
+author, as long as the author's relay list is in the cache. `customRelays` sends
+it to those relays only.
 
-`relayHint` is optional. It names a relay where `targetEvent` can be found, and
-is ignored when it is not a valid relay URL.
+`relayHint` is optional. It names a relay where `targetEvent` can be found. The
+hint is published in the reaction, so never pass a URL with a secret in its
+path. A hint that is not a valid relay URL, or that has a query or fragment, is
+ignored.
 
 If you only have the id, use `eventId` instead. That reaction does not name the
 author, so it is not sent to their read relays. Passing both `event` and

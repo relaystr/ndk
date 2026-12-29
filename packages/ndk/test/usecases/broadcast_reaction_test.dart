@@ -33,7 +33,12 @@ void main() {
       ]);
     });
 
-    for (final hint in [null, "", "not a relay"]) {
+    for (final hint in [
+      null,
+      "",
+      "not a relay",
+      "wss://relay.example.com/v1?token=SECRET",
+    ]) {
       test('keeps the author position without a usable hint: $hint', () {
         final target = targetEvent();
 
@@ -72,6 +77,23 @@ void main() {
         contains(equals(["a", "30023:${bob.publicKey}:", "", bob.publicKey])),
       );
     });
+
+    test(
+      'copies a d tag up to the limit and drops the coordinate above it',
+      () {
+        List<String> tagNames(int dTagLength) => Reaction.tagsFor(
+          targetEvent(
+            kind: 30023,
+            tags: [
+              ["d", "x" * dTagLength],
+            ],
+          ),
+        ).map((tag) => tag.first).toList();
+
+        expect(tagNames(Reaction.kMaxDTagLength), ["e", "a", "p", "k"]);
+        expect(tagNames(Reaction.kMaxDTagLength + 1), ["e", "p", "k"]);
+      },
+    );
 
     test('does not inherit the thread participants of the target', () {
       final target = targetEvent(

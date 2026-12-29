@@ -189,7 +189,9 @@ class Broadcast {
   /// events, its coordinate, so the reaction can reach the author's inbox relays \
   /// [eventId] id of the event you want to react to, when the event itself is not available.
   /// Tags only the id, so the reaction is not routed to the author. Prefer [event] \
-  /// [relayHint] a relay where [event] can be found, ignored when it is not a valid relay URL \
+  /// [relayHint] a relay where [event] can be found. It is published in the reaction, so never
+  /// pass a URL with a secret in its path. Ignored when it is not a valid relay URL or has a
+  /// query or fragment \
   /// [customRelays] relay URLs to send the reaction to specific relays \
   /// [reaction] the reaction, default + (like) can be 🤔 (emoji) \
   /// [throws] [ArgumentError] unless exactly one of [event] and [eventId] is provided, or if
