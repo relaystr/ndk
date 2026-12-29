@@ -22,6 +22,12 @@ List<int> relayListKinds({required bool contactLists}) => [
   if (contactLists) ContactList.kKind,
 ];
 
+/// The relays a list declares, and what kind of list it is.
+typedef RelayListContent = ({
+  RelayEvidence evidence,
+  Map<String, ReadWriteMarker> relays,
+});
+
 /// The relay lists of one user, the latest event of each kind.
 class RelayListEvents {
   final Map<int, Nip01Event> _latest = {};
@@ -36,11 +42,9 @@ class RelayListEvents {
   /// the latest event of each kind
   Iterable<Nip01Event> get events => _latest.values;
 
-  /// The markers of the list that counts and where it comes from, null without
-  /// a list. A kind-3 event only counts without a NIP-65 list.
-  ({RelayEvidence evidence, Map<String, ReadWriteMarker> relays})? list({
-    required bool contactLists,
-  }) {
+  /// The list that counts, null without one. A kind-3 event only counts without
+  /// a NIP-65 list.
+  RelayListContent? content({required bool contactLists}) {
     final nip65 = _latest[Nip65.kKind];
     if (nip65 != null) {
       return (

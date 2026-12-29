@@ -5,14 +5,18 @@ import 'package:ndk_core/shared/logger/logger.dart';
 
 import 'relay_associations.dart';
 import 'relay_directory.dart';
+import 'relay_discovery.dart';
 import 'relay_list_events.dart';
 
 /// A [RelayDirectory] over signed relay lists.
 ///
 /// Relays configured by the application replace whatever the user declared. A
 /// NIP-65 list comes next, then kind-3 content if [useContactLists] is set.
+/// Lists that are missing or no longer current are looked up first when there is
+/// a [RelayDiscovery].
 class GossipRelayDirectory implements RelayDirectory {
   final RelayListStore _store;
+  final RelayDiscovery? _discovery;
   final Map<String, Map<String, ReadWriteMarker>> _configured;
   final bool Function(String relayUrl) _isAllowed;
 
@@ -27,10 +31,12 @@ class GossipRelayDirectory implements RelayDirectory {
 
   /// Creates a directory that reads lists from [store].
   ///
+  /// Without [discovery] it never uses the network.
   /// [configured] maps pubkeys to relays with their markers. Relays that
   /// [isAllowed] refuses are never returned.
   GossipRelayDirectory({
     required this._store,
+    this._discovery,
     this._configured = const {},
     bool Function(String relayUrl)? isAllowed,
     this.useContactLists = false,
@@ -50,6 +56,7 @@ class GossipRelayDirectory implements RelayDirectory {
         if (!_configured.containsKey(pubkey) && isValidPubkey(pubkey)) pubkey,
     };
     final lists = await _load(toLookUp);
+    await _refresh(lists, toLookUp, cancelled);
     final inferred = _inferredRelays(hints);
 
     return RelayLookupResult(
@@ -59,7 +66,7 @@ class GossipRelayDirectory implements RelayDirectory {
           pubkey: _relaysOf(
             pubkey,
             direction: direction,
-            list: lists[pubkey]?.list(contactLists: useContactLists),
+            list: _listOf(lists[pubkey]),
             inferred: inferred[pubkey] ?? const [],
           ),
       },
@@ -82,22 +89,61 @@ class GossipRelayDirectory implements RelayDirectory {
     return groupRelayLists(events, pubkeys: pubkeys, kinds: kinds);
   }
 
+  Future<void> _refresh(
+    Map<String, RelayListEvents> lists,
+    Set<String> pubkeys,
+    Future<void>? cancelled,
+  ) async {
+    final discovery = _discovery;
+    if (discovery == null) return;
+    final outdated = {
+      for (final pubkey in pubkeys)
+        if (!_isCurrent(pubkey, _listOf(lists[pubkey]))) pubkey,
+    };
+    if (outdated.isEmpty) return;
+
+    final found = await discovery.refresh(
+      outdated,
+      contactLists: useContactLists,
+      cancelled: cancelled,
+    );
+    for (final event in found) {
+      lists.putIfAbsent(event.pubKey, RelayListEvents.new).add(event);
+    }
+  }
+
+  RelayListContent? _listOf(RelayListEvents? events) =>
+      events?.content(contactLists: useContactLists);
+
+  bool _isCurrent(String pubkey, RelayListContent? list) =>
+      _discovery?.isCurrent(
+        pubkey,
+        contactLists: useContactLists,
+        hasList: list != null,
+      ) ??
+      false;
+
   PubkeyRelays _relaysOf(
     String pubkey, {
     required RelayDirection direction,
-    required ({RelayEvidence evidence, Map<String, ReadWriteMarker> relays})?
-    list,
+    required RelayListContent? list,
     required List<RelayAssociation> inferred,
   }) {
     final configured = _configured[pubkey];
     final known = configured == null
         ? list
         : (evidence: RelayEvidence.configured, relays: configured);
+    final checkedAt = _discovery?.checkedAt(
+      pubkey,
+      contactLists: useContactLists,
+    );
+    final isCurrent = _isCurrent(pubkey, list);
     if (known == null) {
       return PubkeyRelays(
         pubkey: pubkey,
-        status: RelayListStatus.unknown,
+        status: isCurrent ? RelayListStatus.absent : RelayListStatus.unknown,
         inferred: inferred,
+        checkedAt: checkedAt,
       );
     }
     final declared = _usable(
@@ -111,6 +157,8 @@ class GossipRelayDirectory implements RelayDirectory {
           ? RelayListStatus.noneUsable
           : RelayListStatus.found,
       declared: declared.map((url) => RelayAssociation(url, known.evidence)),
+      checkedAt: checkedAt,
+      isStale: configured == null && !isCurrent,
     );
   }
 

@@ -1,0 +1,358 @@
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
+import 'package:ndk_core/shared/logger/logger.dart';
+
+import 'relay_directory.dart';
+import 'relay_list_events.dart';
+
+/// Asks relays for relay lists, without going through any routing policy.
+abstract interface class RelayListQuery {
+  /// Asks exactly [relays] for the events of [pubkeys] with one of [kinds].
+  ///
+  /// The events are verified. The answer ends within [timeout].
+  RelayListAnswer fetch({
+    required List<String> pubkeys,
+    required List<int> kinds,
+    required Set<String> relays,
+    required Duration timeout,
+  });
+}
+
+/// A running [RelayListQuery].
+class RelayListAnswer {
+  /// verified events as they arrive, done once the query is over
+  final Stream<Nip01Event> events;
+
+  /// Whether every relay sent all it has. Completes once the query is over.
+  final Future<bool> isComplete;
+
+  /// ends the query early
+  final void Function() cancel;
+
+  /// Creates an answer.
+  const RelayListAnswer({
+    required this.events,
+    required this.isComplete,
+    required this.cancel,
+  });
+}
+
+/// Refreshes relay lists from a fixed set of discovery relays.
+///
+/// Lookups that overlap share their queries. A query nobody waits for any more
+/// is cancelled. The time, number and size of queries are bounded, and each
+/// pubkey is only asked for again once its last answer has aged.
+class RelayDiscovery {
+  final RelayListQuery _query;
+  final RelayListStore _store;
+  final Set<String> _discoveryRelays;
+  final bool Function(String relayUrl) _isAllowed;
+  final DateTime Function() _now;
+
+  /// how many pubkeys one query asks for
+  final int batchSize;
+
+  /// how many queries run at once
+  final int maxConcurrentQueries;
+
+  /// how long a lookup may take, waiting for other queries included
+  final Duration timeout;
+
+  /// how long a list is used before asking for a newer one
+  final Duration listMaxAge;
+
+  /// how long the absence of a list is believed
+  final Duration absenceMaxAge;
+
+  /// how long to wait after a lookup without an answer
+  final Duration failureBackoff;
+
+  /// how many pubkeys to remember the last lookup of
+  final int maxRemembered;
+
+  final Map<_Key, _Batch> _running = {};
+  final Queue<_Batch> _waiting = Queue();
+  final LinkedHashMap<_Key, _Check> _checks = LinkedHashMap();
+  int _active = 0;
+
+  /// Creates a discovery that asks [discoveryRelays] and keeps the lists it
+  /// finds in [store].
+  ///
+  /// Relays that [isAllowed] refuses at the time of a lookup are left out.
+  RelayDiscovery({
+    required this._query,
+    required this._store,
+    required Iterable<String> discoveryRelays,
+    bool Function(String relayUrl)? isAllowed,
+    DateTime Function()? now,
+    this.batchSize = 200,
+    this.maxConcurrentQueries = 2,
+    this.timeout = const Duration(seconds: 5),
+    this.listMaxAge = const Duration(hours: 6),
+    this.absenceMaxAge = const Duration(minutes: 5),
+    this.failureBackoff = const Duration(minutes: 1),
+    this.maxRemembered = 10000,
+  }) : _discoveryRelays = discoveryRelays
+           .map(usableRelayUrl)
+           .whereType<String>()
+           .toSet(),
+       _isAllowed = isAllowed ?? ((_) => true),
+       _now = now ?? DateTime.now;
+
+  /// When the relays last gave an answer about [pubkey], null if never.
+  DateTime? checkedAt(String pubkey, {required bool contactLists}) =>
+      _checks[(pubkey: pubkey, contactLists: contactLists)]?.answeredAt;
+
+  /// Whether the last answer about [pubkey] can still be relied on.
+  bool isCurrent(
+    String pubkey, {
+    required bool contactLists,
+    required bool hasList,
+  }) => _isWithin(
+    checkedAt(pubkey, contactLists: contactLists),
+    hasList ? listMaxAge : absenceMaxAge,
+  );
+
+  /// Looks for newer lists of [pubkeys] and returns the events found.
+  ///
+  /// Pubkeys that were asked for too recently are left out. Ends with what has
+  /// arrived after [timeout], or as soon as [cancelled] completes.
+  Future<List<Nip01Event>> refresh(
+    Set<String> pubkeys, {
+    required bool contactLists,
+    Future<void>? cancelled,
+  }) async {
+    final relays = _discoveryRelays.where(_isAllowed).toSet();
+    final due = {
+      for (final pubkey in pubkeys)
+        if (_mayAsk((pubkey: pubkey, contactLists: contactLists))) pubkey,
+    };
+    if (relays.isEmpty || due.isEmpty) return const [];
+
+    final batches = _batchesFor(due, contactLists, relays);
+    final left = Completer<bool>();
+    void leave({required bool timedOut}) {
+      if (!left.isCompleted) left.complete(timedOut);
+    }
+
+    final timer = Timer(timeout, () => leave(timedOut: true));
+    cancelled?.then(
+      (_) => leave(timedOut: false),
+      onError: (_, _) => leave(timedOut: false),
+    );
+    final timedOut = await Future.any([
+      Future.wait(batches.map((batch) => batch.done.future)).then((_) => false),
+      left.future,
+    ]);
+    timer.cancel();
+    for (final batch in batches) {
+      _release(batch, timedOut: timedOut);
+    }
+    return [
+      for (final batch in batches)
+        for (final event in batch.events)
+          if (due.contains(event.pubKey)) event,
+    ];
+  }
+
+  Set<_Batch> _batchesFor(
+    Set<String> pubkeys,
+    bool contactLists,
+    Set<String> relays,
+  ) {
+    final batches = <_Batch>{};
+    final missing = <String>[];
+    for (final pubkey in pubkeys) {
+      final running = _running[(pubkey: pubkey, contactLists: contactLists)];
+      if (running == null) {
+        missing.add(pubkey);
+      } else {
+        batches.add(running);
+      }
+    }
+    for (var start = 0; start < missing.length; start += batchSize) {
+      final batch = _Batch(
+        pubkeys: missing.skip(start).take(batchSize).toList(),
+        contactLists: contactLists,
+        relays: relays,
+      );
+      for (final key in batch.keys) {
+        _running[key] = batch;
+      }
+      _waiting.add(batch);
+      batches.add(batch);
+    }
+    for (final batch in batches) {
+      batch.consumers++;
+    }
+    _startWaiting();
+    return batches;
+  }
+
+  void _startWaiting() {
+    while (_active < maxConcurrentQueries && _waiting.isNotEmpty) {
+      _active++;
+      unawaited(
+        _run(_waiting.removeFirst()).whenComplete(() {
+          _active--;
+          _startWaiting();
+        }),
+      );
+    }
+  }
+
+  void _release(_Batch batch, {required bool timedOut}) {
+    batch.consumers--;
+    if (batch.consumers > 0 || batch.done.isCompleted) return;
+    batch.timedOut = timedOut;
+    _forget(batch);
+    if (_waiting.remove(batch)) {
+      batch.done.complete();
+    } else if (!batch.abandoned.isCompleted) {
+      batch.abandoned.complete(false);
+    }
+  }
+
+  Future<void> _run(_Batch batch) async {
+    var complete = false;
+    try {
+      complete = await _collect(batch);
+    } catch (error, stackTrace) {
+      Logger.log.w(
+        () => 'relay list discovery failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    await _save(batch);
+    if (complete || !batch.abandoned.isCompleted || batch.timedOut) {
+      _remember(batch, complete: complete);
+    }
+    _forget(batch);
+    batch.done.complete();
+  }
+
+  Future<bool> _collect(_Batch batch) async {
+    final kinds = relayListKinds(contactLists: batch.contactLists);
+    final maxEvents = batch.pubkeys.length * kinds.length * batch.relays.length;
+    final pubkeys = batch.pubkeys.toSet();
+    final answer = _query.fetch(
+      pubkeys: batch.pubkeys,
+      kinds: kinds,
+      relays: batch.relays,
+      timeout: timeout,
+    );
+    final ended = Completer<bool>();
+    void end(bool intact) {
+      if (!ended.isCompleted) ended.complete(intact);
+    }
+
+    var received = 0;
+    final subscription = answer.events.listen(
+      (event) {
+        if (++received > maxEvents) return end(false);
+        if (pubkeys.contains(event.pubKey) && kinds.contains(event.kind)) {
+          batch.events.add(event);
+        }
+      },
+      onError: (Object _) => end(false),
+      onDone: () => end(true),
+    );
+    final intact = await Future.any([ended.future, batch.abandoned.future]);
+    unawaited(subscription.cancel());
+    if (!intact) {
+      answer.isComplete.ignore();
+      answer.cancel();
+      return false;
+    }
+    return Future.any([answer.isComplete, batch.abandoned.future]);
+  }
+
+  Future<void> _save(_Batch batch) async {
+    final lists = groupRelayLists(
+      batch.events,
+      pubkeys: batch.pubkeys.toSet(),
+      kinds: relayListKinds(contactLists: batch.contactLists),
+    );
+    if (lists.isEmpty) return;
+    try {
+      await _store.save([for (final list in lists.values) ...list.events]);
+    } catch (error, stackTrace) {
+      Logger.log.w(
+        () => 'could not store relay lists',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  void _remember(_Batch batch, {required bool complete}) {
+    final found = {
+      for (final event in batch.events)
+        if (relayListKinds(contactLists: false).contains(event.kind))
+          event.pubKey,
+    };
+    final now = _now();
+    for (final key in batch.keys) {
+      final answered = complete || found.contains(key.pubkey);
+      final previous = _checks.remove(key);
+      _checks[key] = _Check(
+        askedAt: now,
+        answeredAt: answered ? now : previous?.answeredAt,
+      );
+    }
+    while (_checks.length > maxRemembered) {
+      _checks.remove(_checks.keys.first);
+    }
+  }
+
+  void _forget(_Batch batch) {
+    for (final key in batch.keys) {
+      if (identical(_running[key], batch)) _running.remove(key);
+    }
+  }
+
+  bool _mayAsk(_Key key) {
+    final check = _checks[key];
+    return check == null ||
+        check.answeredAt == check.askedAt ||
+        !_isWithin(check.askedAt, failureBackoff);
+  }
+
+  bool _isWithin(DateTime? moment, Duration maxAge) {
+    if (moment == null) return false;
+    final age = _now().difference(moment);
+    return !age.isNegative && age < maxAge;
+  }
+}
+
+typedef _Key = ({String pubkey, bool contactLists});
+
+class _Check {
+  final DateTime askedAt;
+  final DateTime? answeredAt;
+
+  const _Check({required this.askedAt, required this.answeredAt});
+}
+
+class _Batch {
+  final List<String> pubkeys;
+  final bool contactLists;
+  final Set<String> relays;
+  final List<Nip01Event> events = [];
+  final Completer<void> done = Completer();
+  final Completer<bool> abandoned = Completer();
+  int consumers = 0;
+  bool timedOut = false;
+
+  _Batch({
+    required this.pubkeys,
+    required this.contactLists,
+    required this.relays,
+  });
+
+  Iterable<_Key> get keys =>
+      pubkeys.map((pubkey) => (pubkey: pubkey, contactLists: contactLists));
+}
