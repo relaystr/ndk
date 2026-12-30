@@ -10,12 +10,19 @@ import '../../entities/connection_source.dart';
 import '../../entities/nip_01_event.dart';
 import '../../entities/nostr_message_raw.dart';
 import '../../entities/relay_connection_key.dart';
+import '../../entities/relay_publish_outcome.dart';
 import '../../repositories/nostr_transport.dart';
 import '../../repositories/request_pipeline/pipeline_frame_sink.dart';
 
-/// Standalone relay pool for the request pipeline.
+typedef _PublishKey = ({
+  RelayConnectionKey key,
+  int generation,
+  String eventId,
+});
+
+/// Standalone relay pool for the request and broadcast pipelines.
 ///
-/// It owns transports, NIP-01 REQ/CLOSE frames, inbound frame routing,
+/// It owns transports, NIP-01 REQ/CLOSE/EVENT frames, inbound frame routing,
 /// reconnect replay and request-sent bookkeeping. It never calls
 /// `RelayManager`, and the auth component is a separate collaborator injected
 /// through [attachAuth].
@@ -53,6 +60,9 @@ class PipelineRelayPool {
   final Set<String> _sentWireIds = {};
   final Map<String, bool> _retiredWireIds = {};
   static const int _maxRetiredWireIds = 1024;
+
+  final Map<_PublishKey, Set<Completer<RelayPublishOutcome>>> _publishes = {};
+  static const int _maxOkMessageLength = 1024;
 
   final Set<void Function(String relayUrl, String message)> _noticeListeners =
       {};
@@ -273,6 +283,126 @@ class PipelineRelayPool {
         });
   }
 
+  /// Sends a signed [event] on the connection for [key] and completes with what
+  /// the relay did with it. It never throws.
+  ///
+  /// An `OK` only answers events sent on the same connection since it last
+  /// opened. Concurrent calls for the same event and [key] share one `EVENT`
+  /// frame and its outcome, each with its own [timeout], which starts once the
+  /// frame is sent. A call made after the relay answered sends the event again.
+  ///
+  /// An event left unanswered when the connection drops is reported as
+  /// [RelayPublishStatus.disconnected] and is not sent again on reconnect. A
+  /// refusal with `auth-required` is reported as [RelayPublishStatus.rejected]:
+  /// authenticating and sending again is up to the caller.
+  Future<RelayPublishOutcome> publish(
+    RelayConnectionKey key,
+    Nip01Event event, {
+    required Duration timeout,
+    ConnectionSource connectionSource = ConnectionSource.explicit,
+  }) async {
+    if (event.sig == null) return _notSent('event is not signed');
+    if (blockedRelays.contains(key.url)) return _notSent('relay is blocked');
+
+    try {
+      if (!await connect(key, connectionSource: connectionSource)) {
+        return _notSent('could not connect');
+      }
+      final connection = _connections[key];
+      if (connection == null) {
+        return _notSent('connection closed before sending');
+      }
+      final transport = await _readyTransport(connection);
+      _checkOpen(connection, transport);
+      return await _publishOn(transport, key, event, timeout);
+    } catch (e) {
+      return _notSent('$e');
+    }
+  }
+
+  static RelayPublishOutcome _notSent(String message) =>
+      RelayPublishOutcome(RelayPublishStatus.notSent, message: message);
+
+  Future<RelayPublishOutcome> _publishOn(
+    NostrTransport transport,
+    RelayConnectionKey key,
+    Nip01Event event,
+    Duration timeout,
+  ) async {
+    final publishKey = (
+      key: key,
+      generation: generationOf(key),
+      eventId: event.id,
+    );
+    final waiter = Completer<RelayPublishOutcome>();
+    final waiters = _publishes.putIfAbsent(publishKey, () => {});
+    final alreadySent = waiters.isNotEmpty;
+    waiters.add(waiter);
+    try {
+      if (!alreadySent) {
+        transport.send(
+          jsonEncode(ClientMsg(ClientMsgType.kEvent, event: event).toJson()),
+        );
+      }
+      return await waiter.future.timeout(
+        timeout,
+        onTimeout: () => const RelayPublishOutcome(RelayPublishStatus.timedOut),
+      );
+    } finally {
+      waiters.remove(waiter);
+      if (waiters.isEmpty && identical(_publishes[publishKey], waiters)) {
+        _publishes.remove(publishKey);
+      }
+    }
+  }
+
+  void _handleOk(
+    RelayConnectionKey key,
+    PipelineRelayConnection connection,
+    dynamic data,
+  ) {
+    if (!identical(_connections[key], connection)) return;
+    if (data is! List || data.length < 3) return;
+    final eventId = data[1];
+    final accepted = data[2];
+    if (eventId is! String || accepted is! bool) return;
+
+    final message = data.length > 3 ? data[3] : null;
+    _resolvePublish(
+      (key: key, generation: generationOf(key), eventId: eventId),
+      RelayPublishOutcome(
+        accepted ? RelayPublishStatus.accepted : RelayPublishStatus.rejected,
+        message: message is String ? _capOkMessage(message) : null,
+      ),
+    );
+  }
+
+  static String _capOkMessage(String message) =>
+      message.length > _maxOkMessageLength
+      ? message.substring(0, _maxOkMessageLength)
+      : message;
+
+  void _resolvePublish(_PublishKey publishKey, RelayPublishOutcome outcome) {
+    for (final waiter
+        in _publishes.remove(publishKey) ??
+            const <Completer<RelayPublishOutcome>>{}) {
+      waiter.complete(outcome);
+    }
+  }
+
+  void _failPublishesLeftBehind(RelayConnectionKey key) {
+    for (final publishKey in _publishes.keys.toList()) {
+      if (publishKey.key != key) continue;
+      _resolvePublish(
+        publishKey,
+        const RelayPublishOutcome(
+          RelayPublishStatus.disconnected,
+          message: 'connection gone before the relay answered',
+        ),
+      );
+    }
+  }
+
   /// Sends a signed NIP-42 AUTH event. Called only by the auth component.
   Future<void> sendAuth(RelayConnectionKey key, Nip01Event event) async {
     final connection = _connections[key];
@@ -286,6 +416,14 @@ class PipelineRelayPool {
     PipelineRelayConnection connection,
     ClientMsg message,
   ) async {
+    final transport = await _readyTransport(connection);
+    _checkOpen(connection, transport);
+    transport.send(jsonEncode(message.toJson()));
+  }
+
+  Future<NostrTransport> _readyTransport(
+    PipelineRelayConnection connection,
+  ) async {
     final transport = connection.transport;
     if (transport == null) {
       throw StateError('no transport for ${connection.key.canonical}');
@@ -294,16 +432,20 @@ class PipelineRelayPool {
     try {
       await transport.ready.timeout(const Duration(milliseconds: 500));
     } catch (_) {
-      // isOpen below is the authoritative check.
+      // _checkOpen is the authoritative check.
     }
+    return transport;
+  }
 
+  void _checkOpen(
+    PipelineRelayConnection connection,
+    NostrTransport transport,
+  ) {
     if (!identical(_connections[connection.key], connection) ||
         !identical(connection.transport, transport) ||
         !transport.isOpen()) {
       throw StateError('connection is not open');
     }
-
-    transport.send(jsonEncode(message.toJson()));
   }
 
   void _handleMessage(
@@ -317,6 +459,11 @@ class PipelineRelayPool {
     if (_auth?.handleFrame(key, raw) ?? false) return;
 
     final msg = decodeNostrMsg(raw);
+    if (msg.type == NostrMessageRawType.ok) {
+      _handleOk(key, connection, msg.otherData);
+      return;
+    }
+
     if (msg.type == NostrMessageRawType.notice) {
       final data = msg.otherData;
       final text = data is List && data.length > 1 ? data[1] : null;
@@ -358,7 +505,8 @@ class PipelineRelayPool {
         request.onEose(key.url);
       } else {
         request.endedByRelay = true;
-        request.onClosed(data.length > 2 ? data[2] as String? : null, key.url);
+        final message = data.length > 2 ? data[2] : null;
+        request.onClosed(message is String ? message : null, key.url);
       }
     }
   }
@@ -366,6 +514,7 @@ class PipelineRelayPool {
   int _bumpGeneration(RelayConnectionKey key) {
     final next = generationOf(key) + 1;
     _generations[key] = next;
+    _failPublishesLeftBehind(key);
     return next;
   }
 

@@ -173,6 +173,24 @@ void main() {
     expect(events, isEmpty);
   });
 
+  test('a CLOSED with a non-text message ends the request', () async {
+    final errors = <Object>[];
+    final request = binding(
+      wireId: 'closed',
+      events: [],
+      eoses: [],
+      errors: errors,
+    );
+    pool.register(request);
+    await pool.sendReq(request);
+
+    factory.transports.single.emit(jsonEncode(['CLOSED', 'closed', 42]));
+    await flush();
+
+    expect(errors, ['closed']);
+    expect(request.endedByRelay, isTrue);
+  });
+
   test('NOTICE reaches listeners registered by the coordinator', () async {
     final notices = <String>[];
     pool.addNoticeListener((url, message) => notices.add('$url: $message'));

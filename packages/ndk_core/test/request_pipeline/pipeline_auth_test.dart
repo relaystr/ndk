@@ -69,6 +69,30 @@ void main() {
     expect(sentAuths.single.sig, isNotNull);
   });
 
+  test('an AUTH OK with a non-text message still answers', () async {
+    final hostile = PipelineAuth(
+      accounts: _Accounts(account),
+      openConnection: (key, {source = ConnectionSource.explicit}) async => true,
+      sendAuthEvent: (connectionKey, event) async => sentAuths.add(event),
+      generationOf: (_) => generation,
+    );
+    addTearDown(hostile.dispose);
+    hostile.handleFrame(key, jsonEncode(['AUTH', 'challenge-1']));
+    final accepted = hostile.authenticateConnection(key);
+    while (sentAuths.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+
+    expect(
+      hostile.handleFrame(
+        key,
+        jsonEncode(['OK', sentAuths.single.id, false, 42]),
+      ),
+      isTrue,
+    );
+    expect(await accepted, isFalse);
+  });
+
   test('never authenticates an anonymous connection', () async {
     final anonymous = RelayConnectionKey.anonymous(_url);
     expect(

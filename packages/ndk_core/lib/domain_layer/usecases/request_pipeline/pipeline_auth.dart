@@ -186,10 +186,11 @@ class PipelineAuth implements PipelineFrameSink {
       if (data is List && data.length > 2 && data[1] is String) {
         final pendingKey = (key: key, eventId: data[1] as String);
         if (_pendingAuths.containsKey(pendingKey)) {
+          final message = data.length > 3 ? data[3] : null;
           _resolvePendingAuth(
             pendingKey,
             data[2] == true,
-            data.length > 3 ? data[3] as String? : null,
+            message is String ? message : null,
           );
           return true;
         }

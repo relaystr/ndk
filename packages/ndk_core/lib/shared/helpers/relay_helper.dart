@@ -76,8 +76,8 @@ String? cleanRelayUrl(String adr) {
   // Remove dot segments using the algorithm from Section 5.2.4
   String path = removeDotSegments(uri.path);
 
-  // Remove trailing slash from path
-  if (path.length > 1 && path.endsWith('/')) {
+  // Remove trailing slashes from path
+  while (path.length > 1 && path.endsWith('/')) {
     path = path.substring(0, path.length - 1);
   }
 
