@@ -36,10 +36,16 @@ class RequestPipeline {
   /// Runs [request] until it ends or is cancelled.
   ///
   /// [routingPolicy] chooses its relays instead of the one of this pipeline.
+  ///
+  /// The timeout normally ends with the request. Pass [delivered] to keep it
+  /// running until that completes, for a caller that still has to process the
+  /// events. [onDeliveryTimeout] is called if it passes after the terminal event.
   PipelineHandle start(
     RequestDescriptor request, {
     RequestRoutingPolicy? routingPolicy,
     void Function(TerminalEvent)? onTerminal,
+    Future<void>? delivered,
+    void Function()? onDeliveryTimeout,
   }) {
     final trace = RequestTrace();
     final userController = StreamController<DeliverableEvent>.broadcast();
@@ -97,7 +103,14 @@ class RequestPipeline {
     Future<void> finish(TerminalEvent terminal) async {
       if (terminated) return;
       terminated = true;
-      deadline?.cancel();
+      final endedEarly =
+          terminal.kind == TerminalKind.timedOut ||
+          terminal.kind == TerminalKind.cancelled;
+      if (delivered == null || endedEarly) {
+        deadline?.cancel();
+      } else {
+        unawaited(delivered.whenComplete(() => deadline?.cancel()));
+      }
       trace.add('pipeline', 'Terminal', {'kind': terminal.kind.name});
       dedup.close();
 
@@ -139,6 +152,8 @@ class RequestPipeline {
           collector.timeout(
             reason: 'request timed out after ${timeout.inMilliseconds}ms',
           );
+        } else {
+          onDeliveryTimeout?.call();
         }
       });
     }

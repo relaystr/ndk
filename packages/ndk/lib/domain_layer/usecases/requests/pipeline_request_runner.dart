@@ -97,7 +97,8 @@ class PipelineRequestRunner {
 
   late final RequestPipeline _pipeline;
 
-  final Map<String, PipelineHandle> _handles = {};
+  final Map<String, ({PipelineHandle handle, void Function() abort})> _running =
+      {};
   final Map<String, _PipelineOutcomes> _outcomes = {};
 
   /// Creates a runner that lets [routingPolicy] choose the relays of requests
@@ -132,7 +133,7 @@ class PipelineRequestRunner {
     );
   }
 
-  bool get hasActiveRequests => _handles.isNotEmpty;
+  bool get hasActiveRequests => _running.isNotEmpty;
 
   RequestRoutingPolicy _policyFor(
     NdkRequest request,
@@ -183,6 +184,19 @@ class PipelineRequestRunner {
     _outcomes[request.id] = outcomes;
     _globalState.inFlightRequests[state.id] = state;
 
+    final aborted = Completer<void>();
+    void abort() {
+      if (!aborted.isCompleted) aborted.complete();
+      unawaited(state.controller.close());
+    }
+
+    void timeOut() {
+      outcomes.markTimedOut();
+      abort();
+      request.timeoutCallback?.call();
+      request.timeoutCallbackUserFacing?.call();
+    }
+
     final networkInput = StreamController<Nip01Event>.broadcast();
     final cacheInput = StreamController<Nip01Event>.broadcast();
 
@@ -190,6 +204,7 @@ class PipelineRequestRunner {
       unverifiedStreamInput: networkInput.stream,
       eventVerifier: _eventVerifier,
       verifiedEventCache: _verifiedEventIds,
+      cancelSignal: aborted.future,
     )();
 
     final preparedNetworkStream = _prepareNetworkStream(
@@ -222,7 +237,7 @@ class PipelineRequestRunner {
 
     state.controller.done.then((_) {
       _globalState.inFlightRequests.remove(state.id);
-      _handles.remove(request.id);
+      _running.remove(request.id);
       _outcomes.remove(request.id);
       outcomes.close();
       unawaited(state.networkController.close());
@@ -233,18 +248,16 @@ class PipelineRequestRunner {
     handle = _pipeline.start(
       descriptor,
       routingPolicy: policy,
-      onTerminal: (terminal) {
-        if (terminal.kind == TerminalKind.timedOut ||
-            terminal.kind == TerminalKind.failed) {
-          outcomes.markTimedOut();
-        }
-        if (terminal.kind == TerminalKind.timedOut) {
-          request.timeoutCallback?.call();
-          request.timeoutCallbackUserFacing?.call();
-        }
+      onTerminal: (terminal) => switch (terminal.kind) {
+        TerminalKind.timedOut => timeOut(),
+        TerminalKind.failed => outcomes.markTimedOut(),
+        TerminalKind.cancelled => abort(),
+        TerminalKind.completed => null,
       },
+      delivered: state.controller.done,
+      onDeliveryTimeout: timeOut,
     );
-    _handles[request.id] = handle;
+    _running[request.id] = (handle: handle, abort: abort);
 
     handle.stream.listen(
       (deliverable) {
@@ -269,14 +282,15 @@ class PipelineRequestRunner {
 
   /// Closes a pipeline-owned request. Returns true when this runner handled it.
   Future<bool> close(String subId, {String? reason}) async {
-    final handle = _handles[subId];
-    if (handle == null) return false;
-    await handle.cancel();
+    final running = _running[subId];
+    if (running == null) return false;
+    await running.handle.cancel();
+    running.abort();
     return true;
   }
 
   Future<void> closeAll() async {
-    final ids = _handles.keys.toList();
+    final ids = _running.keys.toList();
     for (final id in ids) {
       await close(id, reason: 'closeAll');
     }
