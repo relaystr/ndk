@@ -97,54 +97,91 @@ class Accounts implements AuthAccounts {
     _notifyAuthStateChange();
   }
 
+  /// Connects with [Bunkers.connectWithBunkerUrl], then logs in.
+  ///
+  /// Completing [cancelSignal] stops the login at any step, with a
+  /// [SignerRequestCancelledException].
   Future<BunkerConnection?> loginWithBunkerUrl({
     required String bunkerUrl,
     required Bunkers bunkers,
     Function(String)? authCallback,
     Nip46ClientMetadata? clientMetadata,
+    Future<void>? cancelSignal,
   }) async {
     BunkerConnection? connection = await bunkers.connectWithBunkerUrl(
       bunkerUrl,
       authCallback: authCallback,
       clientMetadata: clientMetadata,
+      cancelSignal: cancelSignal,
     );
     if (connection != null) {
       await loginWithBunkerConnection(
         connection: connection,
         bunkers: bunkers,
         authCallback: authCallback,
+        cancelSignal: cancelSignal,
       );
     }
     return connection;
   }
 
+  /// Connects with [Bunkers.connectWithNostrConnect], then logs in.
+  ///
+  /// Completing [cancelSignal] stops the login at any step, with a
+  /// [SignerRequestCancelledException].
   Future<BunkerConnection?> loginWithNostrConnect({
     required NostrConnect nostrConnect,
     required Bunkers bunkers,
     Function(String)? authCallback,
+    Future<void>? cancelSignal,
   }) async {
     BunkerConnection? connection = await bunkers.connectWithNostrConnect(
       nostrConnect,
       authCallback: authCallback,
+      cancelSignal: cancelSignal,
     );
     if (connection != null) {
       await loginWithBunkerConnection(
         connection: connection,
         bunkers: bunkers,
         authCallback: authCallback,
+        cancelSignal: cancelSignal,
       );
     }
     return connection;
   }
 
+  /// Logs in with an established [connection].
+  ///
+  /// Throws a [SignerRequestCancelledException] when [cancelSignal] completes
+  /// before the signer has given its public key.
   Future<void> loginWithBunkerConnection({
     required BunkerConnection connection,
     required Bunkers bunkers,
     Function(String)? authCallback,
+    Future<void>? cancelSignal,
   }) async {
     final signer = bunkers.createSigner(connection, authCallback: authCallback);
-    await signer.getPublicKeyAsync();
-    loginExternalSigner(signer: signer);
+
+    var isLoggingIn = true;
+    void cancel(Object? _) {
+      if (!isLoggingIn) return;
+      for (final request in signer.pendingRequests) {
+        signer.cancelRequest(request.id);
+      }
+    }
+
+    cancelSignal?.then(cancel, onError: cancel);
+
+    try {
+      await signer.getPublicKeyAsync();
+      loginExternalSigner(signer: signer);
+    } catch (_) {
+      await signer.dispose();
+      rethrow;
+    } finally {
+      isLoggingIn = false;
+    }
   }
 
   void logout() {

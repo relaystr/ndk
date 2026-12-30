@@ -127,7 +127,7 @@ class Nip46EventSigner with ConcurrencyLimiterMixin implements EventSigner {
     String? ciphertext,
     String? counterpartyPubkey,
   }) async {
-    final completer = Completer<String>();
+    final completer = Completer<String>()..future.ignore();
     final pendingRequest = PendingSignerRequest(
       id: request.id,
       method: request.method,

@@ -118,6 +118,10 @@ class MockRelay {
   String? signEventContentOverride;
   List<String>? switchRelaysResult;
   List<dynamic>? lastConnectParams;
+
+  /// answers of the remote signer that replace the default ones, by method.
+  /// A null answer leaves the request unanswered
+  final Map<String, Map<String, dynamic>?> nip46Responses = {};
   int rejectFirstEventPublishes;
   String rejectEventMessage;
 
@@ -1137,11 +1141,13 @@ class MockRelay {
       }
 
       // Process the request and generate response
-      Map<String, dynamic> response = await _processNip46Method(method, params);
-      response['id'] = id;
+      final response = nip46Responses.containsKey(method)
+          ? nip46Responses[method]
+          : await _processNip46Method(method, params);
+      if (response == null) return;
 
       // Create response event
-      String responseContent = jsonEncode(response);
+      String responseContent = jsonEncode({...response, 'id': id});
       String encryptedResponse;
       try {
         encryptedResponse = await Nip44.encryptMessage(
