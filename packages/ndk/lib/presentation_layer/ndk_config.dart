@@ -1,6 +1,5 @@
 import 'package:ndk_core/config/bootstrap_relays.dart';
 
-import '../config/nip85_defaults.dart';
 import '../config/broadcast_defaults.dart';
 
 import 'package:ndk_core/config/logger_defaults.dart';
@@ -141,6 +140,8 @@ class NdkConfig {
   bool pendingDeliveryRetriesEnabled;
 
   /// Default trusted providers for NIP-85 trusted assertions.
+  ///
+  /// Empty by default: set it, or pass `providers` to each `ndk.ta` call.
   List<Nip85TrustedProvider> defaultTrustedProviders;
 
   /// Whether background cache eviction scheduling is enabled.
@@ -214,7 +215,7 @@ class NdkConfig {
     this.authHandler,
     this.pendingDeliveryRetryInterval = const Duration(seconds: 15),
     this.pendingDeliveryRetriesEnabled = true,
-    this.defaultTrustedProviders = DEFAULT_NIP85_PROVIDERS,
+    this.defaultTrustedProviders = const [],
     this.cacheEvictionEnabled = false,
     this.cacheEvictionPolicy = const EvictionPolicy(),
     this.cacheEvictionStartupDelay = const Duration(minutes: 1),

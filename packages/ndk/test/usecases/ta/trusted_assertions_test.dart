@@ -1,9 +1,17 @@
 import 'package:ndk/ndk.dart';
+import 'package:ndk_core/shared/logger/log_event.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
+
+class _RecordingOutput extends LogOutput {
+  final events = <LogEvent>[];
+
+  @override
+  void output(LogEvent event) => events.add(event);
+}
 
 void main() {
   group('TrustedAssertions', () {
@@ -160,15 +168,17 @@ void main() {
       expect(metrics.postCount, isNull);
     });
 
-    test('getUserMetrics returns null when no providers configured', () async {
-      // Create NDK without trusted providers
+    test('without providers, getUserMetrics returns null and warns', () async {
+      final logs = _RecordingOutput();
+      Logger.log.addOutput(logs);
+      addTearDown(() => Logger.log.removeOutput(logs));
+
       final ndkNoProviders = Ndk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
           engine: NdkEngine.RELAY_SETS,
           bootstrapRelays: [relay.url],
-          defaultTrustedProviders: [],
         ),
       );
 
@@ -179,6 +189,14 @@ void main() {
       );
 
       expect(metrics, isNull);
+      expect(
+        logs.events.where(
+          (e) =>
+              e.level == LogLevel.warning &&
+              e.message.contains('defaultTrustedProviders'),
+        ),
+        hasLength(1),
+      );
 
       await ndkNoProviders.destroy();
     });

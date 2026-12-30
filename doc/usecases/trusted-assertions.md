@@ -13,20 +13,33 @@ Trusted assertions are data events computed by a provider. It's useful when cert
 
 ## Usage Example
 
-## 1) Option A: Use NDK default trusted providers
+NDK ships no trusted provider: `defaultTrustedProviders` is empty, and calls without a provider return no metrics and log a warning. Read the providers the user already trusts (option A), or choose them for your app (option B).
 
-NDK ships `defaultTrustedProviders` preconfigured for NIP-85.
+## 1) Option A: Use the providers the user trusts
+
+Users list their trusted providers in a `kind:10040` event. This reads its public tags; the list can also hold private ones, encrypted in the content.
 
 ```dart
+final lists = await ndk.requests
+    .query(filter: Filter(kinds: [10040], authors: [userPubkey], limit: 1))
+    .future;
+
+final providers = lists
+    .expand((list) => list.tags)
+    .map(Nip85TrustedProvider.fromTag)
+    .nonNulls
+    .toList();
+
 final metrics = await ndk.ta.getUserMetrics(
   '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   metrics: {Nip85Metric.rank, Nip85Metric.followers},
+  providers: providers,
 );
 
 print('rank=${metrics?.rank}, followers=${metrics?.followers}');
 ```
 
-## 2) Option B: Override providers with your Cipolin instance
+## 2) Option B: Set the providers yourself, for example your Cipolin instance
 
 
 

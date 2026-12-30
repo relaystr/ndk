@@ -1,8 +1,7 @@
 // ignore_for_file: avoid_print
 import 'package:ndk/ndk.dart';
 
-final relay = "wss://nip85.uid.ovh";
-// final relay = "ws://localhost:3334";
+final relay = "ws://localhost:3334";
 
 final providers = [
   Nip85TrustedProvider(
@@ -114,7 +113,7 @@ void main() {
     NdkConfig(
       eventVerifier: Bip340EventVerifier(),
       cache: MemCacheManager(),
-      // defaultTrustedProviders: providers,
+      defaultTrustedProviders: providers,
     ),
   );
 
