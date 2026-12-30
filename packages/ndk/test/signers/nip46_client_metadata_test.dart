@@ -14,6 +14,9 @@ void main() {
         'bunker://${MockRelay.remoteSignerPublicKey}'
         '?relay=${relay.url}&secret=s3cret';
 
+    String bunkerUrlWithoutSecret() =>
+        'bunker://${MockRelay.remoteSignerPublicKey}?relay=${relay.url}';
+
     setUp(() async {
       relay = MockRelay(name: 'nip46-client-metadata-relay');
       await relay.startServer();
@@ -77,6 +80,36 @@ void main() {
         relay.lastConnectParams,
         equals([MockRelay.remoteSignerPublicKey, 's3cret']),
       );
+    });
+
+    test('connects with a URL that has no secret', () async {
+      final connection = await ndk.bunkers.connectWithBunkerUrl(
+        bunkerUrlWithoutSecret(),
+      );
+
+      expect(connection?.remotePubkey, MockRelay.remoteSignerPublicKey);
+      expect(
+        relay.lastConnectParams,
+        equals([MockRelay.remoteSignerPublicKey, '']),
+      );
+    });
+
+    test('keeps perms and metadata in position without a secret', () async {
+      await ndk.bunkers.connectWithBunkerUrl(
+        bunkerUrlWithoutSecret(),
+        clientMetadata: const Nip46ClientMetadata(
+          name: 'My app',
+          perms: ['sign_event:4'],
+        ),
+      );
+
+      final params = relay.lastConnectParams!;
+      expect(params, hasLength(4));
+      expect(
+        params.sublist(0, 3),
+        equals([MockRelay.remoteSignerPublicKey, '', 'sign_event:4']),
+      );
+      expect(jsonDecode(params[3]), equals({'name': 'My app'}));
     });
   });
 

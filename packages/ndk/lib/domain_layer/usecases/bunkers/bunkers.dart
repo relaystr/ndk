@@ -45,14 +45,10 @@ class Bunkers {
 
     final remotePubkey = uri.host;
     final relays = uri.queryParametersAll['relay'] ?? [];
-    final secret = uri.queryParameters['secret'];
+    final secret = uri.queryParameters['secret'] ?? '';
 
     if (relays.isEmpty) {
       throw ArgumentError('At least one relay is required in bunker URL');
-    }
-
-    if (secret == null) {
-      throw ArgumentError('Secret parameter is required in bunker URL');
     }
 
     final keyPair = _eventSignerFactory.generateKeyPair();
@@ -70,7 +66,7 @@ class Bunkers {
       params: [
         remotePubkey,
         secret,
-        // an empty perms string keeps the metadata in fourth position (NIP-46)
+        // empty secret and perms keep the next params in position (NIP-46)
         if (requestedPerms.isNotEmpty || metadata.isNotEmpty) requestedPerms,
         if (metadata.isNotEmpty) jsonEncode(metadata),
       ],
