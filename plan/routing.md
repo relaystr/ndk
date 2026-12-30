@@ -4,22 +4,22 @@
 today. New types and API examples below describe the target design.
 
 NDK should execute requests and broadcasts without requiring gossip. Applications
-can enable [gossip routing](GOSSIP.md) for reads, writes, both, or neither.
+can enable [gossip routing](gossip.md) for reads, writes, both, or neither.
 Preserve the useful relay selection strategies from both engines as policies
-that work independently of the transport. See [inbox delivery](GOSSIP-INBOX.md)
+that work independently of the transport. See [inbox delivery](gossip-inbox.md)
 for the public event rules.
 
 ## Starting point
 
-- [RequestPipeline](packages/ndk_core/lib/domain_layer/usecases/request_pipeline/request_pipeline.dart)
-  accepts a [RoutingPolicy](packages/ndk_core/lib/domain_layer/usecases/request_pipeline/routing_policy.dart).
-  [PipelineRequestRunner](packages/ndk/lib/domain_layer/usecases/requests/pipeline_request_runner.dart)
+- [RequestPipeline](../packages/ndk_core/lib/domain_layer/usecases/request_pipeline/request_pipeline.dart)
+  accepts a [RoutingPolicy](../packages/ndk_core/lib/domain_layer/usecases/request_pipeline/routing_policy.dart).
+  [PipelineRequestRunner](../packages/ndk/lib/domain_layer/usecases/requests/pipeline_request_runner.dart)
   currently constructs `SimpleRoutingPolicy` with the bootstrap relays.
-- [Initialization](packages/ndk/lib/presentation_layer/init.dart) creates
+- [Initialization](../packages/ndk/lib/presentation_layer/init.dart) creates
   `PipelineRelayPool` and `PipelineAuth` when `useRequestPipeline` is enabled.
   It still constructs a legacy engine and `RelayManager`. The two paths have
   separate connections and auth state.
-- [BroadcastSender](packages/ndk/lib/domain_layer/usecases/broadcast/broadcast_sender.dart)
+- [BroadcastSender](../packages/ndk/lib/domain_layer/usecases/broadcast/broadcast_sender.dart)
   still calls `NetworkEngine.handleEventBroadcast`. Enabling the request
   pipeline alone leaves publishing, acknowledgements and retries on that path.
 
@@ -96,7 +96,7 @@ handle while signing and planning run asynchronously. Sign once, or reuse an
 already signed event. Freeze the target set and register every target before
 dispatch. A fast response must never hide a slower destination.
 
-Extend [PipelineRelayPool](packages/ndk_core/lib/domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart)
+Extend [PipelineRelayPool](../packages/ndk_core/lib/domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart)
 with event publishing and ordinary `OK` handling. Let `PipelineAuth` consume
 acknowledgements for its own pending AUTH events first. Match publish responses
 by connection identity, connection generation and event ID. Concurrent sends of
@@ -107,7 +107,7 @@ not replay the event, so the coordinator decides whether to send it again.
 
 Keep local-first persistence and retry scheduling outside routing. Preserve the
 origin of each plan so a resolved gossip target cannot accidentally opt into
-the explicit-relay retry contract. See [delivery semantics](GOSSIP-INBOX.md#delivery-semantics).
+the explicit-relay retry contract. See [delivery semantics](gossip-inbox.md#delivery-semantics).
 
 Pending deliveries are retried when the pool reaches a relay again. Until D1,
 `RelayManager` connectivity stays a second signal: it keeps dialing the
@@ -188,7 +188,7 @@ the matching mock-relay tests with each change.
 | # | Phase | Branch | Content | Needs |
 | --- | --- | --- | --- | --- |
 | 01 | Any | `feat/reaction-tags` ([#1026](https://github.com/relaystr/ndk/pull/1026), merged) | `broadcastReaction(event:)` emits author, kind and coordinate tags. `RELAY_SETS` falls back to the bootstrap relays only | None |
-| 02 | Any | `feat/reply-tags` ([#1027](https://github.com/relaystr/ndk/pull/1027), merged) | Reply, comment, quote and repost helpers (NIP-10, NIP-18, NIP-22) with [untrusted input](GOSSIP-INBOX.md#untrusted-input) limits | 01 |
+| 02 | Any | `feat/reply-tags` ([#1027](https://github.com/relaystr/ndk/pull/1027), merged) | Reply, comment, quote and repost helpers (NIP-10, NIP-18, NIP-22) with [untrusted input](gossip-inbox.md#untrusted-input) limits | 01 |
 | A1 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028)) | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
 | A2 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028)) | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
 | A3 | 4 | `feat/broadcast-pipeline` ([#1029](https://github.com/relaystr/ndk/pull/1029)) | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |

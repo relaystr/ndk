@@ -1,6 +1,6 @@
 # Optional gossip routing
 
-**Status** — Proposed module for the [pipeline migration](ROUTING.md). The API
+**Status** — Proposed module for the [pipeline migration](routing.md). The API
 examples illustrate the design. They are not available in current releases.
 
 The goal follows [Mike Dilger's gossip model](https://mikedilger.com/gossip-model/).
@@ -18,7 +18,7 @@ posts and replies. The same directory can answer both read and write questions.
 
 An inbox relay may restrict who can read replies. Successful publication means
 that a relay accepted the event. Visibility to other readers depends on relay
-policy. See [inbox broadcasting](GOSSIP-INBOX.md) for event-specific rules.
+policy. See [inbox broadcasting](gossip-inbox.md) for event-specific rules.
 
 ## Application choices
 
@@ -65,7 +65,7 @@ ndk.requests.query(
 ```
 
 Keep the existing `relaySet:` input for callers that already computed their
-own mappings. [Policy precedence](ROUTING.md#selecting-a-policy) applies to all
+own mappings. [Policy precedence](routing.md#selecting-a-policy) applies to all
 operations. Bind each policy to its NDK instance at initialization. No global
 relay directory or shared account state is required.
 
@@ -75,7 +75,7 @@ relay directory or shared account state is required.
   into pipeline subrequests. It handles initial planning and bounded replanning.
 - `GossipBroadcastRoutingPolicy` resolves public recipients and selects the
   author's outboxes and recipient inboxes. It returns a complete initial plan
-  and may add targets after a failure. See [policy feedback](ROUTING.md#policy-feedback).
+  and may add targets after a failure. See [policy feedback](routing.md#policy-feedback).
 - `RelayDirectory` supplies directional relay associations, evidence, freshness
   and unresolved keys. Both policies use the same directory.
 - `RelayDiscovery` refreshes missing associations through a restricted query

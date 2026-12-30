@@ -1,7 +1,7 @@
 # Gossip inbox broadcasting
 
-**Status** — Proposed write policy for the [pipeline migration](ROUTING.md).
-[Optional gossip routing](GOSSIP.md) describes the shared directory, strategies
+**Status** — Proposed write policy for the [pipeline migration](routing.md).
+[Optional gossip routing](gossip.md) describes the shared directory, strategies
 and configuration. This specification covers public events and delivery.
 
 ## Goal
@@ -13,21 +13,21 @@ This is the public content model described by [Mike Dilger](https://mikedilger.c
 
 ## Current behavior
 
-Local mock-relay experiments with [JitEngine](packages/ndk/lib/domain_layer/usecases/jit_engine/jit_engine.dart)
-and [RelaySetsEngine](packages/ndk/lib/domain_layer/usecases/relay_sets_engine.dart)
+Local mock-relay experiments with [JitEngine](../packages/ndk/lib/domain_layer/usecases/jit_engine/jit_engine.dart)
+and [RelaySetsEngine](../packages/ndk/lib/domain_layer/usecases/relay_sets_engine.dart)
 confirmed that a correctly tagged event reaches cached inboxes in both engines.
 Explicit broadcast targets bypass gossip. These gaps motivate the new policy.
 
 | Observation | Consequence |
 | --- | --- |
-| [broadcastReaction](packages/ndk/lib/domain_layer/usecases/broadcast/broadcast.dart) called with only an `eventId` emits only an `e` tag | The referenced author gets no inbox route even when the target is cached. Callers that pass `event` are not affected. |
+| [broadcastReaction](../packages/ndk/lib/domain_layer/usecases/broadcast/broadcast.dart) called with only an `eventId` emits only an `e` tag | The referenced author gets no inbox route even when the target is cached. Callers that pass `event` are not affected. |
 | Both engines rely on cached lists and lowercase `p` tags | Cold-cache recipients and authors referenced only by `e` can be missed. So can the root author of a nested NIP-22 comment, who is only in `P`. |
 | Outbox sends start before inbox registration | A fast outbox can complete `broadcastDoneFuture` before an inbox is counted. |
 | Engines select outbox and inbox URLs separately | A relay serving both roles can receive the event twice. |
 | Both engines route public mute lists to listed users. Only JIT skips follow lists. | List membership can trigger unintended delivery. |
-| [UserRelayLists](packages/ndk/lib/domain_layer/usecases/user_relay_lists/user_relay_lists.dart) reconstructs relay metadata | The cached projection can lose the original signature needed for redistribution. |
+| [UserRelayLists](../packages/ndk/lib/domain_layer/usecases/user_relay_lists/user_relay_lists.dart) reconstructs relay metadata | The cached projection can lose the original signature needed for redistribution. |
 
-[PendingBroadcastDelivery](packages/ndk/lib/domain_layer/usecases/broadcast/pending_broadcast_delivery.dart)
+[PendingBroadcastDelivery](../packages/ndk/lib/domain_layer/usecases/broadcast/pending_broadcast_delivery.dart)
 currently enrolls explicit-relay broadcasts only. Gossip retry is a later
 migration step.
 
@@ -57,7 +57,7 @@ migration step.
    overrides. Direct publishing skips recipient resolution and discovery.
 3. For eligible public events, `GossipBroadcastRoutingPolicy` identifies
    recipients and looks up the author's outboxes and recipients' inboxes in
-   the [shared directory](GOSSIP.md#shared-relay-directory). Either strategy
+   the [shared directory](gossip.md#shared-relay-directory). Either strategy
    can supply the mappings. Keep the existing limit of five inbox relays per
    recipient initially. Also bound total recipients, targets and lookup time.
 4. Return a `BroadcastPlan` keyed by normalized relay URL. Keep each target's
@@ -180,7 +180,7 @@ start with these builder limits.
 
 ## Missing metadata and privacy
 
-Resolve missing or stale lists through [bounded discovery](GOSSIP.md#discovery-without-recursion).
+Resolve missing or stale lists through [bounded discovery](gossip.md#discovery-without-recursion).
 Separate failure to locate an inbox from failure to publish to an identified
 relay. An unavailable recipient must not prevent delivery to known outboxes.
 If the author's list is missing, use only a configured public publishing
@@ -220,7 +220,7 @@ current permissions. Never expand a caller's explicit destination list.
 
 ## Implementation and acceptance
 
-Follow the [shared migration sequence](ROUTING.md#migration). Phase 4 provides
+Follow the [shared migration sequence](routing.md#migration). Phase 4 provides
 direct publishing. Phase 5 adds the policy and event helpers. Phase 6 adds
 coverage and durable delivery. Later tuning can use relay health, configurable
 limits and opt-in inferred associations.
