@@ -58,7 +58,7 @@ void main() {
       );
 
       await _waitUntil(
-        () => relay.connectedClientCount == 1,
+        () => relay.totalRequestedSubscriptionCount > 0,
         reason: 'the query never reached the relay',
       );
       await Future<void>.delayed(const Duration(seconds: 1));

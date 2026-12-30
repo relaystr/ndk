@@ -91,12 +91,15 @@ void main() {
             reason: 'both NDK subscriptions were not registered',
           );
 
+          final connectionsOfFirst = first.connectivity.connections
+              .where((connection) => connection.isConnected)
+              .length;
           secondDestroyed = true;
           await second.destroy();
 
           await _waitUntil(
             () =>
-                relay.connectedClientCount == 1 &&
+                relay.connectedClientCount == connectionsOfFirst &&
                 relay.activeSubscriptionCount == 1,
             reason: 'destroying the second NDK affected the first NDK runtime',
           );
@@ -115,7 +118,7 @@ void main() {
           );
           await _waitUntil(
             () =>
-                relay.connectedClientCount == 1 &&
+                relay.connectedClientCount == connectionsOfFirst &&
                 relay.activeSubscriptionCount == 1,
             reason: 'the destroyed NDK reconnected or the live NDK did not',
           );
@@ -269,8 +272,8 @@ void main() {
         expect(relay.connectionsAuthenticatedAs(firstKey.publicKey), 1);
         expect(relay.connectionsAuthenticatedAs(secondKey.publicKey), 1);
 
-        final firstConnectionKeys = first.relays.globalState.relays.keys;
-        final secondConnectionKeys = second.relays.globalState.relays.keys;
+        final firstConnectionKeys = connectionKeysOf(first);
+        final secondConnectionKeys = connectionKeysOf(second);
         expect(
           firstConnectionKeys,
           contains(

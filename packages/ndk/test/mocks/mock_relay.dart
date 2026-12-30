@@ -95,9 +95,16 @@ class MockRelay {
       .length;
 
   /// how many connections carried a REQ for [subscriptionId]
+  ///
+  /// The request pipeline adds a `:` and a suffix to the id of a request that
+  /// goes to several relays, which counts too.
   int connectionsThatRequested(String subscriptionId) => _requestedSubscriptions
       .values
-      .where((ids) => ids.contains(subscriptionId))
+      .where(
+        (ids) => ids.any(
+          (id) => id == subscriptionId || id.startsWith('$subscriptionId:'),
+        ),
+      )
       .length;
 
   int get activeSubscriptionCount => _clientSubscriptions.values.fold<int>(

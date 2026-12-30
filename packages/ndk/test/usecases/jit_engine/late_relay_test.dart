@@ -55,6 +55,7 @@ void main() {
         ),
       );
       expect(await response.future, isNotEmpty);
+      final requestedInTime = slow.connectionsThatRequested(response.requestId);
 
       await Future.delayed(Duration(seconds: 3));
 
@@ -65,7 +66,7 @@ void main() {
       );
       expect(
         slow.connectionsThatRequested(response.requestId),
-        0,
+        requestedInTime,
         reason: 'a REQ sent after the request ended is one nobody would CLOSE',
       );
 

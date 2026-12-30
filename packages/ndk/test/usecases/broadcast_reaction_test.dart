@@ -138,15 +138,7 @@ void main() {
           carol.publicKey: {carolInbox.url: ReadWriteMarker.readOnly},
         };
         for (final entry in relayLists.entries) {
-          await cache.saveUserRelayList(
-            UserRelayList.fromNip65(
-              Nip65(
-                pubKey: entry.key,
-                relays: entry.value,
-                createdAt: Nip01Event.secondsSinceEpoch(),
-              ),
-            ),
-          );
+          await cacheRelayList(cache, entry.key, entry.value);
         }
 
         ndk = createTestNdk(

@@ -78,12 +78,8 @@ void authHandlerTests(NdkEngine engine) {
       ),
     );
 
-    Iterable<RelayConnectionKey> boundKeys(Ndk ndk, String url) => ndk
-        .relays
-        .globalState
-        .relays
-        .keys
-        .where((k) => !k.isAnonymous && k.url == url);
+    Iterable<RelayConnectionKey> boundKeys(Ndk ndk, String url) =>
+        connectionKeysOf(ndk).where((k) => !k.isAnonymous && k.url == url);
 
     test('require goes out only where the handler agrees', () async {
       final relays = [await authRelay(), await authRelay(), await authRelay()];

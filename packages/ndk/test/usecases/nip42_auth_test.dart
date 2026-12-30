@@ -311,9 +311,8 @@ void authTests(NdkEngine engine) {
 
         expect(result, isEmpty);
         expect(
-          ndk.relays.globalState.relays.keys.where(
-            (connectionKey) => connectionKey.pubkey == key.publicKey,
-          ),
+          connectionKeysOf(ndk)
+              .where((connectionKey) => connectionKey.pubkey == key.publicKey),
           isNotEmpty,
           reason: 'the request must still have reached a bound connection',
         );

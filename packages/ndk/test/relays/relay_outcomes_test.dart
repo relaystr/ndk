@@ -868,7 +868,7 @@ void relayOutcomesTests(NdkEngine engine) {
         ),
         cacheRead: false,
       );
-      await Future.delayed(Duration(seconds: 1));
+      await _waitUntil(() => response.relayOutcomes.isNotEmpty);
 
       expect(response.relayOutcomes, {
         relay1.url: RelayRequestOutcome(RelayRequestStatus.pending),
@@ -898,7 +898,7 @@ void relayOutcomesTests(NdkEngine engine) {
         cacheRead: false,
       );
       final streamed = response.relayOutcomesStream.toList();
-      await Future.delayed(Duration(seconds: 1));
+      await _waitUntil(() => response.relayOutcomes.isNotEmpty);
 
       await ndk.requests.closeSubscription(response.requestId);
 
