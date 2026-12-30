@@ -1,0 +1,152 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ndk/ndk.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_demo/gossip/gossip_demo.dart';
+
+import 'mock_network.dart';
+
+void main() {
+  late MockNetwork network;
+
+  group('demo', () {
+    setUp(() async {
+      network = MockNetwork();
+      await network.start();
+      addTearDown(network.stop);
+    });
+
+    GossipDemo demoOf([Account? account]) {
+      final demo = network.demo(account);
+      addTearDown(demo.dispose);
+      return demo;
+    }
+
+    for (final routing in [
+      GossipDemoRouting.dynamic,
+      GossipDemoRouting.precomputed,
+    ]) {
+      test('reads posts from outboxes, ${routing.name}', () async {
+        final demo = demoOf()..routing = routing;
+
+        await demo.read(GossipDemoRead.posts, network.bob.publicKey);
+
+        final result = demo.result!;
+        expect(result.error, isNull);
+        expect(result.relays, {
+          network.bobsOutbox.url: {network.bob.publicKey},
+        });
+        expect(result.events.map((event) => event.id), [network.bobsNote.id]);
+        expect(result.answeredPeople, {network.bob.publicKey});
+        expect(demo.relayList!.readUrls, [network.bobsInbox.url]);
+      });
+    }
+
+    test('reads mentions and replies from inboxes', () async {
+      final demo = demoOf();
+
+      await demo.read(GossipDemoRead.mentions, network.bob.publicKey);
+      expect(demo.result!.relays.keys, [network.bobsInbox.url]);
+      expect(demo.result!.events.map((event) => event.id), [
+        network.mention.id,
+      ]);
+
+      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
+      await demo.readReplies(demo.result!.events.single);
+      expect(demo.result!.relays.keys, [network.bobsInbox.url]);
+      expect(demo.result!.events.map((event) => event.id), [
+        network.mention.id,
+      ]);
+    });
+
+    test('finds less on the bootstrap relays only', () async {
+      final demo = demoOf()..routing = GossipDemoRouting.bootstrapOnly;
+
+      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
+
+      expect(demo.result!.relays.keys, [network.bootstrap.url]);
+      expect(demo.result!.events, isEmpty);
+    });
+
+    test('counts people without a relay list', () async {
+      final demo = demoOf();
+      final stranger = Bip340.generatePrivateKey().publicKey;
+
+      await demo.read(GossipDemoRead.posts, stranger);
+
+      expect(demo.result!.relays.keys, [network.bootstrap.url]);
+      expect(demo.result!.withoutRelayList, 1);
+    });
+
+    test('says when nobody is followed', () async {
+      final demo = demoOf();
+
+      await demo.read(GossipDemoRead.follows, network.bob.publicKey);
+
+      expect(demo.result!.isDone, isTrue);
+      expect('${demo.result!.error}', contains('No follow list'));
+    });
+
+    for (final action in [GossipDemoAction.reply, GossipDemoAction.reaction]) {
+      test('shows where a ${action.name} goes, then sends it', () async {
+        final demo = demoOf(network.alicesAccount)..choose(network.bobsNote);
+        final expected = {network.alicesOutbox.url, network.bobsInbox.url};
+        Set<String> urls() => {
+          for (final target in demo.delivery!.targets) target.target.relayUrl,
+        };
+
+        await demo.preview(action, '+');
+        expect(demo.publishError, isNull);
+        expect(demo.isPreview, isTrue);
+        expect(urls(), expected);
+        expect(network.bobsInbox.receivedEvents, isEmpty);
+        expect(network.alicesOutbox.receivedEvents, isEmpty);
+
+        await demo.publish(action, '+');
+        expect(demo.publishError, isNull);
+        expect(demo.isPreview, isFalse);
+        expect(demo.isPublishing, isFalse);
+        expect(urls(), expected);
+        expect(demo.delivery!.recipients.keys, [network.bob.publicKey]);
+        expect(
+          demo.delivery!.recipients[network.bob.publicKey]!.isReached,
+          isTrue,
+        );
+      });
+    }
+
+    test('a read-only account can look but not publish', () async {
+      final demo = demoOf(
+        Account(
+          type: AccountType.publicKey,
+          pubkey: network.alice.publicKey,
+          signer: Bip340EventSigner(
+            privateKey: null,
+            publicKey: network.alice.publicKey,
+          ),
+        ),
+      )..choose(network.bobsNote);
+
+      await demo.preview(GossipDemoAction.reply, 'hi');
+      expect(demo.delivery!.targets, hasLength(2));
+      expect(demo.canPublish, isFalse);
+
+      await demo.publish(GossipDemoAction.reply, 'hi');
+      expect(demo.isPreview, isTrue);
+      expect(network.bobsInbox.receivedEvents, isEmpty);
+    });
+  });
+
+  test('takes people and events from what is pasted', () {
+    final pubkey = Bip340.generatePrivateKey().publicKey;
+    final npub = Nip19.encodePubKey(pubkey);
+
+    expect(parsePerson(' nostr:$npub '), pubkey);
+    expect(parsePerson(pubkey), pubkey);
+    expect(parsePerson(Nip19.encodePrivateKey(pubkey)), isNull);
+    expect(parsePerson('npub1nonsense'), isNull);
+    expect(parsePerson(''), isNull);
+    expect(parseEventReference(Nip19.encodeNoteId(pubkey))?.$1, pubkey);
+    expect(parseEventReference(Nip19.encodePrivateKey(pubkey)), isNull);
+    expect(parseEventReference(npub), isNull);
+  });
+}

@@ -240,6 +240,12 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 8),
           _NavCard(
+            icon: Icons.hub_outlined,
+            title: 'Gossip',
+            onTap: () => context.push('/gossip'),
+          ),
+          const SizedBox(height: 8),
+          _NavCard(
             icon: Icons.forum,
             title: 'DM',
             trailing: loggedPubkey != null && dmLiveState.unreadCount > 0

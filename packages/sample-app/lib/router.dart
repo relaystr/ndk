@@ -5,6 +5,7 @@ import 'package:ndk_demo/l10n/app_localizations_context.dart';
 import 'accounts_page.dart';
 import 'blossom_page.dart';
 import 'follows_page.dart';
+import 'gossip/gossip_page.dart';
 import 'home_page.dart';
 import 'main.dart';
 import 'dm_page.dart';
@@ -75,6 +76,10 @@ final appRouter = GoRouter(
       ),
     ),
     GoRoute(path: '/follows', builder: (context, state) => const FollowsPage()),
+    GoRoute(
+      path: '/gossip',
+      builder: (context, state) => GossipPage(ndkFlutter: ndkFlutter),
+    ),
     GoRoute(
       path: '/quantum',
       builder: (context, state) => const QuantumSecurePage(),

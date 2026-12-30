@@ -1,0 +1,92 @@
+import 'package:ndk/entities.dart';
+import 'package:ndk/ndk.dart';
+import 'package:ndk_core/shared/nips/nip01/bip340.dart';
+import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
+import 'package:ndk_demo/gossip/gossip_demo.dart';
+
+import '../../../ndk/test/mocks/mock_relay.dart';
+
+const _bothWays = ReadWriteMarker.readWrite;
+
+class MockNetwork {
+  final alice = Bip340.generatePrivateKey();
+  final bob = Bip340.generatePrivateKey();
+  final alicesOutbox = MockRelay(name: 'alices outbox');
+  final bobsOutbox = MockRelay(name: 'bobs outbox');
+  final bobsInbox = MockRelay(name: 'bobs inbox');
+  final bootstrap = MockRelay(name: 'bootstrap');
+  final indexer = MockRelay(name: 'indexer');
+  late final Nip01Event bobsNote = _signed(bob, 'hello from bob', 1700000100);
+  late final Nip01Event mention = _signed(
+    alice,
+    'hello bob',
+    1700000200,
+    tags: [
+      ['p', bob.publicKey],
+      ['e', bobsNote.id, '', 'root'],
+    ],
+  );
+
+  Nip01Event _signed(
+    KeyPair key,
+    String content,
+    int createdAt, {
+    List<List<String>> tags = const [],
+  }) {
+    final event = Nip01Event(
+      pubKey: key.publicKey,
+      kind: 1,
+      tags: tags,
+      content: content,
+      createdAt: createdAt,
+    );
+    return event.copyWith(sig: Bip340.sign(event.id, key.privateKey!));
+  }
+
+  Nip65 _list(KeyPair key, Map<String, ReadWriteMarker> relays) =>
+      Nip65(pubKey: key.publicKey, relays: relays, createdAt: 1700000000);
+
+  Future<void> start() async {
+    await alicesOutbox.startServer();
+    await bobsOutbox.startServer(textNotes: {bob: bobsNote});
+    await bobsInbox.startServer(textNotes: {alice: mention});
+    await bootstrap.startServer();
+    await indexer.startServer(
+      nip65s: {
+        alice: _list(alice, {alicesOutbox.url: _bothWays}),
+        bob: _list(bob, {
+          bobsOutbox.url: ReadWriteMarker.writeOnly,
+          bobsInbox.url: ReadWriteMarker.readOnly,
+        }),
+      },
+    );
+  }
+
+  Future<void> stop() => Future.wait([
+    for (final relay in [
+      alicesOutbox,
+      bobsOutbox,
+      bobsInbox,
+      bootstrap,
+      indexer,
+    ])
+      relay.stopServer(),
+  ]);
+
+  GossipDemo demo([Account? account]) => GossipDemo(
+    eventVerifier: Bip340EventVerifier(useIsolate: false),
+    bootstrapRelays: [bootstrap.url],
+    discoveryRelays: [indexer.url],
+    timeout: const Duration(seconds: 3),
+    account: account,
+  );
+
+  Account get alicesAccount => Account(
+    type: AccountType.privateKey,
+    pubkey: alice.publicKey,
+    signer: Bip340EventSigner(
+      privateKey: alice.privateKey,
+      publicKey: alice.publicKey,
+    ),
+  );
+}

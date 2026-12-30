@@ -1,0 +1,419 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:ndk/ndk.dart';
+import 'package:ndk_flutter/ndk_flutter.dart';
+
+import '../login_popup.dart';
+import 'gossip_demo.dart';
+import 'gossip_widgets.dart';
+
+/// Shows how gossip routing reads from outboxes and delivers to inboxes.
+class GossipPage extends StatefulWidget {
+  const GossipPage({super.key, required this.ndkFlutter, this.createDemo});
+
+  /// the accounts, and where names are loaded with
+  final NdkFlutter ndkFlutter;
+
+  /// replaces the default relays, for tests
+  final GossipDemo Function(Account? account)? createDemo;
+
+  @override
+  State<GossipPage> createState() => _GossipPageState();
+}
+
+class _GossipPageState extends State<GossipPage>
+    with SingleTickerProviderStateMixin {
+  static const _examplePerson =
+      'npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6';
+
+  late final Accounts _accounts = widget.ndkFlutter.ndk.accounts;
+  late final GossipDemo _demo;
+  late final TabController _tabs;
+  late final StreamSubscription<Account?> _accountChanges;
+  late final TextEditingController _person;
+  final _reference = TextEditingController();
+  final _content = TextEditingController(text: 'Hello from the NDK demo');
+  final _reaction = TextEditingController(text: '🤙');
+
+  GossipDemoRead _what = GossipDemoRead.posts;
+  GossipDemoAction _action = GossipDemoAction.reply;
+  String? _personError;
+  String? _referenceError;
+  bool _isLoadingReference = false;
+  bool _isPlanning = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final account = _accounts.getLoggedAccount();
+    _demo =
+        widget.createDemo?.call(account) ??
+        GossipDemo(
+          eventVerifier: widget.ndkFlutter.ndk.config.eventVerifier,
+          account: account,
+        );
+    _tabs = TabController(length: 2, vsync: this);
+    _person = TextEditingController(
+      text: account == null
+          ? _examplePerson
+          : Nip19.encodePubKey(account.pubkey),
+    );
+    _accountChanges = _accounts.authStateChanges.listen(
+      (account) => _demo.account = account,
+    );
+  }
+
+  @override
+  void dispose() {
+    _accountChanges.cancel();
+    _tabs.dispose();
+    _demo.dispose();
+    _person.dispose();
+    _reference.dispose();
+    _content.dispose();
+    _reaction.dispose();
+    super.dispose();
+  }
+
+  TextEditingController get _text =>
+      _action == GossipDemoAction.reaction ? _reaction : _content;
+
+  bool get _needsTarget => _action != GossipDemoAction.note;
+
+  void _read() {
+    final pubkey = parsePerson(_person.text);
+    setState(() {
+      _personError = pubkey == null ? 'Enter an npub or nprofile' : null;
+    });
+    if (pubkey != null) unawaited(_demo.read(_what, pubkey));
+  }
+
+  void _respondTo(Nip01Event event) {
+    setState(() {
+      _action = event.kind == Nip01Event.kTextNodeKind
+          ? GossipDemoAction.reply
+          : GossipDemoAction.reaction;
+    });
+    _demo.choose(event);
+    _tabs.animateTo(1);
+  }
+
+  Future<void> _loadReference() async {
+    setState(() {
+      _isLoadingReference = true;
+      _referenceError = null;
+    });
+    final found = await _demo.chooseReference(_reference.text);
+    if (!mounted) return;
+    setState(() {
+      _isLoadingReference = false;
+      _referenceError = found ? null : 'No event found for this reference';
+    });
+  }
+
+  Future<void> _preview() async {
+    setState(() => _isPlanning = true);
+    await _demo.preview(_action, _text.text.trim());
+    if (mounted) setState(() => _isPlanning = false);
+  }
+
+  Future<void> _publish() async {
+    final relays = _demo.delivery?.targets.length ?? 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Publish to ${counted(relays, 'relay', 'relays')}?'),
+        content: const Text(
+          'This is a real event, signed with your account. Anybody can read it, '
+          'and relays may keep it even if you delete it later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Publish'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed ?? false) await _demo.publish(_action, _text.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Gossip'),
+      bottom: TabBar(
+        controller: _tabs,
+        tabs: const [
+          Tab(text: 'Read'),
+          Tab(text: 'Publish'),
+        ],
+      ),
+    ),
+    body: ListenableBuilder(
+      listenable: _demo,
+      builder: (context, _) => TabBarView(
+        controller: _tabs,
+        children: [
+          _page('read', _readTab(context)),
+          _page('publish', _publishTab(context)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _page(String name, List<Widget> children) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 720),
+      child: ListView(
+        key: PageStorageKey(name),
+        padding: const EdgeInsets.all(16),
+        children: children,
+      ),
+    ),
+  );
+
+  List<Widget> _readTab(BuildContext context) {
+    final result = _demo.result;
+    final relayList = _demo.relayList;
+    return [
+      TextField(
+        controller: _person,
+        decoration: InputDecoration(
+          labelText: 'Person',
+          hintText: 'npub1…',
+          errorText: _personError,
+          border: const OutlineInputBorder(),
+        ),
+        onSubmitted: (_) => _read(),
+      ),
+      const SizedBox(height: 12),
+      SegmentedButton<GossipDemoRead>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: GossipDemoRead.posts, label: Text('Posts')),
+          ButtonSegment(value: GossipDemoRead.follows, label: Text('Follows')),
+          ButtonSegment(
+            value: GossipDemoRead.mentions,
+            label: Text('Mentions'),
+          ),
+        ],
+        selected: {_what},
+        onSelectionChanged: (selected) =>
+            setState(() => _what = selected.single),
+      ),
+      _explanation(switch (_what) {
+        GossipDemoRead.posts => 'Read from the outboxes of this person.',
+        GossipDemoRead.follows =>
+          'Read from the outboxes of everybody they follow, up to '
+              '${GossipDemo.maxFollows} people.',
+        GossipDemoRead.mentions => 'Read from the inboxes of this person.',
+      }),
+      const SizedBox(height: 16),
+      DropdownButtonFormField<GossipDemoRouting>(
+        initialValue: _demo.routing,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Relays',
+          border: OutlineInputBorder(),
+        ),
+        items: const [
+          DropdownMenuItem(
+            value: GossipDemoRouting.dynamic,
+            child: Text('Gossip, chosen for each request'),
+          ),
+          DropdownMenuItem(
+            value: GossipDemoRouting.precomputed,
+            child: Text('Gossip, kept between requests'),
+          ),
+          DropdownMenuItem(
+            value: GossipDemoRouting.bootstrapOnly,
+            child: Text('Bootstrap relays only'),
+          ),
+        ],
+        onChanged: (routing) {
+          if (routing != null) _demo.routing = routing;
+        },
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: result != null && !result.isDone ? null : _read,
+        icon: const Icon(Icons.download),
+        label: const Text('Load'),
+      ),
+      if (relayList != null) RelayListView(relayList: relayList),
+      if (result != null) ...[
+        ReadRelaysView(
+          result: result,
+          bootstrapRelays: _demo.bootstrapRelays,
+          ndkFlutter: widget.ndkFlutter,
+        ),
+        const SizedBox(height: 8),
+        for (final event in result.events.take(50))
+          GossipNote(
+            key: ValueKey(event.id),
+            event: event,
+            ndkFlutter: widget.ndkFlutter,
+            onReplies: () => _demo.readReplies(event),
+            onRespond: () => _respondTo(event),
+          ),
+        if (result.isDone && result.error == null && result.events.isEmpty)
+          const Text('No posts found on these relays.'),
+      ],
+    ];
+  }
+
+  List<Widget> _publishTab(BuildContext context) {
+    final target = _demo.target;
+    final delivery = _demo.delivery;
+    final cannotReply =
+        target != null && target.kind != Nip01Event.kTextNodeKind;
+    final isReady =
+        _text.text.trim().isNotEmpty &&
+        (!_needsTarget || target != null) &&
+        !_isPlanning &&
+        !_demo.isPublishing;
+    if (_demo.account == null) {
+      return [
+        const Text(
+          'Log in to see where a reply or reaction of yours would go. '
+          'A public key is enough to look, publishing needs a signer.',
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () => showNLoginPopup(
+            context: context,
+            ndkFlutter: widget.ndkFlutter,
+            onLoggedIn: () {},
+          ),
+          icon: const Icon(Icons.login),
+          label: const Text('Log in'),
+        ),
+      ];
+    }
+    return [
+      SegmentedButton<GossipDemoAction>(
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(
+            value: GossipDemoAction.reply,
+            label: const Text('Reply'),
+            enabled: !cannotReply,
+          ),
+          const ButtonSegment(
+            value: GossipDemoAction.reaction,
+            label: Text('Reaction'),
+          ),
+          const ButtonSegment(
+            value: GossipDemoAction.note,
+            label: Text('Note'),
+          ),
+        ],
+        selected: {_action},
+        onSelectionChanged: (selected) {
+          setState(() => _action = selected.single);
+          _demo.discardPlan();
+        },
+      ),
+      _explanation(switch (_action) {
+        GossipDemoAction.reply =>
+          'Goes to your outboxes and to the inboxes of everybody in the '
+              'conversation it tags.',
+        GossipDemoAction.reaction =>
+          'Goes to your outboxes and to the inboxes of the author.',
+        GossipDemoAction.note => 'Goes to your outboxes only.',
+      }),
+      if (_needsTarget) ...[
+        const SizedBox(height: 12),
+        if (target != null)
+          GossipNote(event: target, ndkFlutter: widget.ndkFlutter)
+        else
+          const Text('Pick a post on the Read tab, or paste a reference.'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _reference,
+          decoration: InputDecoration(
+            labelText: target == null ? 'Post' : 'Another post',
+            hintText: 'nevent1… or note1…',
+            errorText: _referenceError,
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              tooltip: 'Find post',
+              onPressed: _isLoadingReference ? null : _loadReference,
+              icon: _isLoadingReference
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.search),
+            ),
+          ),
+          onSubmitted: (_) => _loadReference(),
+        ),
+      ],
+      const SizedBox(height: 12),
+      TextField(
+        key: ValueKey(_text),
+        controller: _text,
+        maxLines: _action == GossipDemoAction.reaction ? 1 : 3,
+        decoration: InputDecoration(
+          labelText: _action == GossipDemoAction.reaction ? 'Reaction' : 'Text',
+          border: const OutlineInputBorder(),
+        ),
+        onChanged: (_) => _demo.discardPlan(),
+      ),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          FilledButton.tonalIcon(
+            onPressed: isReady ? _preview : null,
+            icon: const Icon(Icons.route),
+            label: const Text('Show relays'),
+          ),
+          FilledButton.icon(
+            onPressed:
+                isReady &&
+                    _demo.canPublish &&
+                    _demo.isPreview &&
+                    (delivery?.targets.isNotEmpty ?? false)
+                ? _publish
+                : null,
+            icon: const Icon(Icons.send),
+            label: const Text('Publish'),
+          ),
+        ],
+      ),
+      if (!_demo.canPublish)
+        _explanation('This account cannot sign, so it can only show relays.'),
+      if (_isPlanning || _demo.isPublishing)
+        const Padding(
+          padding: EdgeInsets.only(top: 16),
+          child: LinearProgressIndicator(),
+        ),
+      if (_demo.publishError case final error?) ErrorNotice(error),
+      if (delivery != null)
+        DeliveryView(
+          delivery: delivery,
+          isPreview: _demo.isPreview,
+          ndkFlutter: widget.ndkFlutter,
+        ),
+    ];
+  }
+
+  Widget _explanation(String text) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ),
+  );
+}
