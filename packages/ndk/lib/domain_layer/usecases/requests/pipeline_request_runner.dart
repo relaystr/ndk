@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:rxdart/rxdart.dart';
 
 import 'package:ndk_core/shared/logger/logger.dart';
-import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 
 import 'package:ndk_core/domain_layer/entities/global_state.dart';
 import 'package:ndk_core/domain_layer/entities/ndk_request.dart';
@@ -25,6 +24,7 @@ import '../../repositories/stores/event_store.dart';
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
 import 'event_store_cache_reader.dart';
+import 'persist_event_stream.dart';
 import 'verified_event_cache.dart';
 import 'verify_event_stream.dart';
 
@@ -207,10 +207,12 @@ class PipelineRequestRunner {
       cancelSignal: aborted.future,
     )();
 
-    final preparedNetworkStream = _prepareNetworkStream(
-      verifiedNetworkStream,
-      writeToCache: request.cacheWrite,
-    );
+    final preparedNetworkStream = request.cacheWrite
+        ? PersistEventStream(
+            verifiedStreamInput: verifiedNetworkStream,
+            eventStore: _eventStore,
+          )()
+        : verifiedNetworkStream;
 
     StreamResponseCleaner(
       inputStreams: [preparedNetworkStream, cacheInput.stream],
@@ -294,38 +296,5 @@ class PipelineRequestRunner {
     for (final id in ids) {
       await close(id, reason: 'closeAll');
     }
-  }
-
-  Stream<Nip01Event> _prepareNetworkStream(
-    Stream<Nip01Event> verifiedNetworkStream, {
-    required bool writeToCache,
-  }) {
-    if (!writeToCache) return verifiedNetworkStream;
-
-    return verifiedNetworkStream
-        .asyncMap((event) => _persistAndFilterVisibleNetworkEvent(event))
-        .whereType<Nip01Event>();
-  }
-
-  Future<Nip01Event?> _persistAndFilterVisibleNetworkEvent(
-    Nip01Event event,
-  ) async {
-    if (EventKindClassification.isEphemeralKind(event.kind)) return event;
-
-    await _eventStore.saveEventIfAbsent(event);
-
-    // ignore: deprecated_member_use
-    if (event.sources.isNotEmpty) {
-      await _eventStore.addEventSources(
-        eventId: event.id,
-        // ignore: deprecated_member_use
-        relayUrls: event.sources.toSet(),
-      );
-    }
-
-    if (event.kind == 5) return event;
-
-    final visible = await _eventStore.loadEvents(ids: [event.id], limit: 1);
-    return visible.any((candidate) => candidate.id == event.id) ? event : null;
   }
 }

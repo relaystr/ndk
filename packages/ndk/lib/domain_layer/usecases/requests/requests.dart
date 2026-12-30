@@ -5,10 +5,7 @@ import 'package:rxdart/rxdart.dart';
 
 import 'package:ndk_core/config/request_defaults.dart';
 
-import '../../../shared/helpers/bounded_lru_set.dart';
-
 import 'package:ndk_core/shared/logger/logger.dart';
-import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 import 'package:ndk_core/shared/nips/nip01/helpers.dart';
 import 'package:ndk_core/domain_layer/entities/account.dart';
 
@@ -40,6 +37,7 @@ import 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.d
 
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
+import 'persist_event_stream.dart';
 import 'pipeline_request_runner.dart';
 import 'verify_event_stream.dart';
 
@@ -52,8 +50,6 @@ class _RelayPaginationState {
 
 /// A class that handles low-level Nostr network requests and subscriptions.
 class Requests {
-  static const int _persistedEventIdsMaxSize = 20000;
-
   /// NIP-01 caps subscription ids at 64 chars. [name] only reaches the relay
   /// in [_debugMode], so production ids do not fingerprint NDK (#716).
   String _requestId(String name) {
@@ -108,85 +104,6 @@ class Requests {
 
   /// Clears signature-verification reuse state owned by this NDK instance.
   void clearVerifiedEventCache() => _verifiedEventIds.clear();
-
-  Stream<Nip01Event> _prepareNetworkStream(
-    Stream<Nip01Event> verifiedNetworkStream, {
-    required bool writeToCache,
-  }) {
-    if (!writeToCache) {
-      return verifiedNetworkStream;
-    }
-
-    final persistedEventIds = BoundedLruSet<String>(
-      maxSize: _persistedEventIdsMaxSize,
-    );
-    final persistenceInFlight = <String, Future<void>>{};
-
-    return verifiedNetworkStream
-        .flatMap(
-          (event) => Stream.fromFuture(
-            _persistAndFilterVisibleNetworkEvent(
-              event,
-              persistedEventIds: persistedEventIds,
-              persistenceInFlight: persistenceInFlight,
-            ),
-          ),
-        )
-        .whereType<Nip01Event>()
-        .shareReplay(maxSize: 1);
-  }
-
-  Future<Nip01Event?> _persistAndFilterVisibleNetworkEvent(
-    Nip01Event event, {
-    required BoundedLruSet<String> persistedEventIds,
-    required Map<String, Future<void>> persistenceInFlight,
-  }) async {
-    // Ephemeral events (NIP-01 kinds 20000-29999) are non-persistent by
-    // definition. They must not be written to cache — relays don't store them
-    // either. Inbound events flow through to the subscriber but are not
-    // persisted, preventing unbounded cache growth. Locally-created ephemeral
-    // events (broadcast / pending-delivery) bypass this path and remain cached
-    // for local-first delivery and retry.
-    if (EventKindClassification.isEphemeralKind(event.kind)) {
-      return event;
-    }
-
-    final existingPersistence = persistenceInFlight[event.id];
-    if (existingPersistence != null) {
-      await existingPersistence;
-    } else if (persistedEventIds.add(event.id)) {
-      final persistence = Future<void>.sync(() async {
-        await _eventStore.saveEventIfAbsent(event);
-      });
-      persistenceInFlight[event.id] = persistence;
-      try {
-        await persistence;
-      } catch (_) {
-        persistedEventIds.remove(event.id);
-        rethrow;
-      } finally {
-        if (identical(persistenceInFlight[event.id], persistence)) {
-          persistenceInFlight.remove(event.id);
-        }
-      }
-    }
-    // ignore: deprecated_member_use
-    if (event.sources.isNotEmpty) {
-      await _eventStore.addEventSources(
-        eventId: event.id,
-        // ignore: deprecated_member_use
-        relayUrls: event.sources.toSet(),
-      );
-    }
-
-    if (event.kind == 5) {
-      return event;
-    }
-
-    final visible = await _eventStore.loadEvents(ids: [event.id], limit: 1);
-
-    return visible.any((candidate) => candidate.id == event.id) ? event : null;
-  }
 
   /// Injects the optional websocket-coordinator-backed request runner.
   set pipelineRunner(PipelineRequestRunner? runner) => _pipelineRunner = runner;
@@ -461,10 +378,12 @@ class Requests {
     );
     final verifiedNetworkStream = verifyEventStream();
 
-    final preparedNetworkStream = _prepareNetworkStream(
-      verifiedNetworkStream,
-      writeToCache: request.cacheWrite,
-    );
+    final preparedNetworkStream = request.cacheWrite
+        ? PersistEventStream(
+            verifiedStreamInput: verifiedNetworkStream,
+            eventStore: _eventStore,
+          )()
+        : verifiedNetworkStream;
 
     // register listener
     StreamResponseCleaner(
