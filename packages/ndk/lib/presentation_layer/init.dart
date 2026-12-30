@@ -60,6 +60,7 @@ import '../domain_layer/usecases/dms/dms.dart';
 import '../domain_layer/usecases/gossip/gossip_adapters.dart';
 import '../domain_layer/usecases/gossip/gossip_broadcast_routing_policy.dart';
 import '../domain_layer/usecases/gossip/gossip_context.dart';
+import '../domain_layer/usecases/gossip/gossip_request_routing_policy.dart';
 import '../domain_layer/usecases/nip77/nip77.dart';
 import '../domain_layer/usecases/nwc/nwc.dart';
 import '../domain_layer/usecases/proof_of_work/proof_of_work.dart';
@@ -524,6 +525,10 @@ class Initialization {
   void _attachGossip() {
     final ignoredRelays = cleanRelayUrls(_ndkConfig.ignoreRelays).toSet();
     final contexts = {
+      if (_ndkConfig.requestRoutingPolicy case GossipRequestRoutingPolicy(
+        :final AttachableGossipContext context,
+      ))
+        context,
       if (_ndkConfig.broadcastRoutingPolicy case GossipBroadcastRoutingPolicy(
         :final AttachableGossipContext context,
       ))

@@ -1,12 +1,12 @@
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
-import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 
 import '../../../shared/nips/nip09/deletion.dart';
 import '../../../shared/nips/nip18/repost.dart';
 import '../../../shared/nips/nip22/comment.dart';
 import '../../../shared/nips/nip25/reactions.dart';
 import 'gossip_context.dart';
+import 'gossip_scope.dart';
 import 'relay_associations.dart';
 import 'relay_list_events.dart';
 
@@ -39,8 +39,6 @@ class BroadcastAudience {
 /// Finds out whom an event is meant for, from its tags and from the events it
 /// refers to.
 class AudienceResolver {
-  static const Set<int> _privateKinds = {4, 13, 14, 15, 444, 445, 1059};
-
   final GossipContext _context;
   final RecipientResolver? _recipientsOf;
 
@@ -107,9 +105,8 @@ class AudienceResolver {
   }
 
   static bool _isPublic(Nip01Event event) =>
-      !_privateKinds.contains(event.kind) &&
-      !EventKindClassification.isEphemeralKind(event.kind) &&
-      !event.tags.any((tag) => tag.firstOrNull == 'h');
+      isGossipKind(event.kind) &&
+      !event.tags.any((tag) => tag.firstOrNull == groupTag);
 
   Iterable<String>? _namedRecipients(Nip01Event event) {
     try {
@@ -192,28 +189,14 @@ class AudienceResolver {
       for (final event in relatedEvents)
         if (ids.contains(event.id)) event.id: event,
     };
-    final missing = ids
-        .where((id) => !found.containsKey(id))
-        .take(maxReferences)
-        .toSet();
-    if (missing.isEmpty) return found;
-
-    try {
-      final events = await Future.any([
-        _context.knownEvents.load(missing),
-        ended.then((_) => const <Nip01Event>[]),
-      ]);
-      for (final event in events) {
-        if (missing.contains(event.id)) found[event.id] = event;
-      }
-    } catch (error, stackTrace) {
-      Logger.log.w(
-        () => 'could not load referenced events',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    }
-    return found;
+    return {
+      ...found,
+      ...await _context.knownEvents.find(
+        ids.difference(found.keys.toSet()),
+        max: maxReferences,
+        ended: ended,
+      ),
+    };
   }
 
   static List<String> _sourcesOf(Nip01Event? event) =>
@@ -236,7 +219,7 @@ class _Mention {
           ? _Mention(pubkey: value, relayHint: relayHint)
           : null;
     }
-    final author = _coordinateAuthor(value);
+    final author = coordinateAuthor(value);
     if (author != null) return _Mention(pubkey: author, relayHint: relayHint);
     if (!isValidPubkey(value)) return null;
     return _Mention(
@@ -244,14 +227,5 @@ class _Mention {
       pubkey: tag.skip(3).take(2).where(isValidPubkey).firstOrNull,
       relayHint: relayHint,
     );
-  }
-
-  static String? _coordinateAuthor(String value) {
-    final parts = value.split(':');
-    return parts.length > 2 &&
-            int.tryParse(parts[0]) != null &&
-            isValidPubkey(parts[1])
-        ? parts[1]
-        : null;
   }
 }

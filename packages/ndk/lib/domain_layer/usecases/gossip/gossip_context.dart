@@ -2,7 +2,9 @@ import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/domain_layer/entities/read_write.dart';
 import 'package:ndk_core/domain_layer/entities/read_write_marker.dart';
 import 'package:ndk_core/domain_layer/entities/relay_health.dart';
+import 'package:ndk_core/shared/logger/logger.dart';
 
+import '../../../shared/helpers/event_reference.dart';
 import 'gossip_relay_directory.dart';
 import 'relay_associations.dart';
 import 'relay_directory.dart';
@@ -13,6 +15,37 @@ import 'relay_list_events.dart';
 abstract interface class KnownEvents {
   /// The known events among [ids]. They are verified.
   Future<List<Nip01Event>> load(Set<String> ids);
+}
+
+/// Looks up known events without failing or taking long.
+extension FindKnownEvents on KnownEvents {
+  /// The known events among the first [max] of [ids], by id. None if loading
+  /// them fails or is not done when [ended] completes.
+  Future<Map<String, Nip01Event>> find(
+    Set<String> ids, {
+    required int max,
+    required Future<void> ended,
+  }) async {
+    final wanted = ids.where(isHexKey).take(max).toSet();
+    if (wanted.isEmpty) return const {};
+    try {
+      final events = await Future.any([
+        load(wanted),
+        ended.then((_) => const <Nip01Event>[]),
+      ]);
+      return {
+        for (final event in events)
+          if (wanted.contains(event.id)) event.id: event,
+      };
+    } catch (error, stackTrace) {
+      Logger.log.w(
+        () => 'could not load referenced events',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return const {};
+    }
+  }
 }
 
 /// What the routing policies of gossip know about the network.
@@ -164,11 +197,18 @@ class _EmptyDirectory implements RelayDirectory {
     required RelayDirection direction,
     Iterable<RelayHint> hints = const [],
     Future<void>? cancelled,
-  }) async => RelayLookupResult(
-    direction: direction,
-    byPubkey: {
-      for (final pubkey in pubkeys)
-        pubkey: PubkeyRelays(pubkey: pubkey, status: RelayListStatus.unknown),
-    },
-  );
+  }) async {
+    Logger.log.w(
+      () =>
+          'This Gossip knows no relays: configure an Ndk with its '
+          'requestRouting or broadcastRouting first',
+    );
+    return RelayLookupResult(
+      direction: direction,
+      byPubkey: {
+        for (final pubkey in pubkeys)
+          pubkey: PubkeyRelays(pubkey: pubkey, status: RelayListStatus.unknown),
+      },
+    );
+  }
 }
