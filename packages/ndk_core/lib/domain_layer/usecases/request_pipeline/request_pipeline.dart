@@ -303,14 +303,13 @@ class RequestPipeline {
       replanRequests: replans.stream,
       terminals: terminals.stream,
       cancel: () async {
-        if (!terminated) {
-          collector.cancel();
-        } else {
-          await coordinator?.teardown(
-            request.requestId,
-            reason: 'cancel_after_terminal',
-          );
-        }
+        final reason = terminated ? 'cancel_after_terminal' : 'user_cancel';
+        tornDown = true;
+        if (!terminated) collector.cancel();
+        await runNow(
+          () async =>
+              await coordinator?.teardown(request.requestId, reason: reason),
+        );
       },
       pushCoordinatorResult: (result) {
         if (terminated) return;

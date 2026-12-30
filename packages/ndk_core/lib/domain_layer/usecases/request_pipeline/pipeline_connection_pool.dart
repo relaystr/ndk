@@ -57,8 +57,8 @@ class PipelineRelayPool {
   final Map<String, PipelineRelayRequest> _requests = {};
   final Map<String, Set<Completer<void>>> _requestSentWaiters = {};
 
-  /// Wire ids whose REQ went out. Unlike `openRequestIds` (cleared on EOSE), a
-  /// live subscription stays here until it is unregistered or the relay ends it.
+  /// Wire ids whose REQ went out, kept until the request is unregistered.
+  /// Unlike `openRequestIds`, they outlive a connection that drops.
   final Set<String> _sentWireIds = {};
   final Map<String, bool> _retiredWireIds = {};
   static const int _maxRetiredWireIds = 1024;
@@ -450,13 +450,13 @@ class PipelineRelayPool {
     final connection = _connections[request.key];
     if (connection == null) return;
 
-    _send(connection, ClientMsg(ClientMsgType.kClose, id: request.wireId))
-        .then((_) {
-          connection.stats.openRequestIds.remove(request.wireId);
-        })
-        .catchError((Object _) {
-          connection.stats.openRequestIds.remove(request.wireId);
-        });
+    connection.stats.openRequestIds.remove(request.wireId);
+    unawaited(
+      _send(
+        connection,
+        ClientMsg(ClientMsgType.kClose, id: request.wireId),
+      ).catchError((Object _) {}),
+    );
   }
 
   /// Sends a signed [event] on the connection for [key] and completes with what
@@ -675,11 +675,14 @@ class PipelineRelayPool {
       final request = _requests[wireId];
       if (request == null) return;
 
-      connection.stats.openRequestIds.remove(wireId);
       if (msg.type == NostrMessageRawType.eose) {
-        if (request.closeOnEose) request.endedByRelay = true;
+        if (request.closeOnEose) {
+          sendClose(request);
+          request.endedByRelay = true;
+        }
         request.onEose(key.url);
       } else {
+        connection.stats.openRequestIds.remove(wireId);
         request.endedByRelay = true;
         final message = data.length > 2 ? data[2] : null;
         request.onClosed(message is String ? message : null, key.url);

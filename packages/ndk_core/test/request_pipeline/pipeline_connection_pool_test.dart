@@ -148,6 +148,71 @@ void main() {
     expect(request.endedByRelay, isTrue);
   });
 
+  test('a query is closed once at EOSE and no longer counts as open', () async {
+    final request = binding(wireId: 'query', events: [], eoses: [], errors: []);
+    pool.register(request);
+    await pool.sendReq(request);
+    final transport = factory.transports.single;
+    final stats = pool.connections.single.stats;
+    expect(stats.activeRequests, 1);
+
+    transport.emit(jsonEncode(['EOSE', 'query']));
+    await flush();
+    expect(transport.sent.map(jsonDecode).last, ['CLOSE', 'query']);
+    expect(stats.activeRequests, 0);
+
+    pool.sendClose(request);
+    pool.unregister('query');
+    await flush();
+    expect(transport.sent, hasLength(2));
+  });
+
+  test('a subscription stays open after EOSE until it is closed', () async {
+    final request = binding(
+      wireId: 'live',
+      events: [],
+      eoses: [],
+      errors: [],
+      closeOnEose: false,
+    );
+    pool.register(request);
+    await pool.sendReq(request);
+    final transport = factory.transports.single;
+    final stats = pool.connections.single.stats;
+
+    transport.emit(jsonEncode(['EOSE', 'live']));
+    await flush();
+    expect(transport.sent, hasLength(1));
+    expect(stats.activeRequests, 1);
+
+    pool.sendClose(request);
+    pool.unregister('live');
+    expect(stats.activeRequests, 0);
+    await flush();
+    expect(transport.sent.map(jsonDecode).last, ['CLOSE', 'live']);
+  });
+
+  test('a request the relay closed is not sent a CLOSE', () async {
+    final request = binding(
+      wireId: 'refused',
+      events: [],
+      eoses: [],
+      errors: [],
+    );
+    pool.register(request);
+    await pool.sendReq(request);
+    final transport = factory.transports.single;
+
+    transport.emit(jsonEncode(['CLOSED', 'refused', 'blocked: no']));
+    await flush();
+    pool.sendClose(request);
+    pool.unregister('refused');
+    await flush();
+
+    expect(transport.sent, hasLength(1));
+    expect(pool.connections.single.stats.activeRequests, 0);
+  });
+
   test('retired wire ids swallow late relay frames', () async {
     final events = <Nip01Event>[];
     final eoses = <String>[];

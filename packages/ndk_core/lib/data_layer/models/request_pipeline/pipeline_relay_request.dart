@@ -22,8 +22,9 @@ class PipelineRelayRequest {
   final void Function(String? message, String relayUrl) onClosed;
   final void Function(Object? error, String relayUrl) onError;
 
-  /// True once the relay ended this subscription, so local teardown must not
-  /// send a redundant CLOSE.
+  /// True once nothing more is expected from the relay: it closed the request,
+  /// it answered a query in full and was sent a CLOSE, or its connection is
+  /// gone. Local teardown must not send another CLOSE.
   bool endedByRelay = false;
 
   /// Number of auth-required CLOSED retries already attempted.
