@@ -197,7 +197,7 @@ class RequestPipeline {
             if (terminated) return;
             if (output is PlanProduced) {
               if (!plans.isClosed) plans.add(output.plan);
-              collector.addPlan(output.plan);
+              collector.addPlan(output.plan, replan: output.replan);
               return;
             }
             if (output is PlanNotProduced) {

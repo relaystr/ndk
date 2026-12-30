@@ -110,6 +110,8 @@ void main() {
             requestId: 'r1',
             fromPlanVersion: 'r1:v1:initial',
             reason: 'relay error',
+            subrequestIndex: 1,
+            relayUrl: 'wss://d',
           ),
           trace: trace,
         ),

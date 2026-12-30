@@ -12,8 +12,9 @@ sealed class CollectorInput {
 
 class AddPlanInput extends CollectorInput {
   final ExecutionPlan plan;
+  final ReplanRequest? replan;
 
-  const AddPlanInput(this.plan);
+  const AddPlanInput(this.plan, {this.replan});
 }
 
 class CoordinatorResultInput extends CollectorInput {

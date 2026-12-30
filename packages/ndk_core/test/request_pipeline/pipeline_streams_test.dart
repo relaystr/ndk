@@ -65,7 +65,10 @@ class _FollowUpPolicy extends RoutingPolicy {
       if (input is InitialPlanningInput) {
         yield PlanProduced(_plan('r1:v1:initial', followUp: false));
       } else if (input is ReplanPlanningInput) {
-        yield PlanProduced(_plan('r1:v2:followup', followUp: true));
+        yield PlanProduced(
+          _plan('r1:v2:followup', followUp: true),
+          replan: input.replan,
+        );
       }
     }
   }
