@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
 import 'package:ndk_core/shared/nips/nip01/helpers.dart';
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
@@ -155,17 +156,41 @@ class ContactList {
     );
   }
 
+  static const _listEquality = ListEquality<String>();
+
+  /// Whether [other] is the same version of the same list: same [pubKey],
+  /// [createdAt], [contacts] with their relays and petnames, [followedTags],
+  /// [followedCommunities] and [followedEvents].
+  ///
+  /// A missing relay or petname is equal to an empty one, [toEvent] publishes
+  /// both the same way. [sources] and [loadedTimestamp] are ignored, they tell
+  /// how the list was fetched.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ContactList &&
           runtimeType == other.runtimeType &&
           pubKey == other.pubKey &&
-          contacts == other.contacts &&
-          followedTags == other.followedTags &&
-          followedCommunities == other.followedCommunities &&
-          followedEvents == other.followedEvents;
+          createdAt == other.createdAt &&
+          _listEquality.equals(contacts, other.contacts) &&
+          _equalsPerContact(contactRelays, other.contactRelays) &&
+          _equalsPerContact(petnames, other.petnames) &&
+          _listEquality.equals(followedTags, other.followedTags) &&
+          _listEquality.equals(
+            followedCommunities,
+            other.followedCommunities,
+          ) &&
+          _listEquality.equals(followedEvents, other.followedEvents);
 
   @override
   int get hashCode => pubKey.hashCode;
+
+  bool _equalsPerContact(List<String> a, List<String> b) {
+    for (var i = 0; i < contacts.length; i++) {
+      if ((a.elementAtOrNull(i) ?? '') != (b.elementAtOrNull(i) ?? '')) {
+        return false;
+      }
+    }
+    return true;
+  }
 }
