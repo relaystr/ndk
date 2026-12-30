@@ -74,24 +74,23 @@ void main() {
           ),
         ),
       );
-      await tester.enterText(
-        find.byType(TextField).first,
-        Nip19.encodePubKey(network.bob.publicKey),
-      );
-      await tap(find.text('Load'));
-      await until(find.text('hello from bob'));
-      await until(find.text('Bob'));
-      expect(find.textContaining('Tagged: '), findsNothing);
-
-      await tap(find.text('Mentions'));
+      expect(find.byType(TextField), findsNothing);
       await tap(find.text('Load'));
       await until(find.text('hello bob'));
       await until(find.text('Tagged: Bob'));
       expect(find.textContaining('reaches the inboxes of'), findsNothing);
 
-      await tap(find.text('Posts'));
+      await tap(find.text('Root posts'));
+      expect(find.text('hello bob'), findsNothing);
+      expect(find.text('Showing 0 of 1 loaded posts.'), findsOneWidget);
+      await tap(find.text('All'));
+      expect(find.text('hello bob'), findsOneWidget);
+
+      await tap(find.text('Follows feed'));
       await tap(find.text('Load'));
       await until(find.text('hello from bob'));
+      await until(find.text('Bob'));
+      expect(find.textContaining('Tagged: '), findsNothing);
       await tap(find.text('Respond'));
       await until(find.text('A reply reaches the inboxes of'));
       await until(
@@ -113,6 +112,10 @@ void main() {
       await until(
         find.text('accepted by ${shortRelay(network.bobsInbox.url)}'),
       );
+
+      appNdk.accounts.logout();
+      await until(find.text('Log in'));
+      expect(find.text('Show relays'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
       await appNdk.destroy();

@@ -11,6 +11,9 @@ const _bothWays = ReadWriteMarker.readWrite;
 class MockNetwork {
   final alice = Bip340.generatePrivateKey();
   final bob = Bip340.generatePrivateKey();
+  late final Map<String, Nip01Event> followLists = {
+    alice.publicKey: follows([bob.publicKey]),
+  };
   final alicesOutbox = MockRelay(name: 'alices outbox');
   final bobsOutbox = MockRelay(name: 'bobs outbox');
   final bobsInbox = MockRelay(name: 'bobs inbox');
@@ -44,11 +47,24 @@ class MockNetwork {
     return event.copyWith(sig: Bip340.sign(event.id, key.privateKey!));
   }
 
+  Nip01Event follows(List<String> pubkeys) => _signed(
+    alice,
+    '',
+    1700000000,
+    kind: 3,
+    tags: [
+      for (final pubkey in pubkeys) ['p', pubkey],
+    ],
+  );
+
   Nip65 _list(KeyPair key, Map<String, ReadWriteMarker> relays) =>
       Nip65(pubKey: key.publicKey, relays: relays, createdAt: 1700000000);
 
   Future<void> start() async {
-    await alicesOutbox.startServer();
+    await alicesOutbox.startServer(
+      textNotes: {alice: mention},
+      contactLists: followLists,
+    );
     await bobsOutbox.startServer(
       textNotes: {bob: bobsNote},
       metadatas: {

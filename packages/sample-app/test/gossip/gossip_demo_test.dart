@@ -115,6 +115,74 @@ void main() {
       expect(audience.tagged, isEmpty);
     });
 
+    test('shows root posts or replies only', () async {
+      final demo = demoOf();
+      final bob = network.bob.publicKey;
+
+      await demo.read(GossipDemoRead.mentions, bob);
+      final loaded = demo.result!.events;
+      expect(demo.shownPosts, loaded);
+      expect(loaded.map((post) => post.id), [network.mention.id]);
+
+      demo.filter = GossipDemoFilter.roots;
+      expect(demo.shownPosts, isEmpty);
+      demo.filter = GossipDemoFilter.replies;
+      expect(demo.shownPosts, loaded);
+
+      await demo.read(GossipDemoRead.posts, bob);
+      expect(demo.result!.events, hasLength(1));
+      expect(demo.shownPosts, isEmpty);
+      demo.filter = GossipDemoFilter.roots;
+      expect(demo.shownPosts.single.id, network.bobsNote.id);
+
+      await demo.readReplies(network.bobsNote);
+      expect(demo.filter, GossipDemoFilter.all);
+    });
+
+    test('a quoted or mentioned post does not make a reply', () {
+      final demo = demoOf();
+      Nip01Event post(List<List<String>> tags) => Nip01Event(
+        pubKey: network.alice.publicKey,
+        kind: 1,
+        tags: tags,
+        content: '',
+      );
+      final id = network.bobsNote.id;
+
+      expect(
+        demo.isReply(
+          post([
+            ['q', id],
+          ]),
+        ),
+        isFalse,
+      );
+      expect(
+        demo.isReply(
+          post([
+            ['e', id, '', 'mention'],
+          ]),
+        ),
+        isFalse,
+      );
+      expect(
+        demo.isReply(
+          post([
+            ['e', id, '', 'root'],
+          ]),
+        ),
+        isTrue,
+      );
+      expect(
+        demo.isReply(
+          post([
+            ['e', id],
+          ]),
+        ),
+        isTrue,
+      );
+    });
+
     test('names the same people as the routing', () async {
       final demo = demoOf(network.alicesAccount);
       await demo.read(GossipDemoRead.posts, network.bob.publicKey);
@@ -162,6 +230,23 @@ void main() {
       await demo.preview(GossipDemoAction.reply, 'hi');
       expect(targets(), contains(suggested));
       expect(demo.delivery!.recipients[carol]!.isReached, isFalse);
+    });
+
+    test('reads from everybody followed', () async {
+      final many = [
+        for (var i = 0; i < 400; i++) i.toRadixString(16).padLeft(64, '0'),
+      ];
+      final alice = network.alice;
+      network.followLists[alice.publicKey] = network.follows([
+        ...many,
+        network.bob.publicKey,
+      ]);
+      final demo = demoOf();
+
+      await demo.read(GossipDemoRead.follows, alice.publicKey);
+
+      expect(demo.result!.people, {...many, network.bob.publicKey});
+      expect(demo.result!.events.single.id, network.bobsNote.id);
     });
 
     test('says when nobody is followed', () async {
@@ -223,15 +308,10 @@ void main() {
     });
   });
 
-  test('takes people and events from what is pasted', () {
+  test('takes events from what is pasted', () {
     final pubkey = Bip340.generatePrivateKey().publicKey;
     final npub = Nip19.encodePubKey(pubkey);
 
-    expect(parsePerson(' nostr:$npub '), pubkey);
-    expect(parsePerson(pubkey), pubkey);
-    expect(parsePerson(Nip19.encodePrivateKey(pubkey)), isNull);
-    expect(parsePerson('npub1nonsense'), isNull);
-    expect(parsePerson(''), isNull);
     expect(parseEventReference(Nip19.encodeNoteId(pubkey))?.$1, pubkey);
     expect(parseEventReference(Nip19.encodePrivateKey(pubkey)), isNull);
     expect(parseEventReference(npub), isNull);

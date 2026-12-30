@@ -25,21 +25,16 @@ class GossipPage extends StatefulWidget {
 
 class _GossipPageState extends State<GossipPage>
     with SingleTickerProviderStateMixin {
-  static const _examplePerson =
-      'npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6';
-
   late final Accounts _accounts = widget.ndkFlutter.ndk.accounts;
   late final GossipDemo _demo;
   late final TabController _tabs;
   late final StreamSubscription<Account?> _accountChanges;
-  late final TextEditingController _person;
   final _reference = TextEditingController();
   final _content = TextEditingController(text: 'Hello from the NDK demo');
   final _reaction = TextEditingController(text: '🤙');
 
   GossipDemoRead _what = GossipDemoRead.posts;
   GossipDemoAction _action = GossipDemoAction.reply;
-  String? _personError;
   String? _referenceError;
   bool _isLoadingReference = false;
   bool _isPlanning = false;
@@ -55,11 +50,6 @@ class _GossipPageState extends State<GossipPage>
           account: account,
         );
     _tabs = TabController(length: 2, vsync: this);
-    _person = TextEditingController(
-      text: account == null
-          ? _examplePerson
-          : Nip19.encodePubKey(account.pubkey),
-    );
     _accountChanges = _accounts.authStateChanges.listen(
       (account) => _demo.account = account,
     );
@@ -70,7 +60,6 @@ class _GossipPageState extends State<GossipPage>
     _accountChanges.cancel();
     _tabs.dispose();
     _demo.dispose();
-    _person.dispose();
     _reference.dispose();
     _content.dispose();
     _reaction.dispose();
@@ -83,10 +72,7 @@ class _GossipPageState extends State<GossipPage>
   bool get _needsTarget => _action != GossipDemoAction.note;
 
   void _read() {
-    final pubkey = parsePerson(_person.text);
-    setState(() {
-      _personError = pubkey == null ? 'Enter an npub or nprofile' : null;
-    });
+    final pubkey = _demo.account?.pubkey;
     if (pubkey != null) unawaited(_demo.read(_what, pubkey));
   }
 
@@ -196,23 +182,22 @@ class _GossipPageState extends State<GossipPage>
   List<Widget> _readTab(BuildContext context) {
     final result = _demo.result;
     final relayList = _demo.relayList;
+    final shown = _demo.shownPosts;
+    if (_demo.account == null) {
+      return _loginPrompt(
+        'Log in to read your posts, mentions and the posts of the people you '
+        'follow. A public key is enough.',
+      );
+    }
     return [
-      TextField(
-        controller: _person,
-        decoration: InputDecoration(
-          labelText: 'Person',
-          hintText: 'npub1…',
-          errorText: _personError,
-          border: const OutlineInputBorder(),
-        ),
-        onSubmitted: (_) => _read(),
-      ),
-      const SizedBox(height: 12),
       SegmentedButton<GossipDemoRead>(
         showSelectedIcon: false,
         segments: const [
           ButtonSegment(value: GossipDemoRead.posts, label: Text('Posts')),
-          ButtonSegment(value: GossipDemoRead.follows, label: Text('Follows')),
+          ButtonSegment(
+            value: GossipDemoRead.follows,
+            label: Text('Follows feed'),
+          ),
           ButtonSegment(
             value: GossipDemoRead.mentions,
             label: Text('Mentions'),
@@ -223,12 +208,28 @@ class _GossipPageState extends State<GossipPage>
             setState(() => _what = selected.single),
       ),
       _explanation(switch (_what) {
-        GossipDemoRead.posts => 'Read from the outboxes of this person.',
+        GossipDemoRead.posts => 'Read from your outboxes.',
         GossipDemoRead.follows =>
-          'Read from the outboxes of everybody they follow, up to '
-              '${GossipDemo.maxFollows} people.',
-        GossipDemoRead.mentions => 'Read from the inboxes of this person.',
+          'Read from the outboxes of everybody you follow.',
+        GossipDemoRead.mentions => 'Read from your inboxes.',
       }),
+      const SizedBox(height: 12),
+      SegmentedButton<GossipDemoFilter>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: GossipDemoFilter.all, label: Text('All')),
+          ButtonSegment(
+            value: GossipDemoFilter.roots,
+            label: Text('Root posts'),
+          ),
+          ButtonSegment(
+            value: GossipDemoFilter.replies,
+            label: Text('Replies'),
+          ),
+        ],
+        selected: {_demo.filter},
+        onSelectionChanged: (selected) => _demo.filter = selected.single,
+      ),
       const SizedBox(height: 16),
       DropdownButtonFormField<GossipDemoRouting>(
         initialValue: _demo.routing,
@@ -270,7 +271,11 @@ class _GossipPageState extends State<GossipPage>
           nameOf: _demo.nameOf,
         ),
         const SizedBox(height: 8),
-        for (final event in result.events.take(GossipDemo.maxPosts))
+        if (shown.length < result.events.length)
+          _explanation(
+            'Showing ${shown.length} of ${result.events.length} loaded posts.',
+          ),
+        for (final event in shown)
           GossipNote(
             key: ValueKey(event.id),
             event: event,
@@ -303,22 +308,10 @@ class _GossipPageState extends State<GossipPage>
         !_isPlanning &&
         !_demo.isPublishing;
     if (_demo.account == null) {
-      return [
-        const Text(
-          'Log in to see where a reply or reaction of yours would go. '
-          'A public key is enough to look, publishing needs a signer.',
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: () => showNLoginPopup(
-            context: context,
-            ndkFlutter: widget.ndkFlutter,
-            onLoggedIn: () {},
-          ),
-          icon: const Icon(Icons.login),
-          label: const Text('Log in'),
-        ),
-      ];
+      return _loginPrompt(
+        'Log in to see where a reply or reaction of yours would go. '
+        'A public key is enough to look, publishing needs a signer.',
+      );
     }
     return [
       SegmentedButton<GossipDemoAction>(
@@ -455,6 +448,23 @@ class _GossipPageState extends State<GossipPage>
         ),
     ];
   }
+
+  List<Widget> _loginPrompt(String reason) => [
+    Text(reason),
+    const SizedBox(height: 12),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton.icon(
+        onPressed: () => showNLoginPopup(
+          context: context,
+          ndkFlutter: widget.ndkFlutter,
+          onLoggedIn: () {},
+        ),
+        icon: const Icon(Icons.login),
+        label: const Text('Log in'),
+      ),
+    ),
+  ];
 
   Widget _explanation(String text) => Padding(
     padding: const EdgeInsets.only(top: 8),

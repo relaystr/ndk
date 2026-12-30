@@ -22,8 +22,11 @@ enum GossipDemoRouting {
   bootstrapOnly,
 }
 
-/// What is asked about the person entered.
+/// What is read.
 enum GossipDemoRead { follows, posts, mentions }
+
+/// Which of the loaded posts are shown.
+enum GossipDemoFilter { all, roots, replies }
 
 /// What is published.
 enum GossipDemoAction { reply, reaction, note }
@@ -103,8 +106,6 @@ class GossipDemo extends ChangeNotifier {
     _open();
   }
 
-  static const maxFollows = 150;
-
   static const _maxNameLength = 40;
 
   /// how many inboxes of each person an event is sent to
@@ -129,6 +130,7 @@ class GossipDemo extends ChangeNotifier {
   late Gossip _gossip;
   Account? _account;
   GossipDemoRouting _routing = GossipDemoRouting.dynamic;
+  GossipDemoFilter _filter = GossipDemoFilter.all;
   bool _useSuggestedRelays = false;
   bool _disposed = false;
 
@@ -143,6 +145,31 @@ class GossipDemo extends ChangeNotifier {
   Account? get account => _account;
   GossipDemoRouting get routing => _routing;
 
+  GossipDemoFilter get filter => _filter;
+
+  set filter(GossipDemoFilter value) {
+    if (value == _filter) return;
+    _filter = value;
+    _nameShownPosts();
+    _notify();
+  }
+
+  /// The loaded posts that pass the [filter], newest first, at most [maxPosts].
+  List<Nip01Event> get shownPosts => [
+    ...?result?.events
+        .where(
+          (post) => switch (_filter) {
+            GossipDemoFilter.all => true,
+            GossipDemoFilter.roots => !isReply(post),
+            GossipDemoFilter.replies => isReply(post),
+          },
+        )
+        .take(maxPosts),
+  ];
+
+  /// Whether [post] answers another one. Quoting or mentioning one is no reply.
+  bool isReply(Nip01Event post) => audienceOf(post).rootId != null;
+
   /// Whether to publish to relays that tags suggest, for people without a relay
   /// list.
   bool get useSuggestedRelays => _useSuggestedRelays;
@@ -150,7 +177,7 @@ class GossipDemo extends ChangeNotifier {
   /// the latest request
   GossipReadResult? result;
 
-  /// the relays declared by the last person entered
+  /// the relays declared by the person last read for
   UserRelayList? relayList;
 
   /// the event to reply or react to
@@ -188,6 +215,13 @@ class GossipDemo extends ChangeNotifier {
 
   /// The inboxes [pubkey] declared, null while they are not known.
   List<String>? inboxesOf(String pubkey) => _inboxes[pubkey];
+
+  void _nameShownPosts() => _wantProfiles({
+    for (final post in shownPosts) ...[
+      post.pubKey,
+      ...taggedIn(post).take(_maxTaggedProfiles),
+    ],
+  });
 
   /// Looks in the cache for who started the thread of [post], as NDK does.
   Future<void> _findRootAuthor(Nip01Event post) async {
@@ -317,9 +351,9 @@ class GossipDemo extends ChangeNotifier {
   /// Runs one of the reads for [pubkey].
   Future<void> read(GossipDemoRead what, String pubkey) async {
     final run = _begin(switch (what) {
-      GossipDemoRead.follows => 'Latest posts of the people followed',
-      GossipDemoRead.posts => 'Posts',
-      GossipDemoRead.mentions => 'Posts that mention this person',
+      GossipDemoRead.follows => 'Latest posts of the people you follow',
+      GossipDemoRead.posts => 'Your posts',
+      GossipDemoRead.mentions => 'Posts that mention you',
     });
     await _run(run, () async {
       final list = await _ndk.userRelayLists.getSingleUserRelayList(pubkey);
@@ -335,8 +369,8 @@ class GossipDemo extends ChangeNotifier {
         );
       }
       final contacts = await _ndk.follows.getContactList(pubkey);
-      final follows = contacts?.contacts.take(maxFollows).toList() ?? const [];
-      if (follows.isEmpty) throw 'No follow list found for this person.';
+      final follows = contacts?.contacts.toList() ?? const [];
+      if (follows.isEmpty) throw 'No follow list found.';
       return Filter(
         kinds: const [Nip01Event.kTextNodeKind],
         authors: follows,
@@ -346,14 +380,17 @@ class GossipDemo extends ChangeNotifier {
   }
 
   /// Looks for replies to [note] in the inboxes of its author.
-  Future<void> readReplies(Nip01Event note) => _run(
-    _begin('Replies to a post'),
-    () async => Filter(
-      kinds: const [Nip01Event.kTextNodeKind],
-      eTags: [note.id],
-      limit: 50,
-    ),
-  );
+  Future<void> readReplies(Nip01Event note) {
+    if (_filter == GossipDemoFilter.roots) _filter = GossipDemoFilter.all;
+    return _run(
+      _begin('Replies to a post'),
+      () async => Filter(
+        kinds: const [Nip01Event.kTextNodeKind],
+        eTags: [note.id],
+        limit: 50,
+      ),
+    );
+  }
 
   GossipReadResult _begin(String title) {
     final run = result = GossipReadResult(title);
@@ -400,14 +437,10 @@ class GossipDemo extends ChangeNotifier {
       await for (final event in response.stream) {
         run.events = [...run.events, event]
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        if (run.events.length <= maxPosts) {
-          _wantProfiles([
-            event.pubKey,
-            ...taggedIn(event).take(_maxTaggedProfiles),
-          ]);
-        }
+        if (run.events.length <= maxPosts && _isCurrent(run)) _nameShownPosts();
         _changed(run);
       }
+      if (_isCurrent(run)) _nameShownPosts();
       run.outcomes = await response.relayOutcomesDone;
       final unlisted = <String>{};
       for (final pubkey in run.people) {
@@ -593,21 +626,6 @@ final _hexId = RegExp(r'^[0-9a-f]{64}$');
 String _withoutScheme(String text) {
   final trimmed = text.trim();
   return trimmed.startsWith('nostr:') ? trimmed.substring(6) : trimmed;
-}
-
-/// The public key in an npub, nprofile or hex string.
-String? parsePerson(String text) {
-  final value = _withoutScheme(text);
-  try {
-    final pubkey = value.startsWith('nprofile1')
-        ? Nip19.decodeNprofile(value).pubkey
-        : value.startsWith('npub1')
-        ? Nip19.decode(value)
-        : value.toLowerCase();
-    return _hexId.hasMatch(pubkey) ? pubkey : null;
-  } catch (_) {
-    return null;
-  }
 }
 
 /// The event id and relay hints in a note, nevent or hex string.
