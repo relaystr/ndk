@@ -135,6 +135,19 @@ class BroadcastSender {
     );
   }
 
+  /// Where [event] would be sent now if no relays were named, without sending
+  /// it. Null without a pipeline or when routing has no answer.
+  Future<BroadcastPlan?> plan(
+    Nip01Event event, {
+    AuthPolicy? auth,
+    Iterable<Nip01Event> relatedEvents = const [],
+  }) async => _pipeline?.plan(
+    event: event,
+    timeout: _timeout,
+    auth: auth,
+    relatedEvents: relatedEvents,
+  );
+
   NdkBroadcastResponse _track(NdkBroadcastResponse response) {
     final eventId = response.publishEvent.id;
     _pipelineBroadcasts.update(
@@ -151,10 +164,7 @@ class BroadcastSender {
       }
     }
 
-    response.broadcastDoneFuture.then(
-      (_) => untrack(),
-      onError: (_, _) => untrack(),
-    );
+    response.deliveryDone.whenComplete(untrack).ignore();
     return response;
   }
 }

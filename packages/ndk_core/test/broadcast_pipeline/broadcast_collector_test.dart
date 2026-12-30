@@ -156,8 +156,8 @@ void main() {
     final subject = collector()..planProduced(plan([_a, _b]));
     subject
       ..resolve(_a, _accepted)
-      ..expire()
-      ..expire();
+      ..end()
+      ..end();
     expect((await subject.done).map((r) => (r.okReceived, r.msg)), [
       (true, ''),
       (false, 'timed out waiting for the relay'),

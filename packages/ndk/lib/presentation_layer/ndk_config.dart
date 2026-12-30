@@ -198,6 +198,16 @@ class NdkConfig {
   @experimental
   BroadcastRoutingPolicy? broadcastRoutingPolicy;
 
+  /// Persists broadcasts that name no relays once their relays are chosen, and
+  /// retries them until every relay has the event, as is always done for named
+  /// relays. For a while it also looks for the inboxes of recipients that had
+  /// none.
+  ///
+  /// Off by default. Requires [useBroadcastPipeline]. A single broadcast can opt
+  /// out with `retryDelivery: false`.
+  @experimental
+  bool retryRoutedBroadcasts;
+
   /// Development aid, off by default. Flutter apps can pass `kDebugMode`.
   ///
   /// When enabled:
@@ -255,6 +265,7 @@ class NdkConfig {
     this.requestRoutingPolicy,
     this.useBroadcastPipeline = false,
     this.broadcastRoutingPolicy,
+    this.retryRoutedBroadcasts = false,
     this.debugMode = false,
   });
 }

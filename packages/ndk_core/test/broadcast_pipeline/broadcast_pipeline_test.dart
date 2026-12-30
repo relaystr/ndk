@@ -140,6 +140,38 @@ void main() {
     author = _account();
   });
 
+  test('planning alone sends nothing', () async {
+    start();
+    final plan = await pipeline.plan(
+      event: note(),
+      timeout: const Duration(seconds: 1),
+    );
+    expect(plan?.targets.keys, [_a, _b]);
+    expect(relays.sockets, isEmpty);
+    pipeline.dispose();
+    expect(
+      await pipeline.plan(event: note(), timeout: const Duration(seconds: 1)),
+      isNull,
+    );
+  });
+
+  test('planning alone has no answer when the policy has none', () async {
+    for (final policy in [
+      _Policy((_) => const Stream.empty()),
+      _Policy((inputs) => inputs.map((_) => throw StateError('broken'))),
+      _Policy((_) => StreamController<BroadcastPlanningOutput>().stream),
+    ]) {
+      start(policy: policy);
+      expect(
+        await pipeline.plan(
+          event: note(),
+          timeout: const Duration(milliseconds: 50),
+        ),
+        isNull,
+      );
+    }
+  });
+
   group('direct publishing', () {
     test('signs once and sends to every configured relay', () async {
       start();

@@ -80,13 +80,16 @@ class BroadcastPipeline {
       try {
         signed = await _sign(event, signer);
       } catch (e, stackTrace) {
-        collector.fail(e, stackTrace);
+        collector
+          ..fail(e, stackTrace)
+          ..end();
         return;
       }
       if (_disposed) {
-        collector.expire();
+        collector.end();
         return;
       }
+      collector.eventSigned(signed);
       final run = _BroadcastRun(
         pipeline: this,
         broadcast: BroadcastDescriptor(
@@ -109,7 +112,47 @@ class BroadcastPipeline {
       publishEvent: event,
       broadcastDoneStream: collector.updates,
       broadcastDoneFuture: collector.done,
+      deliveryUpdates: collector.deliveryUpdates,
+      deliveryDone: collector.deliveryDone,
     );
+  }
+
+  /// Where [event] would be sent now, without sending it. Null when routing has
+  /// no answer within [timeout].
+  Future<BroadcastPlan?> plan({
+    required Nip01Event event,
+    required Duration timeout,
+    AuthPolicy? auth,
+    Iterable<Nip01Event> relatedEvents = const [],
+  }) async {
+    if (_disposed) return null;
+    final input = InitialBroadcastPlanningInput(
+      broadcast: BroadcastDescriptor(
+        broadcastId: '${event.id}:${++_sequence}',
+        event: event,
+        auth: auth,
+        timeout: timeout,
+        relatedEvents: relatedEvents,
+      ),
+      trace: RequestTrace(),
+    );
+    try {
+      final output = await routingPolicy
+          .route(Stream.value(input))
+          .first
+          .timeout(timeout);
+      return switch (output) {
+        BroadcastPlanProduced(:final plan) => plan,
+        BroadcastPlanNotProduced() => null,
+      };
+    } catch (error, stackTrace) {
+      Logger.log.w(
+        () => 'could not plan a broadcast',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
   }
 
   static Future<Nip01Event> _sign(Nip01Event event, EventSigner? signer) async {
@@ -186,7 +229,7 @@ class _BroadcastRun {
     _ended = true;
     _deadline.cancel();
     _coordinator.stop();
-    collector.expire();
+    collector.end();
     pipeline._runs.remove(this);
     _planningInputs.close().ignore();
     _planning?.cancel().ignore();

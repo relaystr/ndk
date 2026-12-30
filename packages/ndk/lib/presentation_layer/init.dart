@@ -107,6 +107,10 @@ class Initialization {
 
   final Map<AttachableGossipContext, GossipServices> _attachedGossip = {};
 
+  late final Set<String> _ignoredRelays = cleanRelayUrls(
+    _ndkConfig.ignoreRelays,
+  ).toSet();
+
   /// state obj
 
   /// use cases
@@ -302,6 +306,7 @@ class Initialization {
       eventDeliveryStore: _ndkConfig.cache,
       broadcastSender: broadcastSender,
       accounts: accounts,
+      isRelayPermitted: _isRelayPermitted,
     );
     broadcast = Broadcast(
       broadcastSender: broadcastSender,
@@ -309,6 +314,7 @@ class Initialization {
       eventStore: _ndkConfig.cache,
       eventDeliveryStore: _ndkConfig.cache,
       pendingDelivery: pendingBroadcastDelivery,
+      retryRoutedBroadcasts: _ndkConfig.retryRoutedBroadcasts,
     );
     if (_ndkConfig.pendingDeliveryRetriesEnabled) {
       _startPendingDeliveryRetries();
@@ -522,8 +528,11 @@ class Initialization {
     }
   }
 
+  bool _isRelayPermitted(String relayUrl) =>
+      !_globalState.blockedRelays.contains(relayUrl) &&
+      !_ignoredRelays.contains(relayUrl);
+
   void _attachGossip() {
-    final ignoredRelays = cleanRelayUrls(_ndkConfig.ignoreRelays).toSet();
     final contexts = {
       if (_ndkConfig.requestRoutingPolicy case GossipRequestRoutingPolicy(
         :final AttachableGossipContext context,
@@ -540,9 +549,7 @@ class Initialization {
         relayListQuery: RequestsRelayListQuery(requests),
         knownEvents: EventStoreKnownEvents(_ndkConfig.cache),
         fallbackRelays: _ndkConfig.bootstrapRelays,
-        isAllowed: (relayUrl) =>
-            !_globalState.blockedRelays.contains(relayUrl) &&
-            !ignoredRelays.contains(relayUrl),
+        isAllowed: _isRelayPermitted,
         relayHealth: () => _pipelineRelayPool?.relayHealth ?? const {},
       );
       context.attach(services);

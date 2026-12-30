@@ -211,6 +211,39 @@ void main() {
         expect(indexer.requestedFilters, isEmpty);
       });
 
+      test('the response tells whom the event reached', () async {
+        carolsInbox.rejectFirstEventPublishes = 1;
+        final stranger = Bip340.generatePrivateKey().publicKey;
+        final note = await noteBy(
+          aliceKey,
+          tags: [
+            ['p', bobKey.publicKey],
+            ['p', carolKey.publicKey],
+            ['p', stranger],
+          ],
+        );
+        final response = ndk.broadcast.broadcast(nostrEvent: note);
+        final delivery = await response.deliveryDone;
+
+        expect(delivery?.origin, BroadcastPlanOrigin.gossip);
+        expect(delivery?.publication.accepted, 2);
+        expect(
+          delivery?.recipients.map(
+            (pubkey, coverage) => MapEntry(pubkey, coverage.accepted),
+          ),
+          {bobKey.publicKey: 2, carolKey.publicKey: 0, stranger: 0},
+        );
+        expect(delivery?.unresolvedRecipients, {stranger});
+      });
+
+      test('a named relay reports through pending delivery too', () async {
+        final response = ndk.broadcast.broadcast(
+          nostrEvent: await noteBy(aliceKey),
+          specificRelays: [bootstrap.url],
+        );
+        expect((await response.deliveryDone)?.publication.accepted, 1);
+      });
+
       test('a contact list goes to the outboxes only', () async {
         await ndk.broadcast
             .broadcast(
