@@ -6,6 +6,9 @@ abstract interface class PipelineFrameSink {
   /// request frame.
   bool handleFrame(RelayConnectionKey key, String raw);
 
+  /// Whether the relay accepted an AUTH on the current transport of [key].
+  bool isAuthenticated(RelayConnectionKey key);
+
   /// Invalidates auth state tied to the previous transport generation.
   void onTransportChanged(RelayConnectionKey key);
 }

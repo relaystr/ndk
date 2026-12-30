@@ -396,6 +396,7 @@ class PipelineRelayPool {
       if (failFast && connection.transportErrors > knownErrors) return false;
       try {
         await transport.ready.timeout(const Duration(milliseconds: 250));
+        if (transport.isOpen()) continue;
       } catch (_) {
         // ready is recreated on reconnect; the loop re-reads it each time.
       }
@@ -440,6 +441,8 @@ class PipelineRelayPool {
       ),
     );
     connection.stats.openRequestIds.add(request.wireId);
+    request.sent = true;
+    request.sentAuthenticated = _auth?.isAuthenticated(request.key) ?? false;
     _markSent(request);
     return true;
   }
@@ -673,7 +676,7 @@ class PipelineRelayPool {
       if (data is! List || data.length < 2 || data[1] is! String) return;
       final wireId = data[1] as String;
       final request = _requests[wireId];
-      if (request == null) return;
+      if (request == null || !request.sent) return;
 
       if (msg.type == NostrMessageRawType.eose) {
         if (request.closeOnEose) {
@@ -741,6 +744,13 @@ class PipelineRelayPool {
         failRequestsLeftBehind(key);
       }
     });
+  }
+
+  /// Whether the connection for [key] is down and may still come back. Its
+  /// requests are then replayed, or fail once it is given up on.
+  bool isReconnecting(RelayConnectionKey key) {
+    final connection = _connections[key];
+    return connection != null && !connection.isConnected;
   }
 
   /// Replays subscriptions that survived a transport replacement.

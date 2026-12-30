@@ -292,7 +292,7 @@ class PipelineCoordinator implements RequestCoordinator {
 
     if (message != null &&
         message.startsWith('auth-required') &&
-        binding.authRetries < 2) {
+        !binding.sentAuthenticated) {
       final account = auth.accountForAuth(binding.auth);
       if (account != null && account.signer.canSign()) {
         _emit(binding, CoordinatorResultKind.auth, message: message);
@@ -354,7 +354,6 @@ class PipelineCoordinator implements RequestCoordinator {
       filters: binding.filters,
       auth: binding.auth,
       closeOnEose: binding.closeOnEose,
-      authRetries: binding.authRetries + 1,
       onEvent: binding.onEvent,
       onEose: binding.onEose,
       onClosed: binding.onClosed,
@@ -390,6 +389,8 @@ class PipelineCoordinator implements RequestCoordinator {
     final failure = await pool.sendReq(retry);
     if (_cancelledRequests.contains(plan.requestId)) return;
     if (failure != null) {
+      // A connection that dropped meanwhile replays the request.
+      if (retry.sent || pool.isReconnecting(target)) return;
       _emitResult(
         requestId: plan.requestId,
         planVersion: plan.planVersion,

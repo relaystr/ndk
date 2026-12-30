@@ -176,6 +176,7 @@ class PipelineAuth implements PipelineFrameSink {
     }
   }
 
+  @override
   bool isAuthenticated(RelayConnectionKey key) =>
       _authenticated.contains(key) &&
       isCurrentGeneration(key, generationOf(key));
