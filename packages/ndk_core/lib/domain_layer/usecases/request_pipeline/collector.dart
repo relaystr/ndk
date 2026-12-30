@@ -38,11 +38,13 @@ enum _SlotState { pending, accounted }
 
 class _PlanObligation {
   final ExecutionPlan plan;
+  final int depth;
   final Map<int, _SlotState> slots = <int, _SlotState>{};
-  bool hasNonComplete = false;
-  bool followUpRequested = false;
+  final Set<int> requestedFollowUps = {};
+  final Set<int> openFollowUps = {};
+  bool failedForGood = false;
 
-  _PlanObligation(this.plan) {
+  _PlanObligation(this.plan, {required this.depth}) {
     for (final s in plan.subrequests) {
       slots[s.index] = _SlotState.pending;
     }
@@ -50,6 +52,12 @@ class _PlanObligation {
 
   bool get allAccounted =>
       slots.isNotEmpty && slots.values.every((s) => s == _SlotState.accounted);
+
+  bool get hasNonComplete => failedForGood || openFollowUps.isNotEmpty;
+
+  void followUpEnded(int? subrequestIndex) => subrequestIndex == null
+      ? openFollowUps.clear()
+      : openFollowUps.remove(subrequestIndex);
 
   bool get isEmptyPlan => plan.expectedSubrequestCount == 0;
 
@@ -68,6 +76,9 @@ class Collector {
   final RequestDescriptor request;
   final RequestTrace trace;
   final HookRunner hookRunner;
+
+  /// How many plans may follow one another, each to make up for a failure of
+  /// the one before. Failures beyond that are accepted.
   final int maxReplanDepth;
 
   final StreamController<CollectorInput> _inputs =
@@ -81,7 +92,6 @@ class Collector {
   bool _terminalEmitted = false;
   bool _cancelRequested = false;
   bool _timeoutRequested = false;
-  int _replanDepth = 0;
 
   Collector({
     required this.request,
@@ -196,7 +206,9 @@ class Collector {
       return;
     }
 
-    _stack.add(_PlanObligation(plan));
+    _stack.add(
+      _PlanObligation(plan, depth: (_followedUpBy(plan)?.depth ?? -1) + 1),
+    );
     trace.add('collector', 'PlanAccepted', {
       'planVersion': plan.planVersion,
       'n': plan.expectedSubrequestCount,
@@ -276,9 +288,10 @@ class Collector {
     }
 
     if (!hookComplete) {
-      obligation.hasNonComplete = true;
       if (policy.requireFollowUpOnNonComplete) {
         yield* _stream(_followUpOutputs(obligation, hookOutcome, result));
+      } else {
+        obligation.failedForGood = true;
       }
     }
 
@@ -290,10 +303,10 @@ class Collector {
     final obligation = fromPlanVersion == null
         ? null
         : _findObligation(fromPlanVersion);
-    if (obligation == null || !obligation.followUpRequested) {
+    if (obligation == null || obligation.openFollowUps.isEmpty) {
       return const [];
     }
-    obligation.hasNonComplete = false;
+    obligation.followUpEnded(request.subrequestIndex);
     trace.add('collector', 'FollowUpNotProduced', {
       'planVersion': obligation.plan.planVersion,
       'reason': request.reason,
@@ -330,33 +343,47 @@ class Collector {
     return null;
   }
 
+  /// The obligation that [plan] makes up for. A follow-up that does not name it
+  /// belongs to the last one waiting for a follow-up.
+  _PlanObligation? _followedUpBy(ExecutionPlan plan) {
+    final followUpTo = plan.followUpTo;
+    if (followUpTo != null) {
+      return _findObligation(followUpTo.fromPlanVersion ?? '');
+    }
+    for (final obligation in _stack.reversed) {
+      if (obligation.plan.planVersion != plan.planVersion &&
+          obligation.openFollowUps.isNotEmpty) {
+        return obligation;
+      }
+    }
+    return null;
+  }
+
   List<CollectorOutput> _followUpOutputs(
     _PlanObligation obligation,
     HookOutcome outcome,
     CoordinatorResult result,
   ) {
-    // Avoid unbounded repeated follow-up requests for the same obligation.
-    if (obligation.followUpRequested) return const [];
-    obligation.followUpRequested = true;
+    // One follow-up request per failed subrequest, however often it fails.
+    if (!obligation.requestedFollowUps.add(result.subrequestIndex)) {
+      return const [];
+    }
 
-    if (_replanDepth >= maxReplanDepth) {
+    if (obligation.depth >= maxReplanDepth) {
       trace.add('collector', 'ReplanDepthExceeded', {
         'max': maxReplanDepth,
         'planVersion': obligation.plan.planVersion,
       });
-      return _terminalOutputs(
-        const TerminalEvent(
-          TerminalKind.failed,
-          message: 'replan depth exceeded',
-        ),
-      );
+      return const [];
     }
 
-    _replanDepth++;
+    obligation.openFollowUps.add(result.subrequestIndex);
     final req = ReplanRequest(
       requestId: request.requestId,
       fromPlanVersion: obligation.plan.planVersion,
       reason: outcome.reason ?? 'non-complete hook outcome',
+      subrequestIndex: result.subrequestIndex,
+      relayUrl: result.relayUrl,
       context: {
         'index': result.subrequestIndex,
         'n': result.subrequestTotal,
@@ -397,17 +424,14 @@ class Collector {
               '${top.accountedCount}/${top.plan.expectedSubrequestCount}',
         });
         _stack.removeLast();
-        // A successfully completed follow-up obligation resolves the pending
-        // non-complete state that caused it on the parent (stack-like).
-        if (_stack.isNotEmpty) {
-          final parent = _stack.last;
-          if (parent.followUpRequested && parent.hasNonComplete) {
-            trace.add('collector', 'FollowUpResolvedNonComplete', {
-              'parentPlanVersion': parent.plan.planVersion,
-              'resolvedByPlanVersion': top.plan.planVersion,
-            });
-            parent.hasNonComplete = false;
-          }
+        // A completed follow-up obligation resolves the failure that caused it.
+        final parent = _followedUpBy(top.plan);
+        if (parent != null) {
+          trace.add('collector', 'FollowUpResolvedNonComplete', {
+            'parentPlanVersion': parent.plan.planVersion,
+            'resolvedByPlanVersion': top.plan.planVersion,
+          });
+          parent.followUpEnded(top.plan.followUpTo?.subrequestIndex);
         }
         continue;
       }

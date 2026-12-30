@@ -236,15 +236,15 @@ class PipelineCoordinator implements RequestCoordinator {
       onEvent: (event, relayUrl) =>
           emit(CoordinatorResultKind.event, event: event),
       onEose: (relayUrl) {
-        _reportStatus(plan.requestId, sub.index, RelayRequestStatus.eose);
+        _reportStatus(plan, sub, RelayRequestStatus.eose);
         emit(CoordinatorResultKind.eose);
       },
       onClosed: (message, relayUrl) =>
           _onClosed(plan, sub, wireId, url, message),
       onError: (error, relayUrl) {
         _reportStatus(
-          plan.requestId,
-          sub.index,
+          plan,
+          sub,
           RelayRequestStatus.disconnected,
           message: '$error',
         );
@@ -293,12 +293,7 @@ class PipelineCoordinator implements RequestCoordinator {
       }
     }
 
-    _reportStatus(
-      plan.requestId,
-      sub.index,
-      RelayRequestStatus.closed,
-      message: message,
-    );
+    _reportStatus(plan, sub, RelayRequestStatus.closed, message: message);
     _emitResult(
       requestId: plan.requestId,
       planVersion: plan.planVersion,
@@ -462,18 +457,13 @@ class PipelineCoordinator implements RequestCoordinator {
   }
 
   void _reportStatus(
-    String requestId,
-    int index,
+    ExecutionPlan plan,
+    PlannedSubrequest sub,
     RelayRequestStatus status, {
     String? message,
   }) {
-    for (final slots in _active.values) {
-      final binding = slots[index];
-      if (binding != null && binding.requestId == requestId) {
-        _reportOutcome(binding, status, message: message);
-        return;
-      }
-    }
+    final binding = _active[plan.planVersion]?[sub.index];
+    if (binding != null) _reportOutcome(binding, status, message: message);
   }
 
   /// Keeps the NIP-01 id stable for the common one-relay case, and adds the

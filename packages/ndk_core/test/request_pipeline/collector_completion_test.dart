@@ -63,6 +63,7 @@ ExecutionPlan _plan({
   required String version,
   required int n,
   CompletionContract? contract,
+  ReplanRequest? followUpTo,
 }) {
   final subs = List.generate(
     n,
@@ -79,6 +80,7 @@ ExecutionPlan _plan({
     planVersion: version,
     requestId: reqId,
     subrequests: subs,
+    followUpTo: followUpTo,
     completionContract:
         contract ?? CompletionContract.queryDefault(expectedSubrequests: n),
   );
@@ -325,5 +327,56 @@ void main() {
     expect(h.delivered.single.provenance.source, 'wss://r1');
     expect(h.delivered.single.provenance.planVersion, 'v1');
     expect(h.delivered.single.provenance.subrequestIndex, 1);
+  });
+
+  test('every failed subrequest is followed up on its own', () async {
+    final h = _Harness(_query('q'));
+    addTearDown(h.close);
+    h.collector.addPlan(_plan(reqId: 'q', version: 'v1', n: 3));
+    h.collector.onCoordinatorResult(_err('q', 'v1', 1, 3));
+    h.collector.onCoordinatorResult(_err('q', 'v1', 2, 3));
+    h.collector.onCoordinatorResult(_err('q', 'v1', 2, 3));
+    h.collector.onCoordinatorResult(_eose('q', 'v1', 3, 3));
+    await h.flush();
+
+    expect(h.replans.map((r) => (r.subrequestIndex, r.relayUrl)), [
+      (1, 'wss://r1'),
+      (2, 'wss://r2'),
+    ]);
+
+    h.collector.addPlan(
+      _plan(reqId: 'q', version: 'v2', n: 1, followUpTo: h.replans.first),
+    );
+    h.collector.onCoordinatorResult(_eose('q', 'v2', 1, 1));
+    await h.flush();
+    expect(h.terminals, isEmpty);
+
+    h.collector.addPlan(
+      _plan(reqId: 'q', version: 'v3', n: 1, followUpTo: h.replans.last),
+    );
+    h.collector.onCoordinatorResult(_eose('q', 'v3', 1, 1));
+    await h.flush();
+    expect(h.terminals.map((t) => t.kind), [TerminalKind.completed]);
+  });
+
+  test('failures beyond the depth limit do not fail the request', () async {
+    final h = _Harness(_query('q'));
+    addTearDown(h.close);
+    h.collector.addPlan(_plan(reqId: 'q', version: 'v0', n: 1));
+    for (var depth = 0; depth <= h.collector.maxReplanDepth; depth++) {
+      h.collector.onCoordinatorResult(_err('q', 'v$depth', 1, 1));
+      await h.flush();
+      if (depth == h.collector.maxReplanDepth) break;
+      h.collector.addPlan(
+        _plan(
+          reqId: 'q',
+          version: 'v${depth + 1}',
+          n: 1,
+          followUpTo: h.replans.last,
+        ),
+      );
+    }
+    expect(h.replans, hasLength(h.collector.maxReplanDepth));
+    expect(h.terminals.map((t) => t.kind), [TerminalKind.completed]);
   });
 }
