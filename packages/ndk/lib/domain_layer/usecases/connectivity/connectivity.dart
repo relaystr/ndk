@@ -11,18 +11,21 @@ class Connectivy {
 
   Connectivy(this._relayManager, {this._pipelineRelayPool});
 
-  /// streams connectivity status of every connection \
+  /// every connection as it is right now, open or not \
   /// a relay can hold several, so group by [RelayConnectivity.url] if needed \
   /// the connections of the request and broadcast pipelines are included
+  List<RelayConnectivity> get connections => [
+    ..._relayManager.globalState.relays.values,
+    ...?_pipelineRelayPool?.connections,
+  ];
+
+  /// streams [connections] whenever one of them changes
   Stream<List<RelayConnectivity>> get relayConnectivityChanges {
     final pool = _pipelineRelayPool;
     if (pool == null) return _relayManager.relayConnectivityChanges;
 
     return Stream.multi((listener) {
-      void report(Object _) => listener.add([
-        ..._relayManager.globalState.relays.values,
-        ...pool.connections,
-      ]);
+      void report(Object _) => listener.add(connections);
       final subscriptions = [
         _relayManager.relayConnectivityChanges.listen(report),
         pool.connectedRelayUrlChanges.listen(report),

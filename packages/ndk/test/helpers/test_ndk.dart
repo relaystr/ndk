@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 
 /// Whether this test run sends requests and broadcasts through the pipelines
@@ -37,3 +38,29 @@ Ndk createTestNdkWithoutBootstrapRelays() => createTestNdk(
     bootstrapRelays: [],
   ),
 );
+
+/// The relays and identities [ndk] is connected as, on whichever path it runs.
+Set<RelayConnectionKey> connectionKeysOf(Ndk ndk) => {
+  for (final connection in ndk.connectivity.connections) connection.key,
+};
+
+/// Whether [ndk] has an open connection to the relay at [url].
+bool isConnectedTo(Ndk ndk, String url) => ndk.connectivity.connections.any(
+  (connection) => connection.url == url && connection.isConnected,
+);
+
+/// Caches the relay list of [pubKey] the way NDK does after fetching it: parsed
+/// for the engines and as an event for [Gossip].
+Future<void> cacheRelayList(
+  CacheManager cache,
+  String pubKey,
+  Map<String, ReadWriteMarker> relays,
+) async {
+  final nip65 = Nip65(
+    pubKey: pubKey,
+    relays: relays,
+    createdAt: Nip01Event.secondsSinceEpoch(),
+  );
+  await cache.saveUserRelayList(UserRelayList.fromNip65(nip65));
+  await cache.saveEvent(nip65.toEvent());
+}
