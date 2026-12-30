@@ -10,6 +10,7 @@ import '../../entities/connection_source.dart';
 import '../../entities/nip_01_event.dart';
 import '../../entities/nostr_message_raw.dart';
 import '../../entities/relay_connection_key.dart';
+import '../../entities/relay_connectivity.dart';
 import '../../entities/relay_health.dart';
 import '../../entities/relay_publish_outcome.dart';
 import '../../repositories/nostr_transport.dart';
@@ -76,6 +77,17 @@ class PipelineRelayPool {
     for (final connection in _connections.values)
       if (connection.isConnected) connection.key.url,
   };
+
+  /// Every connection of this pool, open or not. A relay can hold several, one
+  /// per identity.
+  List<RelayConnectivity> get connections => [
+    for (final connection in _connections.values)
+      RelayConnectivity(
+        key: connection.key,
+        relay: connection.relay,
+        relayTransport: connection.transport,
+      )..stats = connection.stats,
+  ];
 
   /// Emits [connectedRelayUrls] whenever a connection opens or goes away.
   Stream<Set<String>> get connectedRelayUrlChanges => _connectedRelays.stream;

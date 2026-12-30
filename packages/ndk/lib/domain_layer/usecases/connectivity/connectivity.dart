@@ -12,9 +12,26 @@ class Connectivy {
   Connectivy(this._relayManager, {this._pipelineRelayPool});
 
   /// streams connectivity status of every connection \
-  /// a relay can hold several, so group by [RelayConnectivity.url] if needed
-  Stream<List<RelayConnectivity>> get relayConnectivityChanges =>
-      _relayManager.relayConnectivityChanges;
+  /// a relay can hold several, so group by [RelayConnectivity.url] if needed \
+  /// the connections of the request and broadcast pipelines are included
+  Stream<List<RelayConnectivity>> get relayConnectivityChanges {
+    final pool = _pipelineRelayPool;
+    if (pool == null) return _relayManager.relayConnectivityChanges;
+
+    return Stream.multi((listener) {
+      void report(Object _) => listener.add([
+        ..._relayManager.globalState.relays.values,
+        ...pool.connections,
+      ]);
+      final subscriptions = [
+        _relayManager.relayConnectivityChanges.listen(report),
+        pool.connectedRelayUrlChanges.listen(report),
+      ];
+      listener.onCancel = () => Future.wait([
+        for (final subscription in subscriptions) subscription.cancel(),
+      ]);
+    }, isBroadcast: true);
+  }
 
   /// NIP-11 info of the relay at [url], fetched once and then cached \
   /// returns null when the relay does not provide it

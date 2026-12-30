@@ -67,6 +67,40 @@ void main() async {
       expect(pool.reconnects, 1);
     });
 
+    test('state updates include the pipeline connections', () async {
+      final pipelineNdk = Ndk(
+        NdkConfig(
+          eventVerifier: MockEventVerifier(),
+          cache: MemCacheManager(),
+          bootstrapRelays: [relay0.url],
+          useRequestPipeline: true,
+        ),
+      );
+      addTearDown(pipelineNdk.destroy);
+      final changes = pipelineNdk.connectivity.relayConnectivityChanges;
+
+      Future<void> reported({required bool connected}) => changes
+          .firstWhere(
+            (connections) => connections.any(
+              (connection) =>
+                  connection.url == relay1.url &&
+                  connection.isConnected == connected,
+            ),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final opened = reported(connected: true);
+      pipelineNdk.requests.subscription(
+        filter: Filter(kinds: [1]),
+        explicitRelays: [relay1.url],
+      );
+      await opened;
+
+      final dropped = reported(connected: false);
+      await relay1.stopServer();
+      await dropped;
+    });
+
     test('state updates are received', () async {
       final completer = Completer<List<RelayConnectivity>>();
 

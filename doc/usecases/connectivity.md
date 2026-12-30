@@ -7,9 +7,7 @@ icon: rss
 ## Example
 
 ```dart
-/// Stream<Map<String, RelayConnectivity>>
-/// key: relay url/identifier
-/// value: relay connectivity
+/// Stream<List<RelayConnectivity>>, one entry per connection
 ndkInstance.connectivity.relayConnectivityChanges;
 
 /// NIP-11 info of a relay, fetched on first call and then cached
@@ -49,7 +47,8 @@ Ndk uses exponential backoff to reconnect to relays.\
 The reconnect interval might be too long when the app is in the background and then resumed. \
 You can instantly reconnect using the `tryReconnect()` method, as shown in the example above.
 
-`relayConnectivityChanges` can be used to display connectivity status in the UI. 
+`relayConnectivityChanges` can be used to display connectivity status in the UI. \
+It covers the connections of the request and broadcast pipelines too, so with those enabled a relay can appear more than once: treat it as connected if any of its entries is.
 
 ### Migrating from `RelayConnectivity.relayInfo`
 
