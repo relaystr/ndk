@@ -87,7 +87,7 @@ ndk.broadcast.broadcastRepost(
 
 With the inbox/outbox model the event goes to your write relays and to the read
 relays of everyone in a `p` tag whose relay list is in the cache. `P` tags are
-not used for routing.
+not used for routing. [Gossip on the pipelines](#who-receives-what) goes further.
 
 - `mentions` takes hex public keys. Anything else throws an `ArgumentError`.
 - `relayHint` follows the same rules as for [reactions](#reactions). Only a
@@ -101,6 +101,52 @@ not used for routing.
 `UnreferenceableEventException` is thrown, and nothing is sent, when the event
 cannot be referred to correctly: a repost of an unsigned event, or a reply to a
 comment that names no valid root.
+
+## Who receives what
+
+With [gossip on the pipelines](/guides/enabling-gossip.md#gossip-on-the-pipelines-experimental)
+an event goes to your outboxes and to the inboxes of these people:
+
+| event | recipients |
+| --- | --- |
+| note without mentions | nobody else |
+| note with mentions | everybody mentioned |
+| reply | the authors of the note and of the thread root, and the participants tagged |
+| reaction | the author of the event reacted to, not the other participants |
+| repost, quote | the author of the event, and everybody mentioned |
+| comment | the authors of the root and of the parent, and everybody mentioned |
+| deletion | those of the deleted event, if it is known |
+| lists, profiles and other kinds | nobody else, unless `recipientsOf` names them |
+
+Only people the event tags, or who wrote an event it refers to, are recipients.
+Somebody who replied elsewhere in the thread is not. A relay that is on several of
+these lists receives one copy. If an inbox fails, the next one that person declared
+is tried.
+
+### Was it delivered?
+
+`broadcastDoneFuture` lists relays. `deliveryDone` also tells whom they serve:
+
+```dart
+final response = ndk.broadcast.broadcastReply(event: note, content: 'I agree');
+final delivery = await response.deliveryDone;
+
+if (delivery != null) {
+  print('on ${delivery.publication.accepted} of your relays');
+  for (final MapEntry(key: pubkey, value: inboxes)
+      in delivery.recipients.entries) {
+    print('$pubkey: on ${inboxes.accepted} of ${inboxes.targets} inboxes');
+  }
+  print('no known inbox: ${delivery.unresolvedRecipients}');
+}
+```
+
+`deliveryUpdates` is a stream of the same, to show progress. An accepted event is on
+the relay, which does not mean that the person has seen it.
+
+Both need `useBroadcastPipeline`. Without it, `deliveryDone` is `null` and
+`deliveryUpdates` is empty. They work without gossip too, but then there are no
+recipients to report.
 
 ## Relay authentication (NIP-42)
 
@@ -194,14 +240,40 @@ ndk.broadcast.broadcast(
 ```
 
 No delivery record is written for that event, so nothing retries it whatever the
-relays answer, and it never shows up in `loadPendingDeliveries()`. Only
-specific-relay broadcasts are ever enrolled, so a gossip broadcast is already
-never retried. The other `broadcast...()` methods on this page and
-`broadcastDeletion()` take the same parameter.
+relays answer, and it never shows up in `loadPendingDeliveries()`. The other
+`broadcast...()` methods on this page and `broadcastDeletion()` take the same
+parameter.
+
+By default only broadcasts to specific relays are enrolled, so a gossip broadcast is
+not retried unless you [turn that on](#retrying-gossip-broadcasts).
 
 To turn background retries off for the whole client instead, use
 `NdkConfig(pendingDeliveryRetriesEnabled: false)`. That one keeps persisting
 delivery state, it only stops replaying it.
+
+### Retrying gossip broadcasts
+
+With the broadcast pipeline, `retryRoutedBroadcasts` (experimental) also retries
+broadcasts that name no relays:
+
+```dart
+NdkConfig(
+  cache: cache,
+  eventVerifier: eventVerifier,
+  useBroadcastPipeline: true,
+  broadcastRoutingPolicy: gossip.broadcastRouting,
+  retryRoutedBroadcasts: true,
+);
+```
+
+Outboxes and inboxes that did not accept the event are tried again, also after a
+restart when the cache is persistent. Relays that already have it are skipped, and
+so are relays that were blocked in the meantime.
+
+- An event is stored for retry once its relays are chosen. If the app stops before
+  that, nothing is retried.
+- For recipients without a known inbox, NDK looks again after 1, 5 and 30 minutes.
+  This does not survive a restart.
 
 ## External signer retry behavior
 
