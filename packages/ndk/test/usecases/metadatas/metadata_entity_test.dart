@@ -296,6 +296,87 @@ void main() {
       expect(metadata.hashCode, 'testPubKey'.hashCode);
     });
 
+    group('malformed content', () {
+      final fields = <String, String? Function(Metadata)>{
+        'name': (m) => m.name,
+        'display_name': (m) => m.displayName,
+        'picture': (m) => m.picture,
+        'banner': (m) => m.banner,
+        'website': (m) => m.website,
+        'about': (m) => m.about,
+        'nip05': (m) => m.nip05,
+        'lud16': (m) => m.lud16,
+        'lud06': (m) => m.lud06,
+      };
+      final parsers = <String, Metadata Function(String)>{
+        'fromEvent': (content) => Metadata.fromEvent(
+          Nip01Event(
+            pubKey: 'a',
+            kind: Metadata.kKind,
+            tags: [],
+            content: content,
+            createdAt: 1,
+          ),
+        ),
+        'fromJson': (content) => Metadata.fromJson({
+          'pubKey': 'a',
+          'content': jsonDecode(content),
+          'updatedAt': 1,
+        }),
+      };
+
+      for (final MapEntry(key: parser, value: parse) in parsers.entries) {
+        for (final field in fields.keys) {
+          test('$parser drops only $field when it is not a string', () {
+            for (final value in [
+              42,
+              true,
+              ['x'],
+              {'x': 'y'},
+            ]) {
+              final content = {
+                for (final key in fields.keys) key: 'valid $key',
+                field: value,
+              };
+
+              final metadata = parse(jsonEncode(content));
+
+              for (final MapEntry(:key, value: read) in fields.entries) {
+                expect(read(metadata), key == field ? isNull : 'valid $key');
+              }
+              expect(metadata.content, content);
+            }
+          });
+        }
+
+        test('$parser reads content that is not an object as empty', () {
+          for (final content in ['[]', '[{"name":"x"}]', '42', '"x"', 'null']) {
+            final metadata = parse(content);
+
+            expect(metadata.pubKey, 'a');
+            expect(metadata.updatedAt, 1);
+            expect(metadata.name, isNull);
+            expect(metadata.content, isEmpty);
+          }
+        });
+      }
+
+      test('fromEvent reads content that is not JSON as empty', () {
+        for (final content in ['', ' ', 'hello', '{"name":"x"', '{name:x}']) {
+          final metadata = parsers['fromEvent']!(content);
+
+          expect(metadata.pubKey, 'a');
+          expect(metadata.content, isEmpty);
+        }
+      });
+
+      test('a malformed profile can be edited', () {
+        final metadata = parsers['fromEvent']!('[]')..name = 'John';
+
+        expect(jsonDecode(metadata.toEvent().content), {'name': 'John'});
+      });
+    });
+
     test('fromEvent preserves tags', () {
       final event = Nip01Event(
         pubKey: 'testPubKey',

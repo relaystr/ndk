@@ -125,4 +125,72 @@ void main() async {
       expect(result!.name, metadata.name);
     });
   });
+
+  group('malformed profiles', () {
+    final keys = List.generate(5, (_) => Bip340.generatePrivateKey());
+    late MockRelay relay;
+    late Ndk ndk;
+
+    Future<void> start(Map<int, String> malformedContents) async {
+      relay = MockRelay(name: 'malformed profiles');
+      await relay.startServer(
+        metadatas: {
+          for (final (index, key) in keys.indexed)
+            key.publicKey: Nip01Event(
+              pubKey: key.publicKey,
+              kind: Metadata.kKind,
+              tags: [],
+              content: malformedContents[index] ?? '{"name":"user$index"}',
+              createdAt: 100,
+            ),
+        },
+      );
+      ndk = Ndk(
+        NdkConfig(
+          eventVerifier: MockEventVerifier(),
+          cache: MemCacheManager(),
+          bootstrapRelays: [relay.url],
+        ),
+      );
+      await ndk.relays.seedRelaysConnected;
+    }
+
+    tearDown(() async {
+      await ndk.destroy();
+      await relay.stopServer();
+    });
+
+    test('loadMetadatas returns the profiles around them', () async {
+      await start({0: '[]', 2: '{"name":42}', 3: 'not json'});
+      final pubKeys = keys.map((key) => key.publicKey).toList();
+
+      final fromNetwork = await ndk.metadata.loadMetadatas(pubKeys, null);
+      final fromCache = await ndk.metadata.loadMetadatas(pubKeys, null);
+
+      for (final loaded in [fromNetwork, fromCache]) {
+        final names = {for (final m in loaded) m.pubKey: m.name};
+        expect(names, {
+          pubKeys[0]: null,
+          pubKeys[1]: 'user1',
+          pubKeys[2]: null,
+          pubKeys[3]: null,
+          pubKeys[4]: 'user4',
+        });
+      }
+    });
+
+    test('broadcastMetadata replaces one that is not an object', () async {
+      await start({0: '[]'});
+      ndk.accounts.loginPrivateKey(
+        pubkey: keys.first.publicKey,
+        privkey: keys.first.privateKey!,
+      );
+
+      final broadcasted = await ndk.metadata.broadcastMetadata(
+        Metadata(pubKey: keys.first.publicKey, name: 'repaired'),
+      );
+
+      expect(broadcasted.content, {'name': 'repaired'});
+    });
+  });
 }
