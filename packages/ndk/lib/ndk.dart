@@ -183,6 +183,7 @@ export 'domain_layer/entities/nip_85.dart';
  */
 
 export 'package:ndk_core/shared/logger/logger.dart';
+export 'package:ndk_core/shared/logger/log_event.dart';
 export 'package:ndk_core/shared/logger/log_level.dart';
 export 'package:ndk_core/shared/logger/log_output.dart';
 export 'package:ndk_core/shared/logger/ndk_logger.dart';
