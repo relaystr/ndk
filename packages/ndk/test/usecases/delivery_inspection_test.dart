@@ -1,13 +1,15 @@
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
+
 void main() {
   group('delivery inspection', () {
     test(
       'loads pending local-first deliveries with relay-specific outcomes',
       () async {
         final cache = MemCacheManager();
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             cache: cache,
             eventVerifier: Bip340EventVerifier(),

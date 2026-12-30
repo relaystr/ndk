@@ -8,6 +8,7 @@ import 'package:ndk/shared/nips/nip09/deletion.dart';
 import 'package:ndk_sembast/ndk_sembast.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 
@@ -174,7 +175,7 @@ void main() {
     test('cache-backed subscription emits cached replaceable winner then newer live replacement but not stale late event', () async {
       final relay = MockRelay(name: 'subscription-replaceable-relay');
       final remoteAuthor = Bip340.generatePrivateKey();
-      final writerNdk = Ndk(
+      final writerNdk = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -285,7 +286,7 @@ Future<Ndk> _createNdk(
   List<String> bootstrapRelays = const [],
 }) async {
   final cache = await SembastCacheManager.create(databasePath: databasePath);
-  return Ndk(
+  return createTestNdk(
     NdkConfig(
       cache: cache,
       eventVerifier: MockEventVerifier(),

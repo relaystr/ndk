@@ -3,6 +3,8 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 
+import '../helpers/test_ndk.dart';
+
 void main() async {
   group('accounts', () {
     KeyPair key0 = Bip340.generatePrivateKey();
@@ -11,7 +13,7 @@ void main() async {
     late Ndk ndk;
 
     setUp(() async {
-      ndk = Ndk.defaultConfig();
+      ndk = createTestNdk();
     });
 
     tearDown(() async {
@@ -174,7 +176,7 @@ void main() async {
       final firstAccount = Bip340.generatePrivateKey();
       final secondAccount = Bip340.generatePrivateKey();
 
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final stream = ndk.accounts.authStateChanges;
 
@@ -203,7 +205,7 @@ void main() async {
     });
 
     test('accountsStream emits on every change', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final expectation = expectLater(
         ndk.accounts.accountsStream,
@@ -228,7 +230,7 @@ void main() async {
     });
 
     test('accountsStream does not emit when nothing changed', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
       final emitted = <Map<String, Account>>[];
       final sub = ndk.accounts.accountsStream.listen(emitted.add);
 
@@ -247,7 +249,7 @@ void main() async {
         (Accounts a) => a.logout(),
         (Accounts a) => a.removeAccount(pubkey: key0.publicKey),
       ]) {
-        final ndk = Ndk.emptyBootstrapRelaysConfig();
+        final ndk = createTestNdkWithoutBootstrapRelays();
         final order = <String>[];
 
         ndk.accounts.accountsStream.listen((_) => order.add('accounts'));
@@ -266,7 +268,7 @@ void main() async {
     });
 
     test('emitted accounts are unmodifiable snapshots', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       ndk.accounts.loginPublicKey(pubkey: key0.publicKey);
       final snapshot = await ndk.accounts.accountsStream.first;
@@ -280,7 +282,7 @@ void main() async {
     });
 
     test('accounts is the last emitted snapshot', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       ndk.accounts.loginPublicKey(pubkey: key0.publicKey);
       expect(
@@ -297,7 +299,7 @@ void main() async {
     });
 
     test("dispose closes stream", () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
       final stream = ndk.accounts.authStateChanges;
       await ndk.destroy();
 

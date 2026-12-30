@@ -16,6 +16,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_slow_signer.dart';
 import '../lnurl/lnurl_test.mocks.dart';
 
@@ -67,7 +68,7 @@ void main() {
       );
       final amount = 1000;
 
-      final ndk = Ndk.defaultConfig();
+      final ndk = createTestNdk();
       final transport = LnurlTransportHttpImpl(HttpRequestDS(client));
       final Lnurl lnurl = Lnurl(transport: transport);
       final zaps = Zaps(requests: ndk.requests, nwc: ndk.nwc, lnurl: lnurl);
@@ -95,7 +96,7 @@ void main() {
     });
 
     test('fetchInvoice returns null for invalid input', () async {
-      Ndk ndk = Ndk.defaultConfig();
+      Ndk ndk = createTestNdk();
       var invoiceCode = await ndk.zaps.fetchInvoice(
         lud16Link: 'invalid',
         amountSats: 1000,
@@ -109,7 +110,7 @@ void main() {
       final comment = 'comment';
       final pubKey = 'pubKey';
       final relays = ['relay1', 'relay2'];
-      Ndk ndk = Ndk.defaultConfig();
+      Ndk ndk = createTestNdk();
 
       ZapRequest zapRequest = await ndk.zaps.createZapRequest(
         amountSats: amount,
@@ -140,7 +141,7 @@ void main() {
     test(
       'zapRequest from a slow signer has a valid id and signature',
       () async {
-        Ndk ndk = Ndk.defaultConfig();
+        Ndk ndk = createTestNdk();
 
         ZapRequest zapRequest = await ndk.zaps.createZapRequest(
           amountSats: 1000,
@@ -166,7 +167,7 @@ void main() {
     );
 
     test('zapRequest throws error for negative amount', () async {
-      Ndk ndk = Ndk.defaultConfig();
+      Ndk ndk = createTestNdk();
 
       expect(
         () async => await ndk.zaps.createZapRequest(
@@ -185,7 +186,7 @@ void main() {
     });
 
     test('zapRequest handles empty relays list', () async {
-      Ndk ndk = Ndk.defaultConfig();
+      Ndk ndk = createTestNdk();
 
       ZapRequest zapRequest = await ndk.zaps.createZapRequest(
         amountSats: 1000,

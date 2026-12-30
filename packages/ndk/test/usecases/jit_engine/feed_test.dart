@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import 'dart:developer' as developer;
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 
 void main() async {
@@ -18,7 +19,7 @@ void main() async {
     }) async {
       CacheManager cacheManager = MemCacheManager();
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: cacheManager,

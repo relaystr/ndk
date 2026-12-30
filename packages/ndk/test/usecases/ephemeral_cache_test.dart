@@ -4,6 +4,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -38,7 +39,7 @@ void main() {
       final subscriberKey = Bip340.generatePrivateKey();
       final cache = MemCacheManager();
 
-      final subscriberNdk = Ndk(
+      final subscriberNdk = createTestNdk(
         NdkConfig(
           cache: cache,
           eventVerifier: MockEventVerifier(),
@@ -46,7 +47,7 @@ void main() {
         ),
       );
 
-      final broadcasterNdk = Ndk(
+      final broadcasterNdk = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -126,7 +127,7 @@ void main() {
       final authorKey = Bip340.generatePrivateKey();
       final cache = MemCacheManager();
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           cache: cache,
           eventVerifier: MockEventVerifier(),
@@ -180,7 +181,7 @@ void main() {
       final authorKey = Bip340.generatePrivateKey();
       final cache = MemCacheManager();
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           cache: cache,
           eventVerifier: MockEventVerifier(),
@@ -248,7 +249,7 @@ void main() {
 
       final cache = MemCacheManager();
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           cache: cache,
           eventVerifier: MockEventVerifier(),
@@ -290,7 +291,7 @@ void main() {
 
       final cache = MemCacheManager();
 
-      final subscriberNdk = Ndk(
+      final subscriberNdk = createTestNdk(
         NdkConfig(
           cache: cache,
           eventVerifier: MockEventVerifier(),
@@ -298,7 +299,7 @@ void main() {
         ),
       );
 
-      final broadcasterNdk = Ndk(
+      final broadcasterNdk = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),

@@ -7,6 +7,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_relay.dart';
 
 void main() async {
@@ -51,7 +52,7 @@ void nip42Tests(NdkEngine engine) {
       );
       await relay1.startServer(textNotes: key1TextNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           authHandler: (_, _) async => true,
           eventVerifier: Bip340EventVerifier(),
@@ -91,7 +92,7 @@ void nip42Tests(NdkEngine engine) {
         );
         await relay1.startServer(textNotes: key1TextNotes);
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: Bip340EventVerifier(),
             cache: MemCacheManager(),
@@ -146,7 +147,7 @@ void nip42Tests(NdkEngine engine) {
       final note1 = textNote(key1, "note from key1");
       await relay1.startServer(textNotes: {key1: note1});
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -201,7 +202,7 @@ void nip42Tests(NdkEngine engine) {
       final note2 = textNote(key2, "note from key2");
       await relay1.startServer(textNotes: {key1: note1, key2: note2});
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -269,7 +270,7 @@ void nip42Tests(NdkEngine engine) {
       final note1 = textNote(key1, "note from key1");
       await relay1.startServer(textNotes: {key1: note1});
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -339,7 +340,7 @@ void nip42Tests(NdkEngine engine) {
         final note2 = textNote(key2, "note from key2");
         await relay1.startServer(textNotes: {key1: note1, key2: note2});
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: Bip340EventVerifier(),
             cache: MemCacheManager(),
@@ -427,7 +428,7 @@ void nip42Tests(NdkEngine engine) {
         final note2 = textNote(key2, "note from key2");
         await relay1.startServer(textNotes: {key1: note1, key2: note2});
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: Bip340EventVerifier(),
             cache: MemCacheManager(),
@@ -502,7 +503,7 @@ void nip42Tests(NdkEngine engine) {
         final note1 = textNote(key1, "note from key1");
         await relay1.startServer(textNotes: {key1: note1});
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             authHandler: (_, _) async => true,
             eventVerifier: Bip340EventVerifier(),
@@ -550,7 +551,7 @@ void nip42Tests(NdkEngine engine) {
         final note1 = textNote(key1, "note from key1");
         await relay1.startServer(textNotes: {key1: note1});
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             authHandler: (_, _) async => true,
             eventVerifier: Bip340EventVerifier(),
@@ -607,7 +608,7 @@ void nip42Tests(NdkEngine engine) {
         textNotes: {key1: textNote(key1, "note from key1")},
       );
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           authHandler: (_, _) async => true,
           eventVerifier: Bip340EventVerifier(),
@@ -678,7 +679,7 @@ void nip42Tests(NdkEngine engine) {
       ),
     );
 
-    Ndk ndkFor(MockRelay relay) => Ndk(
+    Ndk ndkFor(MockRelay relay) => createTestNdk(
       NdkConfig(
         eventVerifier: Bip340EventVerifier(),
         cache: MemCacheManager(),
@@ -907,7 +908,7 @@ void nip42Tests(NdkEngine engine) {
 
       // no bootstrap relay, so every connection relay 1 sees comes from the
       // request itself
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -1011,7 +1012,7 @@ void nip42Tests(NdkEngine engine) {
     test(
       'a relay set whose relays all fail does not wait for the timeout',
       () async {
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: Bip340EventVerifier(),
             cache: MemCacheManager(),
@@ -1121,7 +1122,7 @@ void nip42Tests(NdkEngine engine) {
       await relayA.startServer(textNotes: {key1: noteA});
       await relayB.startServer(textNotes: {key1: noteB});
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -1192,7 +1193,7 @@ void nip42Tests(NdkEngine engine) {
         delayResponse: Duration(milliseconds: 300),
       );
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),

@@ -11,6 +11,7 @@ import 'package:ndk/presentation_layer/init.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -64,7 +65,7 @@ void main() async {
       MockRelay relay1 = MockRelay(name: "relay 1");
       await relay1.startServer(textNotes: textNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -99,7 +100,7 @@ void main() async {
       MockRelay relay1 = MockRelay(name: "relay 1");
       await relay1.startServer(textNotes: textNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -139,7 +140,7 @@ void main() async {
         await relay2.startServer(textNotes: {key1: sharedEvent});
 
         final cache = MemCacheManager();
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: cache,
@@ -178,7 +179,7 @@ void main() async {
       MockRelay relay1 = MockRelay(name: "relay 1");
       await relay1.startServer(textNotes: textNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -213,7 +214,7 @@ void main() async {
       MockRelay relay1 = MockRelay(name: "relay 1");
       await relay1.startServer(textNotes: textNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -249,7 +250,7 @@ void main() async {
       MockRelay relay1 = MockRelay(name: "relay 1");
       await relay1.startServer(textNotes: textNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -294,7 +295,7 @@ void main() async {
       MockRelay relay1 = MockRelay(name: "relay 1");
       await relay1.startServer(textNotes: textNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -353,7 +354,7 @@ void main() async {
         };
         await relay1.startServer(textNotes: multipleEvents);
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: MemCacheManager(),
@@ -456,7 +457,7 @@ void main() async {
     late Ndk ndk;
     final filter = Filter(kinds: [1]);
 
-    Ndk createNdk({bool debugMode = false}) => Ndk(
+    Ndk createNdk({bool debugMode = false}) => createTestNdk(
       NdkConfig(
         eventVerifier: MockEventVerifier(),
         cache: MemCacheManager(),
@@ -518,7 +519,7 @@ void main() async {
     );
     await mockRelay.startServer();
 
-    final ndk = Ndk.defaultConfig();
+    final ndk = createTestNdk();
 
     final query = ndk.requests.query(
       filters: [

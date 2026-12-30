@@ -3,6 +3,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -48,7 +49,7 @@ void main() {
         bootstrapRelays: [relay1.url],
       );
 
-      ndk = Ndk(config);
+      ndk = createTestNdk(config);
 
       bool timeoutTriggered = false;
       bool timeoutUserTriggered = false;
@@ -82,7 +83,7 @@ void main() {
         bootstrapRelays: [silentRelay.url],
       );
 
-      ndk = Ndk(config);
+      ndk = createTestNdk(config);
 
       bool timeoutTriggered = false;
       bool timeoutUserTriggered = false;
@@ -120,7 +121,7 @@ void main() {
           defaultQueryTimeout: myTimeout,
         );
 
-        ndk = Ndk(config);
+        ndk = createTestNdk(config);
 
         bool timeoutTriggered = false;
         bool timeoutUserTriggered = false;

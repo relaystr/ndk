@@ -7,6 +7,7 @@ import 'package:ndk_core/ndk_core.dart'
     show NostrTransport, NostrTransportFactory, PipelineRelayPool;
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 
@@ -50,7 +51,7 @@ void main() async {
         ignoreRelays: [],
       );
 
-      ndk = Ndk(config);
+      ndk = createTestNdk(config);
 
       await ndk.relays.seedRelaysConnected;
     });

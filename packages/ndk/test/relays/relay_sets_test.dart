@@ -8,6 +8,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/helpers.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -44,7 +45,7 @@ void main() async {
       MockRelay relay1 = MockRelay(name: "relay 1");
       await relay1.startServer(textNotes: key1TextNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -177,7 +178,7 @@ void main() async {
 
     // ================================================================================================
     test('query events from key that writes only on one relay', () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -248,7 +249,7 @@ void main() async {
       // skip: 'WiP',
       'query all keys and do not use redundant relays',
       () async {
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: MemCacheManager(),
@@ -364,7 +365,7 @@ void main() async {
     // });
 
     test("calculate best relays for relayMinCountPerPubKey=1 and check that it doesn't use redundant relays", () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -410,7 +411,7 @@ void main() async {
     });
 
     test("calculate best relays for relayMinCountPerPubKey=2 and check that it doesn't use redundant relays", () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -589,7 +590,7 @@ void main() async {
       int iterations = 1,
       required int relayMinCountPerPubKey,
     }) async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),

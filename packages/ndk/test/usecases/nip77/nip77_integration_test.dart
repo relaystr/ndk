@@ -2,13 +2,14 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 
 void main() {
   test("should be in sync after broadcasting events", skip: true, () async {
     final relayUrl = "wss://relay.damus.io";
 
-    final ndk = Ndk(
+    final ndk = createTestNdk(
       NdkConfig(
         eventVerifier: MockEventVerifier(),
         cache: MemCacheManager(),
@@ -56,7 +57,7 @@ void main() {
   test("should return needIds with empty local cache", skip: true, () async {
     final relayUrl = "wss://relay.damus.io";
 
-    final ndk = Ndk(
+    final ndk = createTestNdk(
       NdkConfig(
         eventVerifier: MockEventVerifier(),
         cache: MemCacheManager(),
@@ -86,7 +87,7 @@ void main() {
   test("should report local events as haveIds", skip: true, () async {
     final relayUrl = "wss://relay.damus.io";
 
-    final ndk = Ndk(
+    final ndk = createTestNdk(
       NdkConfig(
         eventVerifier: MockEventVerifier(),
         cache: MemCacheManager(),
@@ -132,7 +133,7 @@ void main() {
     () async {
       final relayUrl = "wss://relay.primal.net";
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),

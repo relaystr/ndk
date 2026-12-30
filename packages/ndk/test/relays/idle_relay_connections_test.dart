@@ -16,8 +16,10 @@ import 'package:ndk_core/domain_layer/entities/request_state.dart';
 import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
 import 'package:ndk_core/domain_layer/repositories/nostr_transport.dart';
 import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
-import 'package:ndk/ndk.dart' show Ndk, Nip77;
+import 'package:ndk/ndk.dart' show Nip77;
 import 'package:ndk_core/shared/nips/nip01/client_msg.dart';
+
+import '../helpers/test_ndk.dart';
 
 class _Transport implements NostrTransport {
   bool closed = false;
@@ -177,7 +179,7 @@ void main() {
   });
 
   test('NDK background hook closes idle relay without NWC wallet', () async {
-    final ndk = Ndk.emptyBootstrapRelaysConfig();
+    final ndk = createTestNdkWithoutBootstrapRelays();
     final transport = _Transport();
     ndk.relays.globalState.relays[anonymous] = RelayConnectivity(
       key: anonymous,

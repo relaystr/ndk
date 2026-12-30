@@ -4,6 +4,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import 'mock_event_verifier.dart';
 import 'mock_relay.dart';
 
@@ -37,7 +38,7 @@ void main() {
     test('NDK A receives matching event broadcast by NDK B', () async {
       final keyPair = Bip340.generatePrivateKey();
 
-      final ndkA = Ndk(
+      final ndkA = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -46,7 +47,7 @@ void main() {
       );
       addTearDown(ndkA.destroy);
 
-      final ndkB = Ndk(
+      final ndkB = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -104,7 +105,7 @@ void main() {
       () async {
         final keyPair = Bip340.generatePrivateKey();
 
-        final ndkA = Ndk(
+        final ndkA = createTestNdk(
           NdkConfig(
             cache: MemCacheManager(),
             eventVerifier: MockEventVerifier(),
@@ -113,7 +114,7 @@ void main() {
         );
         addTearDown(ndkA.destroy);
 
-        final ndkB = Ndk(
+        final ndkB = createTestNdk(
           NdkConfig(
             cache: MemCacheManager(),
             eventVerifier: MockEventVerifier(),
@@ -205,7 +206,7 @@ void main() {
     test('live subscription resumes after relay closes the socket', () async {
       final keyPair = Bip340.generatePrivateKey();
 
-      final ndkA = Ndk(
+      final ndkA = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -214,7 +215,7 @@ void main() {
       );
       addTearDown(ndkA.destroy);
 
-      final ndkB = Ndk(
+      final ndkB = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),

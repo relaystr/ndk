@@ -2,6 +2,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_relay.dart';
 import '../mocks/mock_slow_signer.dart';
 
@@ -34,7 +35,7 @@ void main() {
       );
       await relay.startServer();
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           authHandler: (_, _) async => true,
           eventVerifier: Bip340EventVerifier(),

@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 import 'test_repeated.dart';
@@ -90,7 +91,7 @@ void main() async {
       'Lists Engine',
       timeout: const Timeout(Duration(seconds: 3)),
       () async {
-        final ndkLists = Ndk(
+        final ndkLists = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: MemCacheManager(),

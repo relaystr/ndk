@@ -2,6 +2,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_relay.dart';
 
 void main() {
@@ -12,7 +13,7 @@ void main() {
       relay = MockRelay(name: 'test');
       await relay.startServer();
 
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final keyPair = Bip340.generatePrivateKey();
       ndk.accounts.loginPrivateKey(
@@ -49,7 +50,7 @@ void main() {
     });
 
     test('Query without trailling /', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final query = ndk.requests.query(
         filter: Filter(kinds: [1], limit: 1),
@@ -65,7 +66,7 @@ void main() {
     });
 
     test('Query with trailling /', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final query = ndk.requests.query(
         filter: Filter(kinds: [1], limit: 1),
@@ -81,7 +82,7 @@ void main() {
     });
 
     test('Subscription without trailling /', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final query = ndk.requests.subscription(
         filter: Filter(kinds: [1], limit: 1),
@@ -97,7 +98,7 @@ void main() {
     });
 
     test('Subscription with trailling /', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final query = ndk.requests.subscription(
         filter: Filter(kinds: [1], limit: 1),
@@ -113,7 +114,7 @@ void main() {
     });
 
     test('Broadcast without trailling /', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final keyPair = Bip340.generatePrivateKey();
       ndk.accounts.loginPrivateKey(
@@ -143,7 +144,7 @@ void main() {
     });
 
     test('Broadcast with trailling /', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final keyPair = Bip340.generatePrivateKey();
       ndk.accounts.loginPrivateKey(
@@ -173,7 +174,7 @@ void main() {
     });
 
     test('Query without trailling / and JIT', () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -195,7 +196,7 @@ void main() {
     });
 
     test('Query with trailling / and JIT', () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -217,7 +218,7 @@ void main() {
     });
 
     test('Subscription without trailling / and JIT', () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -239,7 +240,7 @@ void main() {
     });
 
     test('Subscription with trailling / and JIT', () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -261,7 +262,7 @@ void main() {
     });
 
     test('Broadcast without trailling / and JIT', () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -297,7 +298,7 @@ void main() {
     });
 
     test('Broadcast with trailling / and JIT', () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -336,7 +337,7 @@ void main() {
 
   group('Triple slash', () {
     test('query triple slashes relays: wss:///', () async {
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final query = ndk.requests.query(
         filter: Filter(kinds: [0]),

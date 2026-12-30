@@ -2,6 +2,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_relay.dart';
 
 Future<void> _waitUntil(
@@ -29,7 +30,7 @@ void main() {
     final relay = MockRelay(name: "relay");
     await relay.startServer();
 
-    final ndk = Ndk(
+    final ndk = createTestNdk(
       NdkConfig(
         eventVerifier: Bip340EventVerifier(),
         cache: MemCacheManager(),
@@ -61,7 +62,7 @@ void main() {
       );
       await relay.startServer();
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           authHandler: (_, _) async => true,
           eventVerifier: Bip340EventVerifier(),

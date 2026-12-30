@@ -1,6 +1,7 @@
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../tools/simple_profiler.dart';
 
@@ -17,7 +18,7 @@ void main() async {
 
       final profiler = SimpleProfiler('list + metadata (external REAL)');
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: cacheManager,

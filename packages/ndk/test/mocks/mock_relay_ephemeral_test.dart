@@ -4,6 +4,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import 'mock_event_verifier.dart';
 import 'mock_relay.dart';
 
@@ -38,7 +39,7 @@ void main() {
         final keyPair2 = Bip340.generatePrivateKey();
 
         // Create two NDK clients
-        final ndk1 = Ndk(
+        final ndk1 = createTestNdk(
           NdkConfig(
             cache: MemCacheManager(),
             eventVerifier: MockEventVerifier(),
@@ -46,7 +47,7 @@ void main() {
           ),
         );
 
-        final ndk2 = Ndk(
+        final ndk2 = createTestNdk(
           NdkConfig(
             cache: MemCacheManager(),
             eventVerifier: MockEventVerifier(),
@@ -117,7 +118,7 @@ void main() {
       final keyPair1 = Bip340.generatePrivateKey();
       final keyPair2 = Bip340.generatePrivateKey();
 
-      final ndk1 = Ndk(
+      final ndk1 = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -149,7 +150,7 @@ void main() {
       await Future.delayed(Duration(milliseconds: 200));
 
       // Create a new client and try to retrieve the ephemeral event
-      final ndk2 = Ndk(
+      final ndk2 = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),

@@ -70,6 +70,10 @@ lib/ndk.dart                 public barrel — the host imports this, nothing el
   ships with meaningful tests, not coverage padding; aim ≥85% on touched code.
   Run the relevant `test/scenarios/` integration test when touching the
   request/broadcast flow.
+- Tests build their `Ndk` with `createTestNdk` (`test/helpers/test_ndk.dart`), so
+  that CI can run them on the engines and on the pipelines. Use
+  `NDK_TEST_PIPELINE=1 dart test test` for the latter. Only a test that chooses a
+  pipeline or routing policy itself calls `Ndk(...)`.
 - **Rust bridge** (`rust/`, `lib/src/rust_lib.dart`,
   `lib/data_layer/repositories/{verifiers,signers}/*rust*`): rebuild the native
   libraries when touching rust code

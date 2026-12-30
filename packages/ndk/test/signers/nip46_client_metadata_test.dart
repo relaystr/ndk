@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_relay.dart';
 
 void main() {
@@ -18,7 +19,7 @@ void main() {
       relay = MockRelay(name: 'nip46-client-metadata-relay');
       await relay.startServer();
 
-      ndk = Ndk(
+      ndk = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: Bip340EventVerifier(),

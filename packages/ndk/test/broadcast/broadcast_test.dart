@@ -2,11 +2,13 @@ import 'package:test/test.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 
+import '../helpers/test_ndk.dart';
+
 void main() {
   test(
     'broadcast should complete quickly even with one offline relay',
     () async {
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),
@@ -41,7 +43,7 @@ void main() {
   );
 
   test('broadcast to 0 relay should not time out', () async {
-    final ndk = Ndk.emptyBootstrapRelaysConfig();
+    final ndk = createTestNdkWithoutBootstrapRelays();
     addTearDown(() async => ndk.destroy());
 
     final keyPair = Bip340.generatePrivateKey();

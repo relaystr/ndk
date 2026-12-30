@@ -3,6 +3,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 import '../tools/simple_profiler.dart';
@@ -32,7 +33,7 @@ void main() async {
 
       final profiler = SimpleProfiler('multiple filters JIT query');
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: cacheManager,
@@ -101,7 +102,7 @@ void main() async {
 
       final profiler = SimpleProfiler('multiple filters JIT sub');
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: cacheManager,

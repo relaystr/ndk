@@ -4,6 +4,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import 'helpers/test_ndk.dart';
 import 'mocks/mock_relay.dart';
 
 Future<void> _waitUntil(
@@ -19,7 +20,7 @@ Future<void> _waitUntil(
   fail(reason);
 }
 
-Ndk _createNdk({List<String> bootstrapRelays = const []}) => Ndk(
+Ndk _createNdk({List<String> bootstrapRelays = const []}) => createTestNdk(
   NdkConfig(
     cache: MemCacheManager(),
     eventVerifier: Bip340EventVerifier(),

@@ -2,6 +2,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -48,7 +49,7 @@ void main() {
       // answers late enough for its EOSE to land while the other relay is gone
       await slowRelay.startServer(delayResponse: const Duration(seconds: 5));
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           authHandler: (_, _) async => true,
           eventVerifier: MockEventVerifier(),

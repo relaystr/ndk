@@ -5,6 +5,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 
@@ -78,7 +79,7 @@ void main() async {
         bootstrapRelays: [relay0.url],
       );
 
-      ndk = Ndk(config);
+      ndk = createTestNdk(config);
     });
 
     test('getPublicList returns correct list for public key', () async {

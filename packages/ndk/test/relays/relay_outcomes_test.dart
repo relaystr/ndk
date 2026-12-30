@@ -11,6 +11,7 @@ import 'package:ndk_core/shared/nips/nip01/client_msg.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -593,7 +594,7 @@ void relayOutcomesTests(NdkEngine engine) {
       privateKey: key.privateKey!,
     );
 
-    Ndk buildNdk({AuthHandler? authHandler}) => Ndk(
+    Ndk buildNdk({AuthHandler? authHandler}) => createTestNdk(
       NdkConfig(
         eventVerifier: MockEventVerifier(),
         cache: MemCacheManager(),

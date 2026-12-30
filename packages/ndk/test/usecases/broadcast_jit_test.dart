@@ -8,6 +8,7 @@ import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:ndk/shared/nips/nip25/reactions.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -40,7 +41,7 @@ void main() async {
         logLevel: LogLevel.all,
       );
 
-      ndk = Ndk(config);
+      ndk = createTestNdk(config);
 
       //cache.saveUserRelayList(UserRelayList.fromNip65(Nip65(pubKey: key0.publicKey, relays: {relay0.url: ReadWriteMarker.readWrite},createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 )));
       await ndk.relays.seedRelaysConnected;
@@ -375,7 +376,7 @@ void main() async {
         ignoreRelays: [],
       );
 
-      ndk = Ndk(config);
+      ndk = createTestNdk(config);
 
       // own
       await cache.saveUserRelayList(

@@ -3,8 +3,10 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 import 'package:ndk_core/shared/nips/nip13/nip13.dart';
 
+import '../helpers/test_ndk.dart';
+
 void main() {
-  final ndk = Ndk.emptyBootstrapRelaysConfig();
+  final ndk = createTestNdkWithoutBootstrapRelays();
   final pow = ndk.proofOfWork;
 
   group('NIP-13 Proof of Work', () {
