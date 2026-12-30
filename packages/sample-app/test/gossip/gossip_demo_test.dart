@@ -139,6 +139,43 @@ void main() {
       expect(demo.filter, GossipDemoFilter.all);
     });
 
+    test('returns to the lists that replies were opened from', () async {
+      final demo = demoOf();
+      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
+      demo.filter = GossipDemoFilter.roots;
+      final feed = demo.result;
+      final feedId = demo.listId;
+      final relays = demo.relayList;
+      expect(relays, isNotNull);
+
+      await demo.readReplies(network.bobsNote);
+      final replies = demo.result;
+      final repliesId = demo.listId;
+      await demo.readReplies(network.mention);
+      expect({feedId, repliesId, demo.listId}, hasLength(3));
+      expect(demo.earlierLists, 2);
+
+      demo.goBack();
+      expect(demo.result, same(replies));
+      expect(demo.listId, repliesId);
+      demo.goBack();
+      expect(demo.result, same(feed));
+      expect(demo.listId, feedId);
+      expect(demo.relayList, same(relays));
+      expect(demo.filter, GossipDemoFilter.roots);
+      demo.goBack();
+      expect(demo.result, same(feed));
+
+      await demo.readReplies(network.bobsNote);
+      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
+      expect(demo.earlierLists, 0);
+
+      await demo.readReplies(network.bobsNote);
+      demo.routing = GossipDemoRouting.precomputed;
+      expect(demo.earlierLists, 0);
+      expect(demo.result, isNull);
+    });
+
     test('a quoted or mentioned post does not make a reply', () {
       final demo = demoOf();
       Nip01Event post(List<List<String>> tags) => Nip01Event(

@@ -86,6 +86,14 @@ class GossipReadResult {
   }
 }
 
+/// What was shown before the replies to one of its posts.
+typedef _EarlierList = ({
+  GossipReadResult result,
+  UserRelayList? relayList,
+  GossipDemoFilter filter,
+  int id,
+});
+
 /// Reads and publishes through the pipelines with gossip routing.
 ///
 /// It has its own [Ndk] and in-memory cache, so the relays of the rest of the
@@ -131,6 +139,9 @@ class GossipDemo extends ChangeNotifier {
   Account? _account;
   GossipDemoRouting _routing = GossipDemoRouting.dynamic;
   GossipDemoFilter _filter = GossipDemoFilter.all;
+  final List<_EarlierList> _earlier = [];
+  int _listId = 0;
+  int _lastListId = 0;
   bool _useSuggestedRelays = false;
   bool _disposed = false;
 
@@ -144,6 +155,24 @@ class GossipDemo extends ChangeNotifier {
 
   Account? get account => _account;
   GossipDemoRouting get routing => _routing;
+
+  /// Tells the lists that [goBack] moves between apart.
+  int get listId => _listId;
+
+  /// How many lists [goBack] can return to.
+  int get earlierLists => _earlier.length;
+
+  /// Shows the list again from which [readReplies] was called.
+  void goBack() {
+    if (_earlier.isEmpty) return;
+    final earlier = _earlier.removeLast();
+    result = earlier.result;
+    relayList = earlier.relayList;
+    _filter = earlier.filter;
+    _listId = earlier.id;
+    _nameShownPosts();
+    _notify();
+  }
 
   GossipDemoFilter get filter => _filter;
 
@@ -325,6 +354,7 @@ class GossipDemo extends ChangeNotifier {
     if (!keepResult) {
       result = null;
       relayList = null;
+      _earlier.clear();
     }
     _open();
     discardPlan();
@@ -350,6 +380,7 @@ class GossipDemo extends ChangeNotifier {
 
   /// Runs one of the reads for [pubkey].
   Future<void> read(GossipDemoRead what, String pubkey) async {
+    _earlier.clear();
     final run = _begin(switch (what) {
       GossipDemoRead.follows => 'Latest posts of the people you follow',
       GossipDemoRead.posts => 'Your posts',
@@ -380,7 +411,18 @@ class GossipDemo extends ChangeNotifier {
   }
 
   /// Looks for replies to [note] in the inboxes of its author.
+  ///
+  /// [goBack] returns to what is shown now.
   Future<void> readReplies(Nip01Event note) {
+    if (result case final shown?) {
+      _earlier.add((
+        result: shown,
+        relayList: relayList,
+        filter: _filter,
+        id: _listId,
+      ));
+      _listId = ++_lastListId;
+    }
     if (_filter == GossipDemoFilter.roots) _filter = GossipDemoFilter.all;
     return _run(
       _begin('Replies to a post'),

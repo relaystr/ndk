@@ -91,10 +91,17 @@ class _GossipPageState extends State<GossipPage>
     _tabs.animateTo(1);
   }
 
+  /// Whether the Read tab still shows the post that was picked there.
   bool get _canReturnToPost =>
-      _isFromReadTab && _tabs.index == 1 && _demo.target != null;
+      _isFromReadTab &&
+      _demo.shownPosts.any((post) => post.id == _demo.target?.id);
 
   void _returnToPost() => _tabs.animateTo(0);
+
+  /// What going back does before it leaves this screen, null for nothing.
+  VoidCallback? get _back => _tabs.index == 0
+      ? (_demo.earlierLists > 0 ? _demo.goBack : null)
+      : (_canReturnToPost ? _returnToPost : null);
 
   Future<void> _loadReference() async {
     setState(() {
@@ -169,14 +176,14 @@ class _GossipPageState extends State<GossipPage>
     body: ListenableBuilder(
       listenable: _demo,
       builder: (context, _) => PopScope(
-        canPop: !_canReturnToPost,
+        canPop: _back == null,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _returnToPost();
+          if (!didPop) _back?.call();
         },
         child: TabBarView(
           controller: _tabs,
           children: [
-            _page('read', _readTab(context)),
+            _page('read ${_demo.listId}', _readTab(context)),
             _page('publish', _publishTab(context)),
           ],
         ),
@@ -207,6 +214,13 @@ class _GossipPageState extends State<GossipPage>
       );
     }
     return [
+      if (_demo.earlierLists > 0)
+        _backButton(
+          _demo.earlierLists == 1
+              ? 'Back to the feed'
+              : 'Back to the previous replies',
+          _demo.goBack,
+        ),
       SegmentedButton<GossipDemoRead>(
         showSelectedIcon: false,
         segments: const [
@@ -331,15 +345,7 @@ class _GossipPageState extends State<GossipPage>
       );
     }
     return [
-      if (_isFromReadTab && target != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _returnToPost,
-            icon: const Icon(Icons.arrow_back),
-            label: const Text('Back to the post'),
-          ),
-        ),
+      if (_canReturnToPost) _backButton('Back to the post', _returnToPost),
       SegmentedButton<GossipDemoAction>(
         showSelectedIcon: false,
         segments: [
@@ -474,6 +480,15 @@ class _GossipPageState extends State<GossipPage>
         ),
     ];
   }
+
+  Widget _backButton(String label, VoidCallback onPressed) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.arrow_back),
+      label: Text(label),
+    ),
+  );
 
   List<Widget> _loginPrompt(String reason) => [
     Text(reason),

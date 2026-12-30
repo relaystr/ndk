@@ -114,6 +114,18 @@ void main() {
         expect(find.text('Back to the post'), findsNothing);
         expect(tester.getTopLeft(find.text('hello from bob')), position);
       }
+      for (final goBack in [
+        () => tap(find.text('Back to the feed')),
+        () => tester.binding.handlePopRoute(),
+      ]) {
+        await tap(find.text('Find replies'));
+        await until(find.text('Back to the feed'));
+        await goBack();
+        await until(find.text('Find replies'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Back to the feed'), findsNothing);
+        expect(tester.getTopLeft(find.text('hello from bob')), position);
+      }
       tester.view.physicalSize = const Size(360, 1600);
       await tester.pump();
 
