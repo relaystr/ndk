@@ -12,7 +12,7 @@ class ReplyAudience {
     this.rootId,
     this.rootAuthor,
     this.tagged = const [],
-    this.leftOut = 0,
+    this.leftOut = const [],
     this.relayHints = const {},
     this.isGroupPost = false,
   });
@@ -53,7 +53,7 @@ class ReplyAudience {
         for (final pubkey in notified)
           if (pubkey != post.pubKey && pubkey != rootAuthor) pubkey,
       ],
-      leftOut: named.difference(notified).length,
+      leftOut: named.difference(notified).toList(),
       relayHints: {
         for (final tag in tags)
           if (tag.elementAtOrNull(2) case final hint? when hint.isNotEmpty)
@@ -80,7 +80,7 @@ class ReplyAudience {
   final List<String> tagged;
 
   /// people the post tags but a reply does not, as there are too many
-  final int leftOut;
+  final List<String> leftOut;
 
   /// relays the tags suggest
   final Set<String> relayHints;

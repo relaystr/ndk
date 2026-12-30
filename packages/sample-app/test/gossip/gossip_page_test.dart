@@ -4,11 +4,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_demo/gossip/gossip_page.dart';
+import 'package:ndk_demo/gossip/gossip_widgets.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
 
 import 'mock_network.dart';
 
 void main() {
+  testWidgets('names the first of many until tapped', (tester) async {
+    Future<void> show(int count) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommaList([for (var i = 1; i <= count; i++) 'n$i'], limit: 3),
+        ),
+      ),
+    );
+
+    await show(4);
+    expect(find.text('n1, n2, n3, n4'), findsOneWidget);
+
+    await show(6);
+    expect(find.text('n1, n2, n3 and 3 more'), findsOneWidget);
+    await tester.tap(find.byType(CommaList));
+    await tester.pump();
+    expect(find.text('n1, n2, n3, n4, n5, n6 show less'), findsOneWidget);
+  });
+
   testWidgets('walks from a post to a published reply', (tester) async {
     tester.view.physicalSize = const Size(360, 1600);
     tester.view.devicePixelRatio = 1;
@@ -61,7 +81,9 @@ void main() {
       await tap(find.text('Load'));
       await until(find.text('hello from bob'));
       await until(find.text('Bob'));
-      await until(find.text('Bob · author · 1 inbox'));
+      await until(
+        find.text('Bob · author · ${shortRelay(network.bobsInbox.url)}'),
+      );
 
       await tap(find.text('Respond'));
       await tap(find.text('Show relays'));
@@ -70,11 +92,13 @@ void main() {
       expect(network.bobsInbox.receivedEvents, isEmpty);
 
       await tap(find.widgetWithText(FilledButton, 'Publish'));
-      await until(find.text('Publish to 2 relays?'));
+      await until(find.text('Publish this?'));
       await tester.tap(find.widgetWithText(FilledButton, 'Publish').last);
       await tester.pump();
       await until(find.text('Every relay is accounted for.'));
-      await until(find.text('accepted by 1 of 1 relay'));
+      await until(
+        find.text('accepted by ${shortRelay(network.bobsInbox.url)}'),
+      );
 
       await tester.pumpWidget(const SizedBox());
       await appNdk.destroy();

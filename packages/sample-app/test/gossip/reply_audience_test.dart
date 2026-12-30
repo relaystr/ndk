@@ -63,7 +63,7 @@ void main() {
     );
 
     expect(audience.people, hasLength(32));
-    expect(audience.leftOut, 9);
+    expect(audience.leftOut, [for (var i = 33; i < 42; i++) _key(i)]);
   });
 
   test('other kinds get a reaction for the author', () {

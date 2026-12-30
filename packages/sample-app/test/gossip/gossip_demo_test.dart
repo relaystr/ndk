@@ -76,7 +76,7 @@ void main() {
       await demo.read(GossipDemoRead.posts, stranger);
 
       expect(demo.result!.relays.keys, [network.bootstrap.url]);
-      expect(demo.result!.withoutRelayList, 1);
+      expect(demo.result!.withoutRelayList, {stranger});
     });
 
     test('names people from their outboxes, else discovery relays', () async {

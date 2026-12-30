@@ -11,6 +11,66 @@ String shortRelay(String url) =>
 String counted(int count, String one, String many) =>
     '$count ${count == 1 ? one : many}';
 
+/// The names of [pubkeys], those only known by their npub last.
+List<String> namesOf(
+  Iterable<String> pubkeys,
+  String Function(String pubkey) nameOf,
+) {
+  final names = pubkeys.map(nameOf).toList();
+  bool isNpub(String name) => name.startsWith('npub1');
+  return [...names.where((name) => !isNpub(name)), ...names.where(isNpub)];
+}
+
+/// Items separated by commas. Of many only the first are shown until tapped.
+class CommaList extends StatefulWidget {
+  const CommaList(
+    this.items, {
+    super.key,
+    this.lead = '',
+    this.trail = '',
+    this.limit = 8,
+  });
+
+  final Iterable<String> items;
+  final String lead;
+  final String trail;
+  final int limit;
+
+  @override
+  State<CommaList> createState() => _CommaListState();
+}
+
+class _CommaListState extends State<CommaList> {
+  bool _showsAll = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items.toList();
+    final isLong = items.length > widget.limit + 1;
+    final shown = isLong && !_showsAll ? items.take(widget.limit) : items;
+    final text = Text.rich(
+      TextSpan(
+        text: '${widget.lead}${shown.join(', ')}',
+        children: [
+          if (isLong)
+            TextSpan(
+              text: _showsAll
+                  ? ' show less'
+                  : ' and ${items.length - shown.length} more',
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            ),
+          TextSpan(text: widget.trail),
+        ],
+      ),
+    );
+    if (!isLong) return text;
+    return InkWell(
+      onTap: () => setState(() => _showsAll = !_showsAll),
+      child: text,
+    );
+  }
+}
+
 /// A section with a heading.
 class GossipSection extends StatelessWidget {
   const GossipSection({
@@ -120,8 +180,6 @@ class ReadRelaysView extends StatelessWidget {
         if (people > 0)
           'answers for ${result.answeredPeople.length} of '
               '${counted(people, 'person', 'people')}',
-        if (result.withoutRelayList > 0)
-          '${result.withoutRelayList} without a relay list',
         counted(result.events.length, 'post', 'posts'),
         if (took != null)
           '${(took.inMilliseconds / 1000).toStringAsFixed(1)} s'
@@ -131,6 +189,16 @@ class ReadRelaysView extends StatelessWidget {
       children: [
         if (!result.isDone) const LinearProgressIndicator(),
         if (result.error case final error?) ErrorNotice('$error'),
+        if (result.isDone) ...[
+          if (result.people.difference(result.answeredPeople)
+              case final unanswered when unanswered.isNotEmpty)
+            CommaList(namesOf(unanswered, nameOf), lead: 'No answer for '),
+          if (result.withoutRelayList.isNotEmpty)
+            CommaList(
+              namesOf(result.withoutRelayList, nameOf),
+              lead: 'Without a relay list: ',
+            ),
+        ],
         for (final MapEntry(key: url, value: users) in relays)
           _relay(context, url, users),
       ],
@@ -141,34 +209,25 @@ class ReadRelaysView extends StatelessWidget {
     final outcome = result.outcomes[url];
     final (icon, color, label) = _requestStatus(context, outcome);
     final details = [
-      if (users.isNotEmpty) counted(users.length, 'person', 'people'),
+      label,
       if (result.replacements.contains(url)) 'took over for a failed relay',
       if (bootstrapRelays.any((relay) => shortRelay(relay) == shortRelay(url)))
         'bootstrap relay',
-      label,
       if (outcome?.message case final message? when message.isNotEmpty) message,
     ].join(' · ');
-    return ExpansionTile(
-      key: PageStorageKey(url),
+    return ListTile(
+      key: ValueKey(url),
       dense: true,
-      tilePadding: EdgeInsets.zero,
-      shape: const Border(),
+      contentPadding: EdgeInsets.zero,
       leading: Icon(icon, color: color, semanticLabel: label),
       title: Text(shortRelay(url)),
-      subtitle: Text(details, maxLines: 2, overflow: TextOverflow.ellipsis),
-      enabled: users.isNotEmpty,
-      expandedCrossAxisAlignment: CrossAxisAlignment.start,
-      childrenPadding: const EdgeInsets.only(left: 40, bottom: 12),
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 4,
-          children: [
-            for (final pubkey in users.take(30)) PersonName(nameOf(pubkey)),
-            if (users.length > 30) Text('and ${users.length - 30} more'),
-          ],
-        ),
-      ],
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(details, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (users.isNotEmpty) CommaList(namesOf(users, nameOf), lead: 'for '),
+        ],
+      ),
     );
   }
 
@@ -223,7 +282,7 @@ class DeliveryView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final recipients = delivery.recipients;
+    final recipients = delivery.recipients.keys;
     return GossipSection(
       title: isPreview ? 'Where it would go' : 'Where it went',
       subtitle: isPreview
@@ -239,10 +298,10 @@ class DeliveryView extends StatelessWidget {
                 ? 'Your outboxes'
                 : 'Bootstrap relays',
           ),
-          coverage: delivery.publication,
+          targets: _targetsFor((reason) => _ownRoles.contains(reason.role)),
           isPreview: isPreview,
         ),
-        for (final MapEntry(key: pubkey, value: coverage) in recipients.entries)
+        for (final pubkey in recipients)
           _Coverage(
             icon: Icons.inbox,
             who: Row(
@@ -251,15 +310,20 @@ class DeliveryView extends StatelessWidget {
                 Flexible(child: PersonName(nameOf(pubkey))),
               ],
             ),
-            coverage: coverage,
+            targets: _targetsFor(
+              (reason) =>
+                  reason.role == BroadcastTargetRole.inbox &&
+                  reason.pubkey == pubkey,
+            ),
             isPreview: isPreview,
             missing: delivery.leftOutRecipients.contains(pubkey)
                 ? 'left out, too many recipients or relays'
-                : _suggestedFor(pubkey) == 0
-                ? 'no relay list found'
-                : 'no relay list found, trying '
-                      '${counted(_suggestedFor(pubkey), 'relay', 'relays')} '
-                      'that tags suggest',
+                : 'no relay list found',
+            suggested: _targetsFor(
+              (reason) =>
+                  reason.role == BroadcastTargetRole.inferredInbox &&
+                  reason.pubkey == pubkey,
+            ),
           ),
         if (recipients.isEmpty)
           const Padding(
@@ -267,10 +331,9 @@ class DeliveryView extends StatelessWidget {
             child: Text('Nobody else is notified.'),
           ),
         if (delivery.unresolvedReferences.isNotEmpty)
-          Text(
-            'The author of '
-            '${counted(delivery.unresolvedReferences.length, 'event', 'events')} '
-            'it refers to is unknown.',
+          CommaList(
+            delivery.unresolvedReferences.map(_shortNote),
+            lead: 'Unknown author of ',
           ),
         const Divider(height: 24),
         for (final target in delivery.targets) _target(context, target),
@@ -278,16 +341,23 @@ class DeliveryView extends StatelessWidget {
     );
   }
 
-  int _suggestedFor(String pubkey) => delivery.targets
-      .where(
-        (delivery) => delivery.target.reasons.contains(
-          BroadcastTargetReason(
-            BroadcastTargetRole.inferredInbox,
-            pubkey: pubkey,
-          ),
-        ),
-      )
-      .length;
+  static const _ownRoles = {
+    BroadcastTargetRole.explicit,
+    BroadcastTargetRole.configured,
+    BroadcastTargetRole.outbox,
+  };
+
+  List<BroadcastTargetDelivery> _targetsFor(
+    bool Function(BroadcastTargetReason reason) isMeant,
+  ) => [
+    for (final target in delivery.targets)
+      if (target.target.reasons.any(isMeant)) target,
+  ];
+
+  static String _shortNote(String id) {
+    final note = Nip19.encodeNoteId(id);
+    return '${note.substring(0, 10)}…${note.substring(note.length - 4)}';
+  }
 
   Widget _target(BuildContext context, BroadcastTargetDelivery target) {
     final scheme = Theme.of(context).colorScheme;
@@ -323,22 +393,20 @@ class DeliveryView extends StatelessWidget {
       ),
     };
     final reasons = target.target.reasons;
-    final inboxes = reasons
-        .where((reason) => reason.role == BroadcastTargetRole.inbox)
-        .length;
-    final roles = [
+    Iterable<String> namesFor(BroadcastTargetRole role) => [
+      for (final reason in reasons)
+        if (reason.role == role) nameOf(reason.pubkey ?? ''),
+    ];
+    final readers = namesFor(BroadcastTargetRole.inbox);
+    final suggestedFor = namesFor(BroadcastTargetRole.inferredInbox);
+    final details = [
+      if (!isPreview) label,
       if (reasons.any((reason) => reason.role == BroadcastTargetRole.outbox))
         'your outbox',
-      if (inboxes > 0) 'inbox of ${counted(inboxes, 'person', 'people')}',
-      if (reasons.any(
-        (reason) => reason.role == BroadcastTargetRole.inferredInbox,
-      ))
-        'suggested by a tag',
       if (reasons.any(
         (reason) => reason.role == BroadcastTargetRole.configured,
       ))
         'bootstrap relay',
-      if (!isPreview) label,
       if (outcome?.message case final message? when message.isNotEmpty) message,
     ];
     return ListTile(
@@ -346,10 +414,19 @@ class DeliveryView extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon, color: color, semanticLabel: label),
       title: Text(shortRelay(target.target.relayUrl)),
-      subtitle: Text(
-        roles.join(' · '),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (details.isNotEmpty)
+            Text(
+              details.join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          if (readers.isNotEmpty) CommaList(readers, lead: 'inbox of '),
+          if (suggestedFor.isNotEmpty)
+            CommaList(suggestedFor, lead: 'suggested by a tag for '),
+        ],
       ),
     );
   }
@@ -359,22 +436,27 @@ class _Coverage extends StatelessWidget {
   const _Coverage({
     required this.icon,
     required this.who,
-    required this.coverage,
+    required this.targets,
     required this.isPreview,
     this.missing = 'none',
+    this.suggested = const [],
   });
 
   final IconData icon;
   final Widget who;
-  final BroadcastCoverage coverage;
+  final List<BroadcastTargetDelivery> targets;
   final bool isPreview;
   final String missing;
+
+  /// relays tried because tags suggest them
+  final List<BroadcastTargetDelivery> suggested;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final coverage = BroadcastCoverage.of(targets);
     final failed =
-        coverage.targets == 0 ||
+        targets.isEmpty ||
         !isPreview && !coverage.isReached && coverage.pending == 0;
     return ListTile(
       dense: true,
@@ -388,15 +470,39 @@ class _Coverage extends StatelessWidget {
             : scheme.onSurfaceVariant,
       ),
       title: who,
-      subtitle: Text(
-        coverage.targets == 0
-            ? missing
-            : isPreview
-            ? counted(coverage.targets, 'relay', 'relays')
-            : 'accepted by ${coverage.accepted} of '
-                  '${counted(coverage.targets, 'relay', 'relays')}',
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (targets.isEmpty)
+            Text(missing)
+          else if (isPreview)
+            CommaList(_urls(targets))
+          else ...[
+            _outcome('accepted by ', (target) => target.isAccepted),
+            _outcome('waiting for ', (target) => target.isPending),
+            _outcome(
+              'not accepted by ',
+              (target) => !target.isAccepted && !target.isPending,
+            ),
+          ],
+          if (suggested.isNotEmpty)
+            CommaList(_urls(suggested), lead: 'tags suggest '),
+        ],
       ),
     );
+  }
+
+  static Iterable<String> _urls(Iterable<BroadcastTargetDelivery> targets) =>
+      targets.map((target) => shortRelay(target.target.relayUrl));
+
+  Widget _outcome(
+    String lead,
+    bool Function(BroadcastTargetDelivery target) isMeant,
+  ) {
+    final matching = targets.where(isMeant);
+    return matching.isEmpty
+        ? const SizedBox.shrink()
+        : CommaList(_urls(matching), lead: lead);
   }
 }
 
@@ -434,7 +540,7 @@ class GossipNote extends StatelessWidget {
           ReplyAudienceView(
             audience: demo.audienceOf(event),
             nameOf: demo.nameOf,
-            inboxCountOf: demo.inboxCountOf,
+            inboxesOf: demo.inboxesOf,
             usesHints: demo.useSuggestedRelays,
             ownPubkey: demo.account?.pubkey,
             maxTagged: maxTagged,
@@ -469,7 +575,7 @@ class ReplyAudienceView extends StatelessWidget {
     super.key,
     required this.audience,
     required this.nameOf,
-    required this.inboxCountOf,
+    required this.inboxesOf,
     this.usesHints = false,
     this.ownPubkey,
     this.maxTagged,
@@ -477,7 +583,7 @@ class ReplyAudienceView extends StatelessWidget {
 
   final ReplyAudience audience;
   final String Function(String pubkey) nameOf;
-  final int? Function(String pubkey) inboxCountOf;
+  final List<String>? Function(String pubkey) inboxesOf;
   final bool usesHints;
   final String? ownPubkey;
   final int? maxTagged;
@@ -487,7 +593,7 @@ class ReplyAudienceView extends StatelessWidget {
     final theme = Theme.of(context);
     final ReplyAudience(:rootAuthor, :tagged, :leftOut, :relayHints) = audience;
     final named = tagged.take(maxTagged ?? tagged.length);
-    final unnamed = tagged.length - named.length;
+    final others = tagged.skip(named.length);
     return DefaultTextStyle.merge(
       style: theme.textTheme.bodySmall?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
@@ -512,33 +618,49 @@ class ReplyAudienceView extends StatelessWidget {
           if (rootAuthor != null && rootAuthor != audience.author)
             _person(context, rootAuthor, 'started the thread'),
           for (final pubkey in named) _person(context, pubkey, 'tagged'),
-          if (unnamed > 0) _line(context, Icons.more_horiz, '$unnamed more'),
+          if (others.isNotEmpty)
+            _line(
+              context,
+              Icons.more_horiz,
+              CommaList(namesOf(others, nameOf), lead: 'Also tagged: '),
+            ),
           if (audience.isRootAuthorUnknown)
             _line(
               context,
               Icons.help_outline,
-              'Thread started by somebody unknown: the post does not say who, '
-              'and the first one is not loaded',
+              const Text(
+                'Thread started by somebody unknown: the post does not say '
+                'who, and the first one is not loaded',
+              ),
             ),
-          if (leftOut > 0)
+          if (leftOut.isNotEmpty)
             _line(
               context,
               Icons.person_off_outlined,
-              '${counted(leftOut, 'tagged person', 'tagged people')} left out, '
-              'a reply tags at most 32',
+              CommaList(
+                namesOf(leftOut, nameOf),
+                lead: 'Left out, as a reply tags at most 32 people: ',
+              ),
             ),
           if (audience.isGroupPost)
             _line(
               context,
               Icons.group_outlined,
-              'Group post, but a response does not carry the group tag',
+              const Text(
+                'Group post, but a response does not carry the group tag',
+              ),
             ),
           if (relayHints.isNotEmpty)
             _line(
               context,
               Icons.tips_and_updates_outlined,
-              'Tags also suggest ${relayHints.map(shortRelay).join(', ')} '
-              '${usesHints ? '(tried for people without a relay list)' : '(ignored, only declared inboxes are used)'}',
+              CommaList(
+                relayHints.map(shortRelay),
+                lead: 'Tags also suggest ',
+                trail: usesHints
+                    ? ' (tried for people without a relay list)'
+                    : ' (ignored, only declared inboxes are used)',
+              ),
             ),
         ],
       ),
@@ -546,29 +668,34 @@ class ReplyAudienceView extends StatelessWidget {
   }
 
   Widget _person(BuildContext context, String pubkey, String role) {
-    final inboxes = inboxCountOf(pubkey);
+    final inboxes = inboxesOf(pubkey);
+    final hasNone = inboxes != null && inboxes.isEmpty;
+    final name = pubkey == ownPubkey
+        ? '${nameOf(pubkey)} (you)'
+        : nameOf(pubkey);
     return _line(
       context,
-      inboxes == 0 ? Icons.warning_amber : Icons.inbox_outlined,
-      [
-        pubkey == ownPubkey ? '${nameOf(pubkey)} (you)' : nameOf(pubkey),
-        role,
-        switch (inboxes) {
-          null => 'relay list not loaded',
-          0 => 'no inbox known',
-          final count when count > GossipDemo.maxInboxes =>
-            '${GossipDemo.maxInboxes} of $count inboxes',
-          final count => counted(count, 'inbox', 'inboxes'),
-        },
-      ].join(' · '),
-      isProblem: inboxes == 0,
+      hasNone ? Icons.warning_amber : Icons.inbox_outlined,
+      inboxes == null || hasNone
+          ? Text(
+              '$name · $role · '
+              '${hasNone ? 'no inbox known' : 'relay list not loaded'}',
+            )
+          : CommaList(
+              inboxes.map(shortRelay),
+              lead: '$name · $role · ',
+              trail: inboxes.length > GossipDemo.maxInboxes
+                  ? ' (${GossipDemo.maxInboxes} of these are used)'
+                  : '',
+            ),
+      isProblem: hasNone,
     );
   }
 
   Widget _line(
     BuildContext context,
     IconData icon,
-    String text, {
+    Widget text, {
     bool isProblem = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
@@ -583,9 +710,7 @@ class ReplyAudienceView extends StatelessWidget {
             color: isProblem ? scheme.error : scheme.onSurfaceVariant,
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: Text(text, maxLines: 3, overflow: TextOverflow.ellipsis),
-          ),
+          Expanded(child: text),
         ],
       ),
     );

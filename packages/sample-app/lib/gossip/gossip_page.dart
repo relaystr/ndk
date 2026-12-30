@@ -119,14 +119,27 @@ class _GossipPageState extends State<GossipPage>
   }
 
   Future<void> _publish() async {
-    final relays = _demo.delivery?.targets.length ?? 0;
+    final relays = [
+      for (final target in _demo.delivery?.targets ?? const [])
+        shortRelay(target.target.relayUrl),
+    ];
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Publish to ${counted(relays, 'relay', 'relays')}?'),
-        content: const Text(
-          'This is a real event, signed with your account. Anybody can read it, '
-          'and relays may keep it even if you delete it later.',
+        title: const Text('Publish this?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CommaList(relays, lead: 'It goes to '),
+              const SizedBox(height: 12),
+              const Text(
+                'This is a real event, signed with your account. Anybody can '
+                'read it, and relays may keep it even if you delete it later.',
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
