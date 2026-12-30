@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
+import '../mocks/mock_slow_signer.dart';
 
 void main() {
   final keyPair = Bip340.generatePrivateKey();
@@ -81,7 +82,7 @@ void main() {
     final slow = MockRelay(name: 'slow relay');
     await slow.startServer(
       textNotes: {keyPair: textNote('late note')},
-      delayResponse: const Duration(milliseconds: 300),
+      delayResponse: const Duration(milliseconds: 1500),
     );
     addTearDown(() => slow.stopServer());
 
@@ -90,7 +91,7 @@ void main() {
       filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
       explicitRelays: [slow.url],
       cacheRead: false,
-      timeout: const Duration(milliseconds: 100),
+      timeout: const Duration(seconds: 1),
       timeoutCallback: () => timedOut = true,
     );
 
@@ -199,4 +200,75 @@ void main() {
       await waitForActiveSubscriptions(relay, 0);
     },
   );
+
+  group('the timeout stands still while', () {
+    const timeout = Duration(seconds: 2);
+    const answerDelay = Duration(seconds: 3);
+
+    late MockRelay authRelay;
+
+    setUp(() async {
+      authRelay = MockRelay(name: 'auth relay', requireAuthForRequests: true);
+      await authRelay.startServer(textNotes: {keyPair: textNote('private')});
+    });
+
+    tearDown(() => authRelay.stopServer());
+
+    Future<List<Nip01Event>> queryWith({
+      required AuthHandler authHandler,
+      required EventSigner signer,
+      required AuthPolicy Function(Account account) auth,
+    }) async {
+      final ndk = Ndk(
+        NdkConfig(
+          eventVerifier: MockEventVerifier(),
+          cache: MemCacheManager(),
+          bootstrapRelays: [authRelay.url],
+          authHandler: authHandler,
+          useRequestPipeline: true,
+        ),
+      );
+      addTearDown(ndk.destroy);
+      final account = Account(
+        pubkey: keyPair.publicKey,
+        type: AccountType.externalSigner,
+        signer: signer,
+      );
+      return ndk.requests
+          .query(
+            filter: Filter(kinds: [Nip01Event.kTextNodeKind]),
+            timeout: timeout,
+            auth: auth(account),
+          )
+          .future;
+    }
+
+    final signer = Bip340EventSigner(
+      privateKey: keyPair.privateKey,
+      publicKey: keyPair.publicKey,
+    );
+    AuthPolicy allowed(Account account) => AuthPolicy.allow(account);
+    AuthPolicy required(Account account) => AuthPolicy.require(account);
+
+    for (final auth in [allowed, required]) {
+      final policy = auth == allowed ? 'allowed' : 'required';
+      test('the handler decides on $policy auth', () async {
+        final events = await queryWith(
+          authHandler: (_, _) => Future.delayed(answerDelay, () => true),
+          signer: signer,
+          auth: auth,
+        );
+        expect(events.map((event) => event.content), ['private']);
+      });
+    }
+
+    test('the signer signs', () async {
+      final events = await queryWith(
+        authHandler: (_, _) async => true,
+        signer: MockSlowSigner(innerSigner: signer, delay: answerDelay),
+        auth: allowed,
+      );
+      expect(events.map((event) => event.content), ['private']);
+    });
+  });
 }

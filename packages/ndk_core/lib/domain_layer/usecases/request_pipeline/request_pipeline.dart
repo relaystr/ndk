@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../entities/request_pipeline/request_pipeline_entities.dart';
+import '../broadcast_pipeline/pausable_deadline.dart';
 import 'cache_stage.dart';
 import 'collector.dart';
 import 'dedup_cache.dart';
@@ -57,7 +58,8 @@ class RequestPipeline {
     final routingInputs = StreamController<PlanningInput>();
 
     var terminated = false;
-    Timer? timeoutTimer;
+    var tornDown = false;
+    PausableDeadline? deadline;
     StreamSubscription<CacheStageEvent>? cacheSubscription;
     StreamSubscription<PlanningOutput>? routeSubscription;
     StreamSubscription<CollectorOutput>? collectorSubscription;
@@ -74,26 +76,28 @@ class RequestPipeline {
 
     late final Collector collector;
 
-    void runCommand(Future<void> Function() action) {
-      commandChain = commandChain.then((_) async {
-        try {
-          await action();
-        } catch (e, st) {
-          trace.add('pipeline', 'CommandError', {
-            'error': e.toString(),
-            'stack': st.toString(),
-          });
-          if (!terminated) {
-            collector.timeout(reason: 'coordinator error: $e');
-          }
+    Future<void> runNow(Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (e, st) {
+        trace.add('pipeline', 'CommandError', {
+          'error': e.toString(),
+          'stack': st.toString(),
+        });
+        if (!terminated) {
+          collector.timeout(reason: 'coordinator error: $e');
         }
-      });
+      }
+    }
+
+    void runCommand(Future<void> Function() action) {
+      commandChain = commandChain.then((_) => runNow(action));
     }
 
     Future<void> finish(TerminalEvent terminal) async {
       if (terminated) return;
       terminated = true;
-      timeoutTimer?.cancel();
+      deadline?.cancel();
       trace.add('pipeline', 'Terminal', {'kind': terminal.kind.name});
       dedup.close();
 
@@ -128,6 +132,17 @@ class RequestPipeline {
 
     collector = Collector(request: request, trace: trace);
 
+    final timeout = request.timeoutDuration;
+    if (timeout != null) {
+      deadline = PausableDeadline(timeout, () {
+        if (!terminated) {
+          collector.timeout(
+            reason: 'request timed out after ${timeout.inMilliseconds}ms',
+          );
+        }
+      });
+    }
+
     coordinator = coordinatorFactory(
       PipelineSinks(
         pushResult: (result) {
@@ -135,6 +150,7 @@ class RequestPipeline {
           if (!coordinatorResults.isClosed) coordinatorResults.add(result);
           collector.onCoordinatorResult(result);
         },
+        timeout: deadline,
       ),
       request,
     );
@@ -149,16 +165,20 @@ class RequestPipeline {
         if (output is DirectiveOutput) {
           if (!directives.isClosed) directives.add(output.directive);
           final directive = output.directive;
-          if (directive is ApplyPlanDirective && terminated) return;
-          runCommand(() async {
-            final c = coordinator;
-            if (c == null) return;
-            if (directive is ApplyPlanDirective) {
-              await c.execute(directive.plan);
-            } else if (directive is TeardownDirective) {
-              await c.teardown(directive.requestId, reason: directive.reason);
-            }
-          });
+          final c = coordinator;
+          if (c == null) return;
+          if (directive is ApplyPlanDirective) {
+            runCommand(() async {
+              if (!tornDown && !terminated) await c.execute(directive.plan);
+            });
+          } else if (directive is TeardownDirective) {
+            tornDown = true;
+            unawaited(
+              runNow(
+                () => c.teardown(directive.requestId, reason: directive.reason),
+              ),
+            );
+          }
           return;
         }
         if (output is ReplanRequestedOutput) {
@@ -271,16 +291,7 @@ class RequestPipeline {
       'kind': request.kind.name,
     });
 
-    final timeout = request.timeoutDuration;
-    if (timeout != null) {
-      timeoutTimer = Timer(timeout, () {
-        if (!terminated) {
-          collector.timeout(
-            reason: 'request timed out after ${timeout.inMilliseconds}ms',
-          );
-        }
-      });
-    }
+    deadline?.start();
 
     return PipelineHandle(
       requestId: request.requestId,

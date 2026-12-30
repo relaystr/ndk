@@ -149,6 +149,37 @@ void main() {
   Future<void> flush() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
 
+  test('a request closed while its relay connects is never sent', () async {
+    final slow = _GateTransport();
+    final fast = _GateTransport(autoOpen: true);
+    start({
+      _a: [slow],
+      _b: [fast],
+    });
+
+    final handle = RequestPipeline(
+      routingPolicy: SimpleRoutingPolicy(defaultRelays: const []),
+      coordinatorFactory: (sinks, request) => coordinator = PipelineCoordinator(
+        pool: pool,
+        auth: auth,
+        sinks: sinks,
+      ),
+    ).start(descriptor(id: 'req-closed-early'));
+
+    await _waitUntil(() => fast.received.isNotEmpty);
+    await handle.cancel();
+    await flush();
+    expect(fast.received.map((m) => m[0]), [
+      'REQ',
+      'CLOSE',
+    ], reason: 'a slow relay must not hold back the CLOSE of the others');
+
+    slow.open();
+    await pool.connect(RelayConnectionKey.anonymous(_a));
+    await flush();
+    expect(slow.received, isEmpty);
+  });
+
   test('dispatches subrequests concurrently instead of serially', () async {
     final slow = _GateTransport();
     final fast = _GateTransport(autoOpen: true);

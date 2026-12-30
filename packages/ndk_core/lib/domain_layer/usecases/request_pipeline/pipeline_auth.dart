@@ -98,27 +98,31 @@ class PipelineAuth implements PipelineFrameSink {
 
   /// Connection a request should start on. Required auth starts bound;
   /// everything else starts anonymous and may be upgraded after a refusal.
+  /// The timeout of [pausing] stands still while the [AuthHandler] decides.
   Future<RelayConnectionKey?> initialKeyFor(
     String url,
     AuthPolicy? auth, {
     ConnectionSource source = ConnectionSource.explicit,
+    TimeoutPausable? pausing,
   }) async {
     if (auth is AuthPolicyRequire) {
       final account = accountForAuth(auth);
       if (account == null) return null;
-      return openBound(url, account, source: source);
+      return openBound(url, account, source: source, pausing: pausing);
     }
     return RelayConnectionKey.anonymous(url);
   }
 
   /// Opens or reuses a connection bound to [account]. Binding is not AUTH: the
   /// relay may serve requests without ever challenging the connection.
+  /// The timeout of [pausing] stands still while the [AuthHandler] decides.
   Future<RelayConnectionKey?> openBound(
     String url,
     Account account, {
     ConnectionSource source = ConnectionSource.explicit,
+    TimeoutPausable? pausing,
   }) async {
-    final key = await bind(url, account);
+    final key = await bind(url, account, pausing: pausing);
     if (key == null) return null;
 
     final opened = await openConnection(key, source: source);

@@ -392,7 +392,8 @@ class PipelineRelayPool {
     return connection.transport?.isOpen() ?? false;
   }
 
-  /// Sends a REQ. Returns a failure reason, or null on success.
+  /// Sends the REQ of a request passed to [register]. Returns a failure reason,
+  /// or null on success. It is not sent once the request is unregistered.
   Future<String?> sendReq(PipelineRelayRequest request) async {
     if (blockedRelays.contains(request.relayUrl)) return 'relay is blocked';
 
@@ -403,25 +404,37 @@ class PipelineRelayPool {
     if (connection == null) return 'connection closed before sending';
 
     try {
-      await _send(
-        connection,
-        ClientMsg(
-          ClientMsgType.kReq,
-          id: request.wireId,
-          filters: request.filters,
-        ),
-      );
-      connection.stats.openRequestIds.add(request.wireId);
-      _markSent(request);
-      return null;
+      final sent = await _sendRegistered(connection, request);
+      return sent ? null : 'request ended before it was sent';
     } catch (e) {
       return '$e';
     }
   }
 
-  /// Sends CLOSE unless the relay already ended the subscription.
+  Future<bool> _sendRegistered(
+    PipelineRelayConnection connection,
+    PipelineRelayRequest request,
+  ) async {
+    final transport = await _readyTransport(connection);
+    if (!identical(_requests[request.wireId], request)) return false;
+    _checkOpen(connection, transport);
+    transport.send(
+      jsonEncode(
+        ClientMsg(
+          ClientMsgType.kReq,
+          id: request.wireId,
+          filters: request.filters,
+        ).toJson(),
+      ),
+    );
+    connection.stats.openRequestIds.add(request.wireId);
+    _markSent(request);
+    return true;
+  }
+
+  /// Sends CLOSE unless the REQ never went out or the relay already ended it.
   void sendClose(PipelineRelayRequest request) {
-    if (request.endedByRelay) return;
+    if (request.endedByRelay || !_sentWireIds.contains(request.wireId)) return;
     final connection = _connections[request.key];
     if (connection == null) return;
 
@@ -727,19 +740,7 @@ class PipelineRelayPool {
       if (request.key != key || request.endedByRelay) continue;
       if (!unsentToo && !_sentWireIds.contains(request.wireId)) continue;
       unawaited(
-        _send(
-              connection,
-              ClientMsg(
-                ClientMsgType.kReq,
-                id: request.wireId,
-                filters: request.filters,
-              ),
-            )
-            .then((_) {
-              connection.stats.openRequestIds.add(request.wireId);
-              _markSent(request);
-            })
-            .catchError((Object _) {}),
+        _sendRegistered(connection, request).catchError((Object _) => false),
       );
     }
   }
