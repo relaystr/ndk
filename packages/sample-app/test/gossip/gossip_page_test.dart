@@ -91,6 +91,32 @@ void main() {
       await until(find.text('hello from bob'));
       await until(find.text('Bob'));
       expect(find.textContaining('Tagged: '), findsNothing);
+
+      tester.view.physicalSize = const Size(360, 480);
+      await tester.pump();
+      await tester.dragUntilVisible(
+        find.text('Respond'),
+        find.byType(ListView),
+        const Offset(0, -100),
+      );
+      await tester.ensureVisible(find.text('Respond'));
+      await tester.pump();
+      final position = tester.getTopLeft(find.text('hello from bob'));
+      for (final goBack in [
+        () => tap(find.text('Back to the post')),
+        () => tester.binding.handlePopRoute(),
+      ]) {
+        await tap(find.text('Respond'));
+        await until(find.text('Back to the post'));
+        await goBack();
+        await until(find.text('Respond'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Back to the post'), findsNothing);
+        expect(tester.getTopLeft(find.text('hello from bob')), position);
+      }
+      tester.view.physicalSize = const Size(360, 1600);
+      await tester.pump();
+
       await tap(find.text('Respond'));
       await until(find.text('A reply reaches the inboxes of'));
       await until(

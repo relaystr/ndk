@@ -39,6 +39,9 @@ class _GossipPageState extends State<GossipPage>
   bool _isLoadingReference = false;
   bool _isPlanning = false;
 
+  /// whether the post to respond to was picked on the Read tab
+  bool _isFromReadTab = false;
+
   @override
   void initState() {
     super.initState();
@@ -49,7 +52,8 @@ class _GossipPageState extends State<GossipPage>
           eventVerifier: widget.ndkFlutter.ndk.config.eventVerifier,
           account: account,
         );
-    _tabs = TabController(length: 2, vsync: this);
+    _tabs = TabController(length: 2, vsync: this)
+      ..addListener(() => setState(() {}));
     _accountChanges = _accounts.authStateChanges.listen(
       (account) => _demo.account = account,
     );
@@ -78,6 +82,7 @@ class _GossipPageState extends State<GossipPage>
 
   void _respondTo(Nip01Event event) {
     setState(() {
+      _isFromReadTab = true;
       _action = event.kind == Nip01Event.kTextNodeKind
           ? GossipDemoAction.reply
           : GossipDemoAction.reaction;
@@ -85,6 +90,11 @@ class _GossipPageState extends State<GossipPage>
     _demo.choose(event);
     _tabs.animateTo(1);
   }
+
+  bool get _canReturnToPost =>
+      _isFromReadTab && _tabs.index == 1 && _demo.target != null;
+
+  void _returnToPost() => _tabs.animateTo(0);
 
   Future<void> _loadReference() async {
     setState(() {
@@ -95,6 +105,7 @@ class _GossipPageState extends State<GossipPage>
     if (!mounted) return;
     setState(() {
       _isLoadingReference = false;
+      if (found) _isFromReadTab = false;
       _referenceError = found ? null : 'No event found for this reference';
     });
   }
@@ -157,12 +168,18 @@ class _GossipPageState extends State<GossipPage>
     ),
     body: ListenableBuilder(
       listenable: _demo,
-      builder: (context, _) => TabBarView(
-        controller: _tabs,
-        children: [
-          _page('read', _readTab(context)),
-          _page('publish', _publishTab(context)),
-        ],
+      builder: (context, _) => PopScope(
+        canPop: !_canReturnToPost,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _returnToPost();
+        },
+        child: TabBarView(
+          controller: _tabs,
+          children: [
+            _page('read', _readTab(context)),
+            _page('publish', _publishTab(context)),
+          ],
+        ),
       ),
     ),
   );
@@ -314,6 +331,15 @@ class _GossipPageState extends State<GossipPage>
       );
     }
     return [
+      if (_isFromReadTab && target != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _returnToPost,
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Back to the post'),
+          ),
+        ),
       SegmentedButton<GossipDemoAction>(
         showSelectedIcon: false,
         segments: [
