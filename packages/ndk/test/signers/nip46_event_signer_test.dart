@@ -404,6 +404,16 @@ void main() {
       final response = await signer.ping();
       expect(response, equals('pong'));
     });
+
+    test('a request can be cancelled before it is sent', () async {
+      final cancelled = expectLater(
+        signer.ping(),
+        throwsA(isA<SignerRequestCancelledException>()),
+      );
+      signer.cancelRequest(signer.pendingRequests.single.id);
+
+      await cancelled;
+    });
   });
 
   test('response is not held back by a slow transport relay', () async {
