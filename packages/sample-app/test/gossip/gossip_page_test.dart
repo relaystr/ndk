@@ -61,6 +61,7 @@ void main() {
       await tap(find.text('Load'));
       await until(find.text('hello from bob'));
       await until(find.text('Bob'));
+      await until(find.text('Bob · author · 1 inbox'));
 
       await tap(find.text('Respond'));
       await tap(find.text('Show relays'));

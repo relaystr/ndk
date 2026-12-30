@@ -97,6 +97,40 @@ void main() {
       await named.future.timeout(const Duration(seconds: 10));
     });
 
+    test('finds who started a thread once that post is loaded', () async {
+      final demo = demoOf();
+      final bob = network.bob.publicKey;
+
+      await demo.read(GossipDemoRead.mentions, bob);
+      var audience = demo.audienceOf(network.mention);
+      expect(audience.isRootAuthorUnknown, isTrue);
+      expect(audience.people, [network.alice.publicKey, bob]);
+      expect(audience.tagged, [bob]);
+
+      await demo.read(GossipDemoRead.posts, bob);
+      await demo.read(GossipDemoRead.mentions, bob);
+      audience = demo.audienceOf(network.mention);
+      expect(audience.rootAuthor, bob);
+      expect(audience.tagged, isEmpty);
+    });
+
+    test('names the same people as the routing', () async {
+      final demo = demoOf(network.alicesAccount);
+      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
+      demo.choose(network.mention);
+
+      await demo.preview(GossipDemoAction.reply, 'hi');
+      expect(
+        demo.delivery!.recipients.keys,
+        unorderedEquals(demo.audienceOf(network.mention).people),
+      );
+
+      await demo.preview(GossipDemoAction.reaction, '+');
+      expect(demo.delivery!.recipients.keys, [
+        demo.audienceOf(network.mention).author,
+      ]);
+    });
+
     test('says when nobody is followed', () async {
       final demo = demoOf();
 

@@ -256,11 +256,12 @@ class _GossipPageState extends State<GossipPage>
           nameOf: _demo.nameOf,
         ),
         const SizedBox(height: 8),
-        for (final event in result.events.take(50))
+        for (final event in result.events.take(GossipDemo.maxPosts))
           GossipNote(
             key: ValueKey(event.id),
             event: event,
-            nameOf: _demo.nameOf,
+            demo: _demo,
+            maxTagged: GossipDemo.maxTagged,
             onReplies: () => _demo.readReplies(event),
             onRespond: () => _respondTo(event),
           ),
@@ -333,7 +334,7 @@ class _GossipPageState extends State<GossipPage>
       if (_needsTarget) ...[
         const SizedBox(height: 12),
         if (target != null)
-          GossipNote(event: target, nameOf: _demo.nameOf)
+          GossipNote(event: target, demo: _demo)
         else
           const Text('Pick a post on the Read tab, or paste a reference.'),
         const SizedBox(height: 8),

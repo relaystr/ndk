@@ -8,6 +8,8 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip10/reply.dart';
 import 'package:ndk/shared/nips/nip25/reactions.dart';
 
+import 'reply_audience.dart';
+
 /// How the relays of a request are chosen.
 enum GossipDemoRouting {
   /// anew for each request
@@ -102,6 +104,15 @@ class GossipDemo extends ChangeNotifier {
 
   static const maxFollows = 150;
 
+  /// how many inboxes of each person an event is sent to
+  static const maxInboxes = 5;
+
+  /// how many posts are shown
+  static const maxPosts = 50;
+
+  /// how many people are named on a post in the list
+  static const maxTagged = 6;
+
   final EventVerifier eventVerifier;
   final List<String> bootstrapRelays;
   final List<String> discoveryRelays;
@@ -118,6 +129,9 @@ class GossipDemo extends ChangeNotifier {
   final Set<String> _wantedProfiles = {};
   final Set<String> _requestedProfiles = {};
   Timer? _profileTimer;
+
+  final Map<String, ReplyAudience> _audiences = {};
+  final Map<String, int> _inboxCounts = {};
 
   Account? get account => _account;
   GossipDemoRouting get routing => _routing;
@@ -153,6 +167,41 @@ class GossipDemo extends ChangeNotifier {
     return '${npub.substring(0, 10)}…${npub.substring(npub.length - 4)}';
   }
 
+  /// Whom a reply to [post] is meant for.
+  ReplyAudience audienceOf(Nip01Event post) =>
+      _audiences[post.id] ??= ReplyAudience.of(post);
+
+  Iterable<String> _namedOn(Nip01Event post) =>
+      audienceOf(post).people.take(maxTagged + 2);
+
+  /// How many inboxes [pubkey] declared, null while that is not known.
+  int? inboxCountOf(String pubkey) => _inboxCounts[pubkey];
+
+  /// Looks in the cache for who started the threads of [posts], as NDK does.
+  Future<void> _findRootAuthors(Iterable<Nip01Event> posts) async {
+    for (final post in posts) {
+      final audience = audienceOf(post);
+      _wantProfiles(_namedOn(post));
+      if (!audience.isRootAuthorUnknown) continue;
+      final root = await _cache.loadEvent(audience.rootId!);
+      if (root == null) continue;
+      _audiences[post.id] = ReplyAudience.of(
+        post,
+        knownRootAuthor: root.pubKey,
+      );
+      _wantProfiles([root.pubKey]);
+    }
+    _notify();
+  }
+
+  Future<void> _countInboxes(Iterable<String> pubkeys) async {
+    for (final pubkey in pubkeys) {
+      final list = await _cache.loadUserRelayList(pubkey);
+      _inboxCounts[pubkey] = list?.readUrls.length ?? 0;
+    }
+    _notify();
+  }
+
   /// Loads the profiles of [pubkeys] together with others wanted shortly after,
   /// from their outboxes and then from the discovery relays.
   void _wantProfiles(Iterable<String> pubkeys) {
@@ -181,6 +230,7 @@ class GossipDemo extends ChangeNotifier {
       onLoad: show,
     );
     fromOutboxes.forEach(show);
+    await _countInboxes(wanted);
 
     final missing = [
       for (final pubkey in wanted)
@@ -202,6 +252,7 @@ class GossipDemo extends ChangeNotifier {
   void _open() {
     final gossip = _gossip = Gossip(
       discoveryRelays: discoveryRelays,
+      maxInboxRelays: maxInboxes,
       strategy: _routing == GossipDemoRouting.precomputed
           ? PrecomputedStrategy()
           : const DynamicStrategy(),
@@ -333,10 +384,13 @@ class GossipDemo extends ChangeNotifier {
       await for (final event in response.stream) {
         run.events = [...run.events, event]
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        _wantProfiles([event.pubKey]);
+        if (run.events.length <= maxPosts) {
+          _wantProfiles(_namedOn(event));
+        }
         _changed(run);
       }
       run.outcomes = await response.relayOutcomesDone;
+      await _findRootAuthors(run.events.take(maxPosts));
       for (final pubkey in run.people) {
         final list = await _cache.loadUserRelayList(pubkey);
         if (list == null || list.relays.isEmpty) run.withoutRelayList++;
@@ -353,7 +407,8 @@ class GossipDemo extends ChangeNotifier {
   /// Makes [event] the one to reply or react to.
   void choose(Nip01Event event) {
     target = event;
-    _wantProfiles([event.pubKey]);
+    _wantProfiles(audienceOf(event).people);
+    unawaited(_findRootAuthors([event]));
     discardPlan();
   }
 
@@ -417,6 +472,7 @@ class GossipDemo extends ChangeNotifier {
           isFinal: false,
         );
         _wantProfiles(delivery!.recipients.keys);
+        unawaited(_countInboxes(delivery!.recipients.keys));
       }
     } catch (error) {
       if (_disposed || draft != _draft) return;

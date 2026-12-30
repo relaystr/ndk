@@ -3,6 +3,7 @@ import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 
 import 'gossip_demo.dart';
+import 'reply_audience.dart';
 
 String shortRelay(String url) =>
     url.replaceFirst(RegExp('^wss?://'), '').replaceFirst(RegExp(r'/$'), '');
@@ -385,13 +386,17 @@ class GossipNote extends StatelessWidget {
   const GossipNote({
     super.key,
     required this.event,
-    required this.nameOf,
+    required this.demo,
+    this.maxTagged,
     this.onReplies,
     this.onRespond,
   });
 
   final Nip01Event event;
-  final String Function(String pubkey) nameOf;
+  final GossipDemo demo;
+
+  /// how many people to name, null for all
+  final int? maxTagged;
   final VoidCallback? onReplies;
   final VoidCallback? onRespond;
 
@@ -403,9 +408,17 @@ class GossipNote extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PersonName(nameOf(event.pubKey), bold: true),
+          PersonName(demo.nameOf(event.pubKey), bold: true),
           const SizedBox(height: 4),
           Text(event.content, maxLines: 5, overflow: TextOverflow.ellipsis),
+          const Divider(height: 20),
+          ReplyAudienceView(
+            audience: demo.audienceOf(event),
+            nameOf: demo.nameOf,
+            inboxCountOf: demo.inboxCountOf,
+            ownPubkey: demo.account?.pubkey,
+            maxTagged: maxTagged,
+          ),
           if (onReplies != null || onRespond != null)
             Wrap(
               spacing: 8,
@@ -428,6 +441,133 @@ class GossipNote extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Who gets a response in their inboxes, and what else decides on its relays.
+class ReplyAudienceView extends StatelessWidget {
+  const ReplyAudienceView({
+    super.key,
+    required this.audience,
+    required this.nameOf,
+    required this.inboxCountOf,
+    this.ownPubkey,
+    this.maxTagged,
+  });
+
+  final ReplyAudience audience;
+  final String Function(String pubkey) nameOf;
+  final int? Function(String pubkey) inboxCountOf;
+  final String? ownPubkey;
+  final int? maxTagged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ReplyAudience(:rootAuthor, :tagged, :leftOut, :relayHints) = audience;
+    final named = tagged.take(maxTagged ?? tagged.length);
+    final unnamed = tagged.length - named.length;
+    return DefaultTextStyle.merge(
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            audience.canReply
+                ? 'A reply reaches the inboxes of'
+                : 'A reaction reaches the inboxes of',
+            style: theme.textTheme.labelMedium,
+          ),
+          const SizedBox(height: 4),
+          _person(
+            context,
+            audience.author,
+            rootAuthor == audience.author
+                ? 'author, started the thread'
+                : 'author',
+          ),
+          if (rootAuthor != null && rootAuthor != audience.author)
+            _person(context, rootAuthor, 'started the thread'),
+          for (final pubkey in named) _person(context, pubkey, 'tagged'),
+          if (unnamed > 0) _line(context, Icons.more_horiz, '$unnamed more'),
+          if (audience.isRootAuthorUnknown)
+            _line(
+              context,
+              Icons.help_outline,
+              'Thread started by somebody unknown: the post does not say who, '
+              'and the first one is not loaded',
+            ),
+          if (leftOut > 0)
+            _line(
+              context,
+              Icons.person_off_outlined,
+              '${counted(leftOut, 'tagged person', 'tagged people')} left out, '
+              'a reply tags at most 32',
+            ),
+          if (audience.isGroupPost)
+            _line(
+              context,
+              Icons.group_outlined,
+              'Group post, but a response does not carry the group tag',
+            ),
+          if (relayHints.isNotEmpty)
+            _line(
+              context,
+              Icons.tips_and_updates_outlined,
+              'Relay hints, not used here: '
+              '${relayHints.map(shortRelay).join(', ')}',
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _person(BuildContext context, String pubkey, String role) {
+    final inboxes = inboxCountOf(pubkey);
+    return _line(
+      context,
+      inboxes == 0 ? Icons.warning_amber : Icons.inbox_outlined,
+      [
+        pubkey == ownPubkey ? '${nameOf(pubkey)} (you)' : nameOf(pubkey),
+        role,
+        switch (inboxes) {
+          null => 'relay list not loaded',
+          0 => 'no inbox known',
+          final count when count > GossipDemo.maxInboxes =>
+            '${GossipDemo.maxInboxes} of $count inboxes',
+          final count => counted(count, 'inbox', 'inboxes'),
+        },
+      ].join(' · '),
+      isProblem: inboxes == 0,
+    );
+  }
+
+  Widget _line(
+    BuildContext context,
+    IconData icon,
+    String text, {
+    bool isProblem = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            size: 16,
+            color: isProblem ? scheme.error : scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, maxLines: 3, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class PersonName extends StatelessWidget {
