@@ -1,7 +1,9 @@
 # Optional gossip routing
 
-**Status** — Proposed module for the [pipeline migration](routing.md). The API
-examples illustrate the design. They are not available in current releases.
+**Status** — Implemented as an opt-in module in [#1052](https://github.com/relaystr/ndk/pull/1052), which is
+open, on top of the merged directory from
+[#1033](https://github.com/relaystr/ndk/pull/1033). See
+[remaining work](#remaining-work) for what it leaves out. The API is experimental.
 
 The goal follows [Mike Dilger's gossip model](https://mikedilger.com/gossip-model/).
 People who share no relays should still be able to find each other's public
@@ -24,7 +26,7 @@ policy. See [inbox broadcasting](gossip-inbox.md) for event-specific rules.
 
 Configure reads and writes independently. Applications can use the basic
 pipelines without installing gossip or making background discovery requests.
-These examples assume the proposed opt-in defaults after migration.
+Until the pipelines are the default, each policy needs its pipeline switched on.
 
 ```dart
 final direct = NdkConfig(
@@ -42,6 +44,8 @@ final withGossip = NdkConfig(
   cache: cache,
   eventVerifier: verifier,
   bootstrapRelays: relays,
+  useRequestPipeline: true,
+  useBroadcastPipeline: true,
   requestRoutingPolicy: gossip.requestRouting,
   broadcastRoutingPolicy: gossip.broadcastRouting,
 );
@@ -50,6 +54,7 @@ final inboxPublishingOnly = NdkConfig(
   cache: cache,
   eventVerifier: verifier,
   bootstrapRelays: relays,
+  useBroadcastPipeline: true,
   broadcastRoutingPolicy: gossip.broadcastRouting,
 );
 ```
@@ -67,7 +72,9 @@ ndk.requests.query(
 Keep the existing `relaySet:` input for callers that already computed their
 own mappings. [Policy precedence](routing.md#selecting-a-policy) applies to all
 operations. Bind each policy to its NDK instance at initialization. No global
-relay directory or shared account state is required.
+relay directory or shared account state is required. One `Gossip` therefore serves
+one `Ndk`, so the configurations above need an instance each. `gossip.precomputed`
+needs an `Ndk` configured with one of the policies of the same `Gossip`.
 
 ## Module boundaries
 
@@ -171,8 +178,9 @@ Record which keys each indexed subrequest covers. On a failed subrequest,
 use its plan version and index to select replacements only for uncovered keys.
 Exclude attempted or blocked candidates. Bound replan depth and elapsed time.
 Return `PlanNotProduced` when candidates run out. The collector owns termination.
-Test multiple failures within one plan, since the current collector requests
-only one follow-up per plan. Preserve live subscriptions until cancellation.
+The collector asks for one follow-up per failed subrequest, so several failures
+within one plan are replaced independently. Reaching the depth limit accepts the
+failure. Preserve live subscriptions until cancellation.
 
 ## Verification
 
@@ -187,3 +195,15 @@ only one follow-up per plan. Preserve live subscriptions until cancellation.
   no pending lookup, timer or wire subscription.
 - Compare latency, opened connections, relay coverage and duplicate sends
   against the legacy fixtures before deprecating either engine.
+
+## Remaining work
+
+- `nprofile` and NIP-05 relays are not fed into the directory yet. Tag hints are
+  only used for publishing, with `useInferredRelays`.
+- Referenced events are looked up in the cache, not on relays. A thread request for
+  an uncached event goes to the fallback relays.
+- The author's relay list is not sent along with publications, see
+  [missing metadata](gossip-inbox.md#missing-metadata-and-privacy).
+- Zap requests do not add the inboxes of the recipient to their `relays` tag. The
+  application passes them.
+- The comparison with the legacy engines is part of phase 7.

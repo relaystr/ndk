@@ -1,7 +1,7 @@
 # Relay routing and pipeline migration
 
-**Status** — Proposed architecture and rollout. Only the request pipeline exists
-today. New types and API examples below describe the target design.
+**Status** — Phases 1 to 6 are implemented and opt-in. Steps A1 to B3 are merged,
+C1 to C6 are open in [#1052](https://github.com/relaystr/ndk/pull/1052). Phases 7 and 8 are proposed.
 
 NDK should execute requests and broadcasts without requiring gossip. Applications
 can enable [gossip routing](gossip.md) for reads, writes, both, or neither.
@@ -10,6 +10,8 @@ that work independently of the transport. See [inbox delivery](gossip-inbox.md)
 for the public event rules.
 
 ## Starting point
+
+This describes the code before the migration.
 
 - [RequestPipeline](../packages/ndk_core/lib/domain_layer/usecases/request_pipeline/request_pipeline.dart)
   accepts a [RoutingPolicy](../packages/ndk_core/lib/domain_layer/usecases/request_pipeline/routing_policy.dart).
@@ -56,8 +58,8 @@ GossipBroadcastRoutingPolicy ─┘    └─ Dynamic ─────┘
 The broadcast pipeline is a separate pipeline, not the request pipeline with a
 different message. The two share only the components that own relay state.
 Each keeps its own routing policy so both contracts stay small and swappable.
-Rename today's `RoutingPolicy` to `RequestRoutingPolicy` when request routing
-is injected (C2). Gossip implements each interface against one `RelayDirectory`.
+C2 renames `RoutingPolicy` to `RequestRoutingPolicy` and keeps a deprecated
+alias. Gossip implements each interface against one `RelayDirectory`.
 
 | Operation | Request pipeline | Proposed broadcast pipeline |
 | --- | --- | --- |
@@ -151,7 +153,8 @@ outside routing.
 1. Caller-supplied `explicitRelays` or `specificRelays` constrain the operation.
    Never expand them through discovery. For the new API, a supplied empty or
    wholly invalid list should yield zero targets. Cover legacy empty-list
-   behavior in compatibility tests before changing defaults.
+   behavior in compatibility tests before changing defaults. Broadcasts do this.
+   Requests with an empty list still go to the bootstrap relays.
 2. A supplied request `relaySet` keeps its filter mappings and declared fallback.
 3. Use a per-operation policy when supplied, then the configured policy for
    that direction. A policy may use hints as preferences.
@@ -189,20 +192,20 @@ the matching mock-relay tests with each change.
 | --- | --- | --- | --- | --- |
 | 01 | Any | `feat/reaction-tags` ([#1026](https://github.com/relaystr/ndk/pull/1026), merged) | `broadcastReaction(event:)` emits author, kind and coordinate tags. `RELAY_SETS` falls back to the bootstrap relays only | None |
 | 02 | Any | `feat/reply-tags` ([#1027](https://github.com/relaystr/ndk/pull/1027), merged) | Reply, comment, quote and repost helpers (NIP-10, NIP-18, NIP-22) with [untrusted input](gossip-inbox.md#untrusted-input) limits | 01 |
-| A1 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028)) | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
-| A2 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028)) | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
-| A3 | 4 | `feat/broadcast-pipeline` ([#1029](https://github.com/relaystr/ndk/pull/1029)) | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |
-| A4 | 4 | `feat/broadcast-wiring` ([#1030](https://github.com/relaystr/ndk/pull/1030)) | `BroadcastSender` uses the pipeline behind `NdkConfig.useBroadcastPipeline` | A3 |
-| A5 | 4 | `feat/broadcast-wiring` ([#1030](https://github.com/relaystr/ndk/pull/1030)) | Pool connectivity triggers pending delivery retries | A4 |
-| B1 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033)) | `RelayDirectory` with evidence priority and cache lookups | None |
-| B2 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033)) | Bounded, shared, non-recursive discovery | B1 |
-| B3 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033)) | Ranking and coverage functions with offline fixtures | B1 |
-| C1 | 5 | `feat/gossip-broadcast` | Recipient resolution including `P` root authors, inbox routing and target deduplication | A4, B2 |
-| C2 | 1 | `feat/inject-request-routing` | Rename to `RequestRoutingPolicy`, inject it and make coalescing keys policy-aware | None |
-| C3 | 3 | `feat/gossip-requests-precomputed` | Precomputed request strategy | B1, C2 |
-| C4 | 3 | `feat/gossip-requests-dynamic` | Dynamic request strategy and bounded replanning | B2, B3, C2 |
-| C5 | 6 | `feat/delivery-coverage` | Outcomes per target role and unresolved recipients | C1 |
-| C6 | 6 | `feat/gossip-retries` | Persistent retries for gossip targets | A5, C5 |
+| A1 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028), merged) | `BroadcastPlan`, `BroadcastRoutingPolicy` with follow-up inputs and a direct policy | None |
+| A2 | 4 | `feat/pool-publish` ([#1028](https://github.com/relaystr/ndk/pull/1028), merged) | `PipelineRelayPool` sends `EVENT` and correlates `OK` | None |
+| A3 | 4 | `feat/broadcast-pipeline` ([#1029](https://github.com/relaystr/ndk/pull/1029), merged) | Coordinator and collector, including AUTH, timeouts and `NdkBroadcastResponse` updates | A1, A2 |
+| A4 | 4 | `feat/broadcast-wiring` ([#1030](https://github.com/relaystr/ndk/pull/1030), merged) | `BroadcastSender` uses the pipeline behind `NdkConfig.useBroadcastPipeline` | A3 |
+| A5 | 4 | `feat/broadcast-wiring` ([#1030](https://github.com/relaystr/ndk/pull/1030), merged) | Pool connectivity triggers pending delivery retries | A4 |
+| B1 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033), merged) | `RelayDirectory` with evidence priority and cache lookups | None |
+| B2 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033), merged) | Bounded, shared, non-recursive discovery | B1 |
+| B3 | 2 | `feat/relay-directory` ([#1033](https://github.com/relaystr/ndk/pull/1033), merged) | Ranking and coverage functions with offline fixtures | B1 |
+| C1 | 5 | `feat/gossip-routing` ([#1052](https://github.com/relaystr/ndk/pull/1052), open) | Recipient resolution including `P` root authors, inbox routing and target deduplication | A4, B2 |
+| C2 | 1 | `feat/gossip-routing` ([#1052](https://github.com/relaystr/ndk/pull/1052), open) | Rename to `RequestRoutingPolicy`, inject it and make coalescing keys policy-aware | None |
+| C3 | 3 | `feat/gossip-routing` ([#1052](https://github.com/relaystr/ndk/pull/1052), open) | Precomputed request strategy | B1, C2 |
+| C4 | 3 | `feat/gossip-routing` ([#1052](https://github.com/relaystr/ndk/pull/1052), open) | Dynamic request strategy and bounded replanning | B2, B3, C2 |
+| C5 | 6 | `feat/gossip-routing` ([#1052](https://github.com/relaystr/ndk/pull/1052), open) | Outcomes per target role and unresolved recipients | C1 |
+| C6 | 6 | `feat/gossip-routing` ([#1052](https://github.com/relaystr/ndk/pull/1052), open) | Persistent retries for gossip targets | A5, C5 |
 | D1 | 7 | `feat/pipeline-default` | Default to pipelines and deprecate engine selection | A5, C1, C3, C4 |
 
 Inbox delivery for replies and reactions needs 01, 02, A1–A4, B1, B2 and C1.

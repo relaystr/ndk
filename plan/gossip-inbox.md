@@ -1,6 +1,7 @@
 # Gossip inbox broadcasting
 
-**Status** — Proposed write policy for the [pipeline migration](routing.md).
+**Status** — Implemented as an opt-in write policy in [#1052](https://github.com/relaystr/ndk/pull/1052), which
+is open, for the [pipeline migration](routing.md).
 [Optional gossip routing](gossip.md) describes the shared directory, strategies
 and configuration. This specification covers public events and delivery.
 
@@ -11,7 +12,7 @@ find the reply in her outboxes. Bob can find it in his inboxes. Carol can
 query Bob's inboxes for replies to his note where relay access permits.
 This is the public content model described by [Mike Dilger](https://mikedilger.com/gossip-model/).
 
-## Current behavior
+## Behavior of the engines
 
 Local mock-relay experiments with [JitEngine](../packages/ndk/lib/domain_layer/usecases/jit_engine/jit_engine.dart)
 and [RelaySetsEngine](../packages/ndk/lib/domain_layer/usecases/relay_sets_engine.dart)
@@ -28,8 +29,8 @@ Explicit broadcast targets bypass gossip. These gaps motivate the new policy.
 | [UserRelayLists](../packages/ndk/lib/domain_layer/usecases/user_relay_lists/user_relay_lists.dart) reconstructs relay metadata | The cached projection can lose the original signature needed for redistribution. |
 
 [PendingBroadcastDelivery](../packages/ndk/lib/domain_layer/usecases/broadcast/pending_broadcast_delivery.dart)
-currently enrolls explicit-relay broadcasts only. Gossip retry is a later
-migration step.
+enrolls only explicit-relay broadcasts there. On the pipeline,
+`NdkConfig.retryRoutedBroadcasts` adds the others.
 
 ## Target behavior
 
@@ -201,7 +202,7 @@ Discovery alone grants no permission to publish to an indexer.
 sharing the author's relay list with publication destinations. When enabled,
 send the latest verified signed list separately, deduplicate by list ID and
 destination, and prevent recursive redistribution. Keep its outcomes separate
-from the public event's acknowledgements.
+from the public event's acknowledgements. This is not implemented yet.
 
 ## Delivery semantics
 
@@ -211,7 +212,11 @@ and one rejected inbox mean the event was published and Bob's inbox coverage
 is zero. Distinguish pending, rejected, timed out, skipped and unresolved
 destinations. An acknowledgement cannot confirm that Bob saw the event.
 
-Later, offer role-based completion requirements and opt-in persistent delivery.
+`NdkBroadcastResponse.deliveryDone` reports this. Persistent delivery is opt-in
+through `NdkConfig.retryRoutedBroadcasts`. It starts once the relays are chosen, and
+looks for missing inboxes again only while the app runs. Role-based completion
+requirements are left for later.
+
 Persist the signed event, original target roles, auth restrictions and
 per-relay outcomes. Retry eligible failures on reconnect or schedule. Skip
 acknowledged targets, respect `retryDelivery: false` and never re-enroll a
