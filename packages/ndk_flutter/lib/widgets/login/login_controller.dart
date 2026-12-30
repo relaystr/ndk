@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_flutter/ndk_flutter.dart';
@@ -37,7 +39,10 @@ class LoginController extends ChangeNotifier {
   Nip46ClientMetadata? clientMetadata;
   NostrConnect? nostrConnect;
   bool isNostrConnectDialogOpen = false;
+  bool _isWaitingForNostrConnect = false;
   List<OverlayEntry> challengeToasts = [];
+
+  final _disposed = Completer<void>();
 
   bool _isWaitingForExternalSigner = false;
   bool get isWaitingForExternalSigner => _isWaitingForExternalSigner;
@@ -84,15 +89,16 @@ class LoginController extends ChangeNotifier {
         bunkers: ndk.bunkers,
         authCallback: (challenge) => showBunkerAuthToast(challenge, context),
         clientMetadata: clientMetadata,
+        cancelSignal: _disposed.future,
       );
-
-      isBunkerLoading = false;
 
       if (bunkerConnection == null) return;
 
       await loggedIn();
     } catch (e) {
       //
+    } finally {
+      if (!_disposed.isCompleted) isBunkerLoading = false;
     }
   }
 
@@ -141,6 +147,7 @@ class LoginController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed.complete();
     _clearChallengeToasts();
     super.dispose();
   }
@@ -158,11 +165,15 @@ class LoginController extends ChangeNotifier {
 
     openNostrConnectDialog(context);
 
+    if (_isWaitingForNostrConnect) return;
+    _isWaitingForNostrConnect = true;
+
     try {
       final bunkerSettings = await ndk.accounts.loginWithNostrConnect(
         nostrConnect: nostrConnect!,
         bunkers: ndk.bunkers,
         // authCallback: (challenge) => showBunkerAuthToast(challenge),
+        cancelSignal: _disposed.future,
       );
 
       if (!context.mounted) {
@@ -188,6 +199,8 @@ class LoginController extends ChangeNotifier {
         Navigator.of(context).pop();
         isNostrConnectDialogOpen = false;
       }
+    } finally {
+      _isWaitingForNostrConnect = false;
     }
   }
 
