@@ -150,8 +150,16 @@ class PipelineRequestRunner {
     // timer would otherwise close the user stream without tearing down the
     // relay REQs or firing the request's timeout callbacks.
     state.cancelTimeout();
-    final outcomes = _PipelineOutcomes();
-    _outcomes[request.id] = outcomes;
+
+    // Match the legacy path: duplicate suppression applies to cache-backed
+    // requests only. The public in-flight map is also used for closeSubscription,
+    // even though the pipeline tracks the actual wire work.
+    final replaced =
+        request.cacheRead &&
+        ConcurrencyCheck(_globalState).check(state, routingPolicy: policy);
+    final outcomes =
+        (replaced ? _outcomes[state.servedBy?.id] : null) ??
+        _PipelineOutcomes();
 
     PipelineHandle? handle;
     // RxDart's doOnCancel observes cancellation of the user subscription even
@@ -171,18 +179,8 @@ class PipelineRequestRunner {
       relayOutcomesDone: state.controller.done.then((_) => outcomes.snapshot),
     );
 
-    // Match the legacy path: duplicate suppression applies to cache-backed
-    // requests only. The public in-flight map is also used for closeSubscription,
-    // even though the pipeline tracks the actual wire work.
-    final replaced =
-        request.cacheRead &&
-        ConcurrencyCheck(_globalState).check(state, routingPolicy: policy);
-    if (replaced) {
-      _outcomes.remove(request.id);
-      outcomes.close();
-      state.cancelTimeout();
-      return response;
-    }
+    if (replaced) return response;
+    _outcomes[request.id] = outcomes;
     _globalState.inFlightRequests[state.id] = state;
 
     final networkInput = StreamController<Nip01Event>.broadcast();

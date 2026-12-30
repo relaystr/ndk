@@ -201,6 +201,21 @@ void main() {
     },
   );
 
+  test('a merged request reports the relays of the one serving it', () async {
+    final filter = Filter(kinds: [Nip01Event.kTextNodeKind]);
+    final first = ndk.requests.query(filter: filter);
+    final merged = ndk.requests.query(filter: filter);
+    final streamed = merged.relayOutcomesStream.toList();
+
+    await Future.wait([first.future, merged.future]);
+
+    final expected = {relay.url: RelayRequestOutcome(RelayRequestStatus.eose)};
+    expect(merged.relayOutcomes, expected);
+    expect(await merged.relayOutcomesDone, expected);
+    expect((await streamed).last, expected);
+    expect(relay.totalRequestedSubscriptionCount, 1);
+  });
+
   group('the timeout stands still while', () {
     const timeout = Duration(seconds: 2);
     const answerDelay = Duration(seconds: 3);
