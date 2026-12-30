@@ -183,4 +183,36 @@ void _runMetadataTests(CacheManager Function() getCacheManager) {
     expect(loaded.content, isNotEmpty);
     expect(loaded.content['name'], equals('Test User'));
   });
+
+  test('a malformed profile does not break loading or searching', () async {
+    final cacheManager = getCacheManager();
+    final contents = {
+      'metadata_malformed_field': '{"name":42,"about":"still here"}',
+      'metadata_malformed_list': '[]',
+      'metadata_malformed_text': 'not json',
+      'metadata_well_formed': '{"name":"Wellformed"}',
+    };
+
+    await cacheManager.saveEvents([
+      for (final MapEntry(key: pubKey, value: content) in contents.entries)
+        Nip01Event(
+          pubKey: pubKey,
+          kind: Metadata.kKind,
+          tags: [],
+          content: content,
+          createdAt: 1000,
+        ),
+    ]);
+
+    final loaded = await cacheManager.loadMetadatas(contents.keys.toList());
+    expect(loaded.map((m) => m?.pubKey), contents.keys);
+    expect(loaded.map((m) => m?.name), [null, null, null, 'Wellformed']);
+    expect(loaded.first?.about, 'still here');
+
+    final single = await cacheManager.loadMetadata('metadata_malformed_field');
+    expect(single?.about, 'still here');
+
+    final found = await cacheManager.searchMetadatas('Wellformed', 10);
+    expect(found.map((m) => m.pubKey), ['metadata_well_formed']);
+  });
 }

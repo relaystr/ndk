@@ -185,11 +185,10 @@ class Metadatas {
     _checkSigner();
     final Nip01Event? loaded = await _refreshMetadataEvent();
 
-    final Map<String, dynamic> content =
-        loaded != null && Helpers.isNotBlank(loaded.content)
-        ? json.decode(loaded.content) as Map<String, dynamic>
-        : <String, dynamic>{};
-    content.addAll(metadata.content);
+    final content = {
+      if (loaded != null) ...Metadata.fromEvent(loaded).content,
+      ...metadata.content,
+    };
 
     final event = Nip01Event(
       pubKey: _signer.getPublicKey(),

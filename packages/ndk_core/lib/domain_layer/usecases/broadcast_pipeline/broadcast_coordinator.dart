@@ -108,7 +108,9 @@ class BroadcastCoordinator {
     final key = policy is AuthPolicyRequire
         ? await auth.bind(url, policy.account, pausing: pausing)
         : RelayConnectionKey.anonymous(url);
-    if (key == null) return _authRefused('authentication was not allowed');
+    if (key == null) {
+      return _notBound((policy as AuthPolicyRequire).account);
+    }
 
     final first = await _send(key);
     if (_stopped || !_asksForAuth(first)) return first;
@@ -120,7 +122,7 @@ class BroadcastCoordinator {
     final bound = key.isAnonymous
         ? await auth.bind(url, account, pausing: pausing)
         : key;
-    if (bound == null) return _authRefused('authentication was not allowed');
+    if (bound == null) return _notBound(account);
 
     final beforeAuth = key.isAnonymous ? await _send(bound) : first;
     if (_stopped || !_asksForAuth(beforeAuth)) return beforeAuth;
@@ -142,13 +144,15 @@ class BroadcastCoordinator {
     bool resendWhenDropped = true,
   }) async {
     if (_stopped) return _notSent('the broadcast has ended');
-    final connected = await pool.connect(
+    final failure = await pool.tryConnect(
       key,
       connectionSource: ConnectionSource.broadcastSpecific,
       connectTimeout: const Duration(seconds: BROADCAST_CONNECT_TIMEOUT),
       failFast: true,
     );
-    if (!connected) return _notSent('could not connect to ${key.url}');
+    if (failure != null) {
+      return _notSent('error: could not connect to ${key.url}: $failure');
+    }
 
     final skipReason = await skipCheck?.call(broadcast.event);
     if (skipReason != null) return _notSent(skipReason);
@@ -182,6 +186,16 @@ class BroadcastCoordinator {
     RelayPublishStatus.authRefused,
     message: 'auth-required: $reason',
   );
+
+  static RelayPublishOutcome _notBound(Account account) {
+    final reason = account.signer.canSign()
+        ? 'not allowed to authenticate as ${account.pubkey}'
+        : '${account.pubkey} cannot sign';
+    return RelayPublishOutcome(
+      RelayPublishStatus.authRefused,
+      message: 'error: auth connection failed: $reason',
+    );
+  }
 
   static RelayPublishOutcome _notSent(String reason) =>
       RelayPublishOutcome(RelayPublishStatus.notSent, message: reason);

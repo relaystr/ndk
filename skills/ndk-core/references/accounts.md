@@ -69,24 +69,62 @@ RustEventVerifier()
 Bip340EventVerifier()
 ```
 
-## NIP-07 / Amber / NIP-46 signers
+## NIP-07 / NIP-55 (Amber) signers
 
 Available in `ndk_flutter` package. See [[ndk-flutter]] accounts reference.
 
 ## Bunkers (NIP-46)
 
+Each login below adds the account and makes it the active one.
+
 ```dart
-// Connect to remote signer
-final connection = await ndk.bunkers.connect(
-  bunkerUri: 'bunker://...',
+const clientMetadata = Nip46ClientMetadata(
+  name: 'My app',
+  url: 'https://myapp.example',
+  perms: ['sign_event:1', 'nip44_encrypt'],
+);
+```
+
+### Login with a `bunker://` URL
+
+The URL must contain at least one `relay` and a `secret`.
+
+```dart
+final connection = await ndk.accounts.loginWithBunkerUrl(
+  bunkerUrl: 'bunker://...',
+  bunkers: ndk.bunkers,
+  clientMetadata: clientMetadata,
+  authCallback: (url) {}, // open this URL in a browser
+);
+```
+
+### Login with a `nostrconnect://` URL
+
+```dart
+final nostrConnect = NostrConnect(
+  relays: ['wss://relay.example.com'],
+  clientMetadata: clientMetadata,
 );
 
-// Or parse connection from string
-final conn = BunkerConnection.fromJson(jsonString);
-final signer = Nip46EventSigner(
-  connection: conn,
-  requests: ndk.requests,
-  broadcast: ndk.broadcast,
-  eventSignerFactory: ndk.config.eventSignerFactory,
+// Show nostrConnect.nostrConnectURL (QR code or link) before awaiting the login
+
+final connection = await ndk.accounts.loginWithNostrConnect(
+  nostrConnect: nostrConnect,
+  bunkers: ndk.bunkers,
+  authCallback: (url) {},
+);
+```
+
+### Restore a session
+
+Both logins return a `BunkerConnection?`. Store it, otherwise the user has to connect again at each start. It contains a private key: use secure storage.
+
+```dart
+final stored = jsonEncode(connection!.toJson());
+
+await ndk.accounts.loginWithBunkerConnection(
+  connection: BunkerConnection.fromJson(jsonDecode(stored)),
+  bunkers: ndk.bunkers,
+  authCallback: (url) {},
 );
 ```

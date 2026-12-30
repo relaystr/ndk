@@ -91,6 +91,7 @@ export 'domain_layer/usecases/request_pipeline/routing_policy.dart';
 export 'shared/helpers/mutex_simple.dart';
 export 'shared/helpers/relay_helper.dart';
 export 'shared/logger/console_output.dart';
+export 'shared/logger/log_event.dart';
 export 'shared/logger/log_level.dart';
 export 'shared/logger/log_output.dart';
 export 'shared/logger/logger.dart';

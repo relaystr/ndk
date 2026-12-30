@@ -6,7 +6,7 @@ Future<void> main() async {
   final ndk = Ndk.emptyBootstrapRelaysConfig();
 
   final nostrConnect = NostrConnect(
-    relays: ["wss://relay.nsec.app"],
+    relays: ["wss://relay.ditto.pub"],
     clientMetadata: const Nip46ClientMetadata(
       name: "NDK nostr connect example",
       url: "https://dart-nostr.com/",

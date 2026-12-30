@@ -100,6 +100,29 @@ void main() {
     expect(pool.relayHealth[_url]?.isConnected, isFalse);
   });
 
+  test('says why a connection did not open, to everybody waiting', () async {
+    factory.opensOnCreation = false;
+
+    final waiting = [
+      for (var i = 0; i < 2; i++) pool.tryConnect(_key, failFast: true),
+    ];
+    await settle();
+    factory.transports.single.fail(StateError('refused'));
+
+    expect(await Future.wait(waiting), everyElement('Bad state: refused'));
+    expect(factory.transports, hasLength(1));
+
+    expect(
+      await pool.tryConnect(
+        _key,
+        connectTimeout: const Duration(milliseconds: 20),
+      ),
+      'no connection within 20 ms',
+    );
+    factory.opensOnCreation = true;
+    expect(await pool.tryConnect(_key), isNull);
+  });
+
   test('a relay stays connected while one of its connections is', () async {
     final bound = RelayConnectionKey.authenticated(_url, 'a' * 64);
     await pool.connect(_key);
@@ -182,6 +205,8 @@ class _Transport implements NostrTransport {
     _open = false;
     _onDisconnect?.call(1006, null, 'gone');
   }
+
+  void fail(Object error) => _onDisconnect?.call(null, error, null);
 
   void restore() {
     _open = true;
