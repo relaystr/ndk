@@ -186,7 +186,10 @@ void main() {
         (false, false),
         (true, false),
       ]);
-      expect(result.first.msg, contains('could not connect'));
+      expect(
+        result.first.msg,
+        'error: could not connect to $_a: Bad state: connection refused',
+      );
       expect(result.last.msg, 'blocked: no');
     });
 
@@ -444,7 +447,10 @@ void main() {
         to: [_a],
         authPolicy: AuthPolicy.allow(author),
       );
-      expect(allowed.single.msg, startsWith('auth-required'));
+      final reason =
+          'error: auth connection failed: '
+          'not allowed to authenticate as ${author.pubkey}';
+      expect(allowed.single.msg, reason);
       expect(relays.socketsOf(_a), hasLength(1));
 
       final required = await send(
@@ -452,6 +458,7 @@ void main() {
         authPolicy: AuthPolicy.require(author),
       );
       expect(required.single.broadcastSuccessful, isFalse);
+      expect(required.single.msg, reason);
       expect(relays.socketsOf(_b), isEmpty);
     });
 

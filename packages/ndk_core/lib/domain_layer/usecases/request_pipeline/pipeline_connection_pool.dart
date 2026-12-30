@@ -48,7 +48,7 @@ class PipelineRelayPool {
   void attachAuth(PipelineFrameSink auth) => _auth = auth;
 
   final Map<RelayConnectionKey, PipelineRelayConnection> _connections = {};
-  final Map<RelayConnectionKey, Future<bool>> _connecting = {};
+  final Map<RelayConnectionKey, Future<String?>> _connecting = {};
   final Map<RelayConnectionKey, int> _generations = {};
   final Map<RelayConnectionKey, Timer> _reconnectTimers = {};
 
@@ -167,8 +167,26 @@ class PipelineRelayPool {
     bool force = false,
     Duration? connectTimeout,
     bool failFast = false,
+  }) async =>
+      await tryConnect(
+        key,
+        connectionSource: connectionSource,
+        force: force,
+        connectTimeout: connectTimeout,
+        failFast: failFast,
+      ) ==
+      null;
+
+  /// Like [connect], but completes with why the connection did not open, or null
+  /// once it is open.
+  Future<String?> tryConnect(
+    RelayConnectionKey key, {
+    ConnectionSource connectionSource = ConnectionSource.explicit,
+    bool force = false,
+    Duration? connectTimeout,
+    bool failFast = false,
   }) async {
-    if (blockedRelays.contains(key.url)) return false;
+    if (blockedRelays.contains(key.url)) return 'relay is blocked';
 
     final timeout = connectTimeout ?? this.connectTimeout;
     final inFlight = _connecting[key];
@@ -176,15 +194,15 @@ class PipelineRelayPool {
 
     final existing = _connections[key];
     if (!force && existing != null) {
-      if (existing.isConnected) return true;
+      if (existing.isConnected) return null;
       if (await _waitForOpen(existing, timeout, failFast: failFast)) {
-        return true;
+        return null;
       }
       final replacement = _connecting[key];
       if (replacement != null) return await replacement;
       final current = _connections[key];
-      if (current == null) return false;
-      if (current.isConnected) return true;
+      if (current == null) return _connectionClosed;
+      if (current.isConnected) return null;
     }
 
     final connectionFuture = _openConnection(
@@ -204,7 +222,9 @@ class PipelineRelayPool {
     }
   }
 
-  Future<bool> _openConnection(
+  static const _connectionClosed = 'connection closed before it opened';
+
+  Future<String?> _openConnection(
     RelayConnectionKey key, {
     required ConnectionSource connectionSource,
     required PipelineRelayConnection? previous,
@@ -216,7 +236,7 @@ class PipelineRelayPool {
 
     if (previous != null) {
       await previous.close();
-      if (!identical(_connections[key], previous)) return false;
+      if (!identical(_connections[key], previous)) return _connectionClosed;
     }
 
     final connection = PipelineRelayConnection(
@@ -240,27 +260,30 @@ class PipelineRelayPool {
     );
 
     final opened = await _waitForOpen(connection, timeout, failFast: failFast);
-    if (!identical(_connections[key], connection)) return false;
+    if (!identical(_connections[key], connection)) return _connectionClosed;
 
     if (opened) {
       connection.relay.succeededToConnect();
       connection.stats.connections++;
       _reportConnectivity();
       if (previous != null) _replay(key, unsentToo: false);
-      return true;
+      return null;
     }
 
     connection.relay.failedToConnect();
     connection.stats.connectionErrors++;
+    final reason =
+        connection.lastTransportError?.toString() ??
+        'no connection within ${timeout.inMilliseconds} ms';
     if (_carriesRequests(key)) {
       unawaited(_resumeRequestsOnceOpen(connection));
-      return false;
+      return reason;
     }
     await connection.close();
     if (identical(_connections[key], connection)) {
       _connections.remove(key);
     }
-    return false;
+    return reason;
   }
 
   bool _carriesRequests(RelayConnectionKey key) => _requests.values.any(
@@ -637,7 +660,10 @@ class PipelineRelayPool {
     if (!identical(_connections[key], connection)) return;
     connection.relay.failedToConnect();
     connection.stats.connectionErrors++;
-    if (error != null) connection.transportErrors++;
+    if (error != null) {
+      connection.transportErrors++;
+      connection.lastTransportError = error;
+    }
     connection.stats.openRequestIds.clear();
     _bumpGeneration(key);
     _auth?.onTransportChanged(key);

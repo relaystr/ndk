@@ -20,6 +20,9 @@ class PipelineRelayConnection {
   /// Errors the transport reported, failed connection attempts included.
   int transportErrors = 0;
 
+  /// The latest of them, null if there was none.
+  Object? lastTransportError;
+
   PipelineRelayConnection({
     required this.key,
     required ConnectionSource connectionSource,
