@@ -57,7 +57,7 @@ CoordinatorResult _result(
 
 /// Policy that awaits routing data asynchronously and answers a collector
 /// replan with a concrete follow-up plan.
-class _FollowUpPolicy extends RoutingPolicy {
+class _FollowUpPolicy extends RequestRoutingPolicy {
   @override
   Stream<PlanningOutput> route(Stream<PlanningInput> inputs) async* {
     await for (final input in inputs) {

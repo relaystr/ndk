@@ -1,15 +1,41 @@
-import 'package:ndk_core/domain_layer/entities/global_state.dart';
-import 'package:ndk_core/domain_layer/entities/request_state.dart';
 import 'package:ndk/domain_layer/usecases/requests/concurrency_check.dart';
+import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
 void main() {
-  RequestState query(String id, List<Filter> filters) {
+  RequestState query(
+    String id,
+    List<Filter> filters, {
+    int coverage = 2,
+    RelaySet? relaySet,
+  }) {
     return RequestState(
-      NdkRequest.query(id, timeoutDuration: null, filters: filters),
+      NdkRequest.query(
+        id,
+        timeoutDuration: null,
+        filters: filters,
+        desiredCoverage: coverage,
+        relaySet: relaySet,
+      ),
     );
   }
+
+  RelaySet relaySet(
+    Map<String, List<String>> pubkeysByRelay, {
+    RelayDirection direction = RelayDirection.outbox,
+  }) => RelaySet(
+    name: 'feed',
+    pubKey: 'me',
+    direction: direction,
+    relaysMap: {
+      for (final MapEntry(key: url, value: pubkeys) in pubkeysByRelay.entries)
+        url: [
+          for (final pubkey in pubkeys)
+            PubkeyMapping(pubKey: pubkey, rwMarker: ReadWriteMarker.readWrite),
+        ],
+    },
+  );
 
   group('request hashing', () {
     late ConcurrencyCheck concurrencyCheck;
@@ -66,6 +92,78 @@ void main() {
 
       expect(concurrencyCheck.check(first), false);
       expect(concurrencyCheck.check(second), false);
+    });
+
+    test('keeps requests apart that are routed differently', () {
+      final filters = [
+        Filter(authors: ['a']),
+      ];
+      final policy = SimpleRoutingPolicy(defaultRelays: const ['wss://a.test']);
+      final other = SimpleRoutingPolicy(defaultRelays: const ['wss://a.test']);
+      bool isServed(String id, RequestRoutingPolicy? policy) =>
+          concurrencyCheck.check(query(id, filters), routingPolicy: policy);
+
+      expect(isServed('1', null), isFalse);
+      expect(isServed('2', policy), isFalse);
+      expect(isServed('3', other), isFalse);
+      expect(isServed('4', policy), isTrue);
+    });
+
+    test('keeps requests for a different coverage apart', () {
+      final filters = [
+        Filter(authors: ['a']),
+      ];
+      expect(concurrencyCheck.check(query('1', filters)), isFalse);
+      expect(concurrencyCheck.check(query('2', filters, coverage: 3)), isFalse);
+    });
+
+    test('compares what a relay set maps, not only its name and relays', () {
+      final filters = [
+        Filter(authors: ['a', 'b']),
+      ];
+      bool isServed(String id, RelaySet set) =>
+          concurrencyCheck.check(query(id, filters, relaySet: set));
+
+      expect(
+        isServed(
+          '1',
+          relaySet({
+            'wss://1.test': ['a'],
+            'wss://2.test': ['b'],
+          }),
+        ),
+        isFalse,
+      );
+      expect(
+        isServed(
+          '2',
+          relaySet({
+            'wss://1.test': ['b'],
+            'wss://2.test': ['a'],
+          }),
+        ),
+        isFalse,
+      );
+      expect(
+        isServed(
+          '3',
+          relaySet({
+            'wss://2.test': ['b'],
+            'wss://1.test': ['a'],
+          }),
+        ),
+        isTrue,
+      );
+      expect(
+        isServed(
+          '4',
+          relaySet({
+            'wss://1.test': ['a'],
+            'wss://2.test': ['b'],
+          }, direction: RelayDirection.inbox),
+        ),
+        isFalse,
+      );
     });
   });
 }

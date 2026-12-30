@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:meta/meta.dart';
 import 'package:rxdart/rxdart.dart';
 
 import 'package:ndk_core/config/request_defaults.dart';
@@ -35,6 +36,7 @@ import '../cache_read/cache_read.dart';
 
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.dart';
 
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
@@ -204,6 +206,8 @@ class Requests {
   /// [desiredCoverage] The number of relays per pubkey to query, default: 2 \
   /// [timeoutCallbackUserFacing] A user facing timeout callback, this callback should be given to the lib user \
   /// [timeoutCallback] An internal timeout callback, this callback should be used for internal error handling \
+  /// [routingPolicy] chooses the relays instead of [NdkConfig.requestRoutingPolicy]. Only used with
+  /// [NdkConfig.useRequestPipeline], and not when [explicitRelays] or [relaySet] is given \
   /// [auth] which identity this query may be attributed to on relays (NIP-42), see [AuthPolicy] \
   /// [authenticateAs] @deprecated use [auth] instead; [auth] wins when both are given \
   /// [paginate] If true, automatically paginates backwards through time to fetch all events in the range \
@@ -226,6 +230,7 @@ class Requests {
     Iterable<String>? explicitRelays,
     Iterable<String>? hintedRelays,
     int? desiredCoverage,
+    @experimental RequestRoutingPolicy? routingPolicy,
     AuthPolicy? auth,
     @Deprecated(
       'Use auth: AuthPolicy.allow(account) instead. authenticateAs will be removed in a future version.',
@@ -259,6 +264,7 @@ class Requests {
         explicitRelays: explicitRelays,
         hintedRelays: hintedRelays,
         desiredCoverage: desiredCoverage,
+        routingPolicy: routingPolicy,
         auth: effectiveAuth,
       );
     }
@@ -280,6 +286,7 @@ class Requests {
             desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
         auth: effectiveAuth,
       ),
+      routingPolicy: routingPolicy,
     );
   }
 
@@ -295,6 +302,8 @@ class Requests {
   /// [explicitRelays] A list of specific relays to use, bypassing inbox/outbox \
   /// [hintedRelays] Relays hinted to routing policy (preferences/seeds), distinct from explicitRelays \
   /// [desiredCoverage] The number of relays per pubkey to subscribe to, default: 2 \
+  /// [routingPolicy] chooses the relays instead of [NdkConfig.requestRoutingPolicy]. Only used with
+  /// [NdkConfig.useRequestPipeline], and not when [explicitRelays] or [relaySet] is given \
   /// [auth] which identity this subscription may be attributed to on relays (NIP-42), see [AuthPolicy] \
   /// [authenticateAs] @deprecated use [auth] instead; [auth] wins when both are given \
   ///
@@ -313,6 +322,7 @@ class Requests {
     Iterable<String>? explicitRelays,
     Iterable<String>? hintedRelays,
     int? desiredCoverage,
+    @experimental RequestRoutingPolicy? routingPolicy,
     AuthPolicy? auth,
     @Deprecated(
       'Use auth: AuthPolicy.allow(account) instead. authenticateAs will be removed in a future version.',
@@ -340,6 +350,7 @@ class Requests {
             desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
         auth: effectiveAuth,
       ),
+      routingPolicy: routingPolicy,
     );
   }
 
@@ -398,10 +409,14 @@ class Requests {
   /// This method should be used only if the prebuilt use cases and
   /// [query] or [subscription] methods do not meet your needs
   ///
-  /// [request] The [NdkRequest] object containing request parameters
+  /// [request] The [NdkRequest] object containing request parameters \
+  /// [routingPolicy] chooses its relays, see [query]
   ///
   /// Returns an [NdkResponse] containing the request results
-  NdkResponse requestNostrEvent(NdkRequest request) {
+  NdkResponse requestNostrEvent(
+    NdkRequest request, {
+    @experimental RequestRoutingPolicy? routingPolicy,
+  }) {
     // A required identity nobody can sign for has no connection to go out on;
     // the legacy path already short-circuits that case without opening sockets.
     final auth = request.auth;
@@ -409,7 +424,7 @@ class Requests {
         _pipelineRunner != null &&
         !(auth is AuthPolicyRequire && !auth.account.signer.canSign());
     if (canUsePipeline) {
-      return _pipelineRunner!.run(request);
+      return _pipelineRunner!.run(request, routingPolicy: routingPolicy);
     }
 
     final state = RequestState(request);
@@ -535,6 +550,7 @@ class Requests {
     Iterable<String>? explicitRelays,
     Iterable<String>? hintedRelays,
     int? desiredCoverage,
+    @experimental RequestRoutingPolicy? routingPolicy,
     AuthPolicy? auth,
   }) {
     final requestId = _requestId(name);
@@ -589,6 +605,7 @@ class Requests {
               desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
           auth: auth,
         ),
+        routingPolicy: routingPolicy,
       );
 
       final initialEvents = await awaitPage(initialResponse);

@@ -17,7 +17,7 @@ import 'routing_policy.dart';
 /// the streams together and owns request-lifetime resources (timer, sinks).
 class RequestPipeline {
   final CacheStage cacheStage;
-  final RoutingPolicy routingPolicy;
+  final RequestRoutingPolicy routingPolicy;
   final RequestCoordinator Function(
     PipelineSinks sinks,
     RequestDescriptor request,
@@ -32,8 +32,12 @@ class RequestPipeline {
     this.reEmitOnAdditionalSource = false,
   }) : cacheStage = cacheStage ?? const CacheStage();
 
+  /// Runs [request] until it ends or is cancelled.
+  ///
+  /// [routingPolicy] chooses its relays instead of the one of this pipeline.
   PipelineHandle start(
     RequestDescriptor request, {
+    RequestRoutingPolicy? routingPolicy,
     void Function(TerminalEvent)? onTerminal,
   }) {
     final trace = RequestTrace();
@@ -190,7 +194,7 @@ class RequestPipeline {
       },
     );
 
-    routeSubscription = routingPolicy
+    routeSubscription = (routingPolicy ?? this.routingPolicy)
         .route(routingInputs.stream)
         .listen(
           (output) {

@@ -22,6 +22,7 @@ import '../domain_layer/repositories/cache_manager.dart';
 import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
 import 'package:ndk_core/domain_layer/repositories/event_verifier.dart';
 import 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_routing_policy.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.dart';
 
 import '../domain_layer/repositories/wallets_repo.dart';
 
@@ -169,6 +170,15 @@ class NdkConfig {
   /// [Requests.closeSubscription].
   bool useRequestPipeline;
 
+  /// Chooses the relays of queries and subscriptions when [useRequestPipeline]
+  /// is on.
+  ///
+  /// It is not asked about requests that name their relays or a relay set, and a
+  /// single request can bring its own policy. Null sends the others to the
+  /// hinted relays, or to [bootstrapRelays] without hints.
+  @experimental
+  RequestRoutingPolicy? requestRoutingPolicy;
+
   /// Publishes events through the broadcast pipeline instead of the engine.
   ///
   /// Off by default. The pipeline has no inbox/outbox routing of its own: a
@@ -242,6 +252,7 @@ class NdkConfig {
     this.cacheEvictionInterval = const Duration(hours: 1),
     this.runCacheEvictionOnStartup = true,
     this.useRequestPipeline = false,
+    this.requestRoutingPolicy,
     this.useBroadcastPipeline = false,
     this.broadcastRoutingPolicy,
     this.debugMode = false,

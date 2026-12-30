@@ -16,8 +16,17 @@ export 'domain_layer/entities/request_response.dart';
 export 'package:ndk_core/domain_layer/entities/broadcast_pipeline/broadcast_pipeline_entities.dart';
 export 'package:ndk_core/domain_layer/entities/broadcast_response.dart';
 export 'package:ndk_core/domain_layer/entities/relay_publish_outcome.dart';
+export 'package:ndk_core/domain_layer/entities/request_pipeline/cache_lookup_result.dart';
+export 'package:ndk_core/domain_layer/entities/request_pipeline/completion_contract.dart';
+export 'package:ndk_core/domain_layer/entities/request_pipeline/event_provenance.dart';
+export 'package:ndk_core/domain_layer/entities/request_pipeline/execution_plan.dart';
+export 'package:ndk_core/domain_layer/entities/request_pipeline/planning.dart';
+export 'package:ndk_core/domain_layer/entities/request_pipeline/replan_request.dart';
+export 'package:ndk_core/domain_layer/entities/request_pipeline/request_descriptor.dart';
 export 'package:ndk_core/domain_layer/entities/request_pipeline/request_trace.dart';
 export 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_routing_policy.dart';
+export 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.dart'
+    show RequestRoutingPolicy, SimpleRoutingPolicy;
 
 /**
  * common entities

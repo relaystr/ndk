@@ -92,11 +92,17 @@ class PipelineRequestRunner {
   final List<EventFilter> _eventOutFilters;
   final VerifiedEventMemCache _verifiedEventIds;
 
+  final RequestRoutingPolicy _directPolicy;
+  final RequestRoutingPolicy? _routingPolicy;
+
   late final RequestPipeline _pipeline;
 
   final Map<String, PipelineHandle> _handles = {};
   final Map<String, _PipelineOutcomes> _outcomes = {};
 
+  /// Creates a runner that lets [routingPolicy] choose the relays of requests
+  /// that name neither relays nor a relay set. Without one these go to the
+  /// hinted relays, or to [bootstrapRelays].
   PipelineRequestRunner({
     required this._globalState,
     required this._pool,
@@ -106,10 +112,12 @@ class PipelineRequestRunner {
     required this._eventOutFilters,
     required this._verifiedEventIds,
     required List<String> bootstrapRelays,
-  }) : _eventStore = eventStore {
+    this._routingPolicy,
+  }) : _eventStore = eventStore,
+       _directPolicy = SimpleRoutingPolicy(defaultRelays: bootstrapRelays) {
     _pipeline = RequestPipeline(
       cacheStage: CacheStage(reader: EventStoreCacheReader(eventStore)),
-      routingPolicy: SimpleRoutingPolicy(defaultRelays: bootstrapRelays),
+      routingPolicy: _directPolicy,
       coordinatorFactory: (sinks, request) => PipelineCoordinator(
         pool: _pool,
         auth: _auth,
@@ -126,7 +134,17 @@ class PipelineRequestRunner {
 
   bool get hasActiveRequests => _handles.isNotEmpty;
 
-  NdkResponse run(NdkRequest request) {
+  RequestRoutingPolicy _policyFor(
+    NdkRequest request,
+    RequestRoutingPolicy? ofRequest,
+  ) => request.explicitRelays != null || request.relaySet != null
+      ? _directPolicy
+      : ofRequest ?? _routingPolicy ?? _directPolicy;
+
+  /// Runs [request]. [routingPolicy] takes precedence over the policy of this
+  /// runner, but never over relays or a relay set the request names.
+  NdkResponse run(NdkRequest request, {RequestRoutingPolicy? routingPolicy}) {
+    final policy = _policyFor(request, routingPolicy);
     final state = RequestState(request);
     // The pipeline's collector owns timeout/terminal state. RequestState's own
     // timer would otherwise close the user stream without tearing down the
@@ -157,7 +175,8 @@ class PipelineRequestRunner {
     // requests only. The public in-flight map is also used for closeSubscription,
     // even though the pipeline tracks the actual wire work.
     final replaced =
-        request.cacheRead && ConcurrencyCheck(_globalState).check(state);
+        request.cacheRead &&
+        ConcurrencyCheck(_globalState).check(state, routingPolicy: policy);
     if (replaced) {
       _outcomes.remove(request.id);
       outcomes.close();
@@ -215,6 +234,7 @@ class PipelineRequestRunner {
 
     handle = _pipeline.start(
       descriptor,
+      routingPolicy: policy,
       onTerminal: (terminal) {
         if (terminal.kind == TerminalKind.timedOut ||
             terminal.kind == TerminalKind.failed) {

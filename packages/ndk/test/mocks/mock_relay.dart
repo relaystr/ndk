@@ -57,6 +57,9 @@ class MockRelay {
   /// every REQ received per socket, recorded even when the relay refuses it
   final Map<WebSocket, Set<String>> _requestedSubscriptions = {};
 
+  /// the filters of every REQ received, in order, refused ones included
+  final List<List<Filter>> requestedFilters = [];
+
   /// subscription ids that were requested on a connection which is not
   /// authenticated as [pubkey], whether or not the relay served them
   Set<String> subscriptionsRequestedOutside(String pubkey) => {
@@ -557,6 +560,7 @@ class MockRelay {
               _requestedSubscriptions
                   .putIfAbsent(webSocket, () => {})
                   .add(requestId);
+              requestedFilters.add(filters);
 
               final closeMessage = closeRequestsMessage;
               if (closeMessage != null) {

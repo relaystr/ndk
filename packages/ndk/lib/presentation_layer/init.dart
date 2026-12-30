@@ -260,6 +260,7 @@ class Initialization {
         eventOutFilters: _ndkConfig.eventOutFilters,
         verifiedEventIds: requests.verifiedEventIds,
         bootstrapRelays: _ndkConfig.bootstrapRelays,
+        routingPolicy: _ndkConfig.requestRoutingPolicy,
       );
     }
 
