@@ -62,7 +62,11 @@ export 'domain_layer/repositories/relay_info_repo.dart';
 export 'domain_layer/repositories/request_pipeline/request_pipeline_repositories.dart';
 export 'domain_layer/repositories/wallets_repo.dart';
 
+export 'domain_layer/usecases/broadcast_pipeline/broadcast_collector.dart';
+export 'domain_layer/usecases/broadcast_pipeline/broadcast_coordinator.dart';
+export 'domain_layer/usecases/broadcast_pipeline/broadcast_pipeline.dart';
 export 'domain_layer/usecases/broadcast_pipeline/broadcast_routing_policy.dart';
+export 'domain_layer/usecases/broadcast_pipeline/pausable_deadline.dart';
 export 'domain_layer/usecases/engines/explicit_relays_engine.dart';
 export 'domain_layer/usecases/engines/network_engine.dart';
 export 'domain_layer/usecases/nip42/auth_event.dart';

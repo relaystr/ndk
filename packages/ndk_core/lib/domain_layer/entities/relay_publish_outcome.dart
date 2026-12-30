@@ -6,7 +6,7 @@ enum RelayPublishStatus {
   /// the relay answered `OK` with `false`
   rejected,
 
-  /// the relay asked for NIP-42 authentication and none could be given
+  /// NIP-42 authentication was needed and could not be given
   authRefused,
 
   /// the relay did not answer in time, it may still have stored the event

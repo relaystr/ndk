@@ -143,26 +143,42 @@ class PipelineRelayPool {
 
   /// Opens or reuses a connection for [key]. An authenticated key stays
   /// authenticated across reconnect; this pool never silently downgrades it.
+  ///
+  /// [connectTimeout] overrides the one of this pool. [failFast] gives up at the
+  /// first error the transport reports, instead of letting it retry until the
+  /// timeout. A call that joins a connection attempt shares its result.
   Future<bool> connect(
     RelayConnectionKey key, {
     ConnectionSource connectionSource = ConnectionSource.explicit,
     bool force = false,
+    Duration? connectTimeout,
+    bool failFast = false,
   }) async {
     if (blockedRelays.contains(key.url)) return false;
 
+    final timeout = connectTimeout ?? this.connectTimeout;
     final inFlight = _connecting[key];
     if (!force && inFlight != null) return await inFlight;
 
     final existing = _connections[key];
     if (!force && existing != null) {
       if (existing.isConnected) return true;
-      if (await _waitForOpen(existing)) return true;
+      if (await _waitForOpen(existing, timeout, failFast: failFast)) {
+        return true;
+      }
+      final replacement = _connecting[key];
+      if (replacement != null) return await replacement;
+      final current = _connections[key];
+      if (current == null) return false;
+      if (current.isConnected) return true;
     }
 
     final connectionFuture = _openConnection(
       key,
       connectionSource: connectionSource,
-      previous: force ? existing : null,
+      previous: _connections[key],
+      timeout: timeout,
+      failFast: failFast,
     );
     _connecting[key] = connectionFuture;
     try {
@@ -177,12 +193,17 @@ class PipelineRelayPool {
   Future<bool> _openConnection(
     RelayConnectionKey key, {
     required ConnectionSource connectionSource,
-    PipelineRelayConnection? previous,
+    required PipelineRelayConnection? previous,
+    required Duration timeout,
+    required bool failFast,
   }) async {
     _bumpGeneration(key);
     _auth?.onTransportChanged(key);
 
-    if (previous != null) await previous.close();
+    if (previous != null) {
+      await previous.close();
+      if (!identical(_connections[key], previous)) return false;
+    }
 
     final connection = PipelineRelayConnection(
       key: key,
@@ -204,7 +225,7 @@ class PipelineRelayPool {
       onDone: () => _handleDisconnect(key, connection, null),
     );
 
-    final opened = await _waitForOpen(connection);
+    final opened = await _waitForOpen(connection, timeout, failFast: failFast);
     if (!identical(_connections[key], connection)) return false;
 
     if (opened) {
@@ -222,8 +243,13 @@ class PipelineRelayPool {
     return false;
   }
 
-  Future<bool> _waitForOpen(PipelineRelayConnection connection) async {
-    final deadline = DateTime.now().add(connectTimeout);
+  Future<bool> _waitForOpen(
+    PipelineRelayConnection connection,
+    Duration timeout, {
+    required bool failFast,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    final knownErrors = connection.transportErrors;
     final key = connection.key;
     while (!DateTime.now().isAfter(deadline)) {
       final transport = connection.transport;
@@ -231,6 +257,7 @@ class PipelineRelayPool {
         return false;
       }
       if (transport.isOpen()) return true;
+      if (failFast && connection.transportErrors > knownErrors) return false;
       try {
         await transport.ready.timeout(const Duration(milliseconds: 250));
       } catch (_) {
@@ -544,6 +571,7 @@ class PipelineRelayPool {
     if (!identical(_connections[key], connection)) return;
     connection.relay.failedToConnect();
     connection.stats.connectionErrors++;
+    if (error != null) connection.transportErrors++;
     connection.stats.openRequestIds.clear();
     _bumpGeneration(key);
     _auth?.onTransportChanged(key);

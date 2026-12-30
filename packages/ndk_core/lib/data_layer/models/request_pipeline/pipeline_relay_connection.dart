@@ -17,6 +17,9 @@ class PipelineRelayConnection {
   NostrTransport? transport;
   StreamSubscription? subscription;
 
+  /// Errors the transport reported, failed connection attempts included.
+  int transportErrors = 0;
+
   PipelineRelayConnection({
     required this.key,
     required ConnectionSource connectionSource,

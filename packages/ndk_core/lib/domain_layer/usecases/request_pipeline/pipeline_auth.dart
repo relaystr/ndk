@@ -118,17 +118,35 @@ class PipelineAuth implements PipelineFrameSink {
     Account account, {
     ConnectionSource source = ConnectionSource.explicit,
   }) async {
-    if (!account.signer.canSign()) return null;
-
-    final key = RelayConnectionKey.authenticated(url, account.pubkey);
-    if (!_boundAccounts.containsKey(key)) {
-      final allowed = await _consent(key);
-      if (!allowed) return null;
-      _boundAccounts[key] = account;
-    }
+    final key = await bind(url, account);
+    if (key == null) return null;
 
     final opened = await openConnection(key, source: source);
     return opened ? key : null;
+  }
+
+  /// Reserves the connection to [url] for [account] without opening it.
+  ///
+  /// Null when [account] cannot sign or the [AuthHandler] declines. The timeout
+  /// of [pausing] stands still while the handler decides.
+  Future<RelayConnectionKey?> bind(
+    String url,
+    Account account, {
+    TimeoutPausable? pausing,
+  }) async {
+    if (!account.signer.canSign()) return null;
+
+    final key = RelayConnectionKey.authenticated(url, account.pubkey);
+    if (_boundAccounts.containsKey(key)) return key;
+
+    pausing?.pauseTimeout();
+    try {
+      if (!await _consent(key)) return null;
+    } finally {
+      pausing?.resumeTimeout();
+    }
+    _boundAccounts[key] = account;
+    return key;
   }
 
   Future<bool> _consent(RelayConnectionKey key) async {
