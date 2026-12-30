@@ -1438,6 +1438,7 @@ class RecordingBroadcastSender extends BroadcastSender {
     Duration? timeout,
     bool? saveToCache,
     AuthPolicy? auth,
+    Iterable<Nip01Event> relatedEvents = const [],
   }) {
     broadcastedEvents.add(nostrEvent);
     broadcastedAuth.add(auth);

@@ -53,7 +53,8 @@ class BroadcastPipeline {
   /// publishes nowhere. [timeout] starts once the event is signed and stands
   /// still while an `AuthHandler` decides. [considerDonePercent] is the share of
   /// relays, from 0 to 1, that have to answer before the response completes; the
-  /// others are still sent to until [timeout].
+  /// others are still sent to until [timeout]. [relatedEvents] only help
+  /// routing, see [BroadcastDescriptor.relatedEvents].
   ///
   /// It returns at once. A failure to sign or to plan completes
   /// [NdkBroadcastResponse.broadcastDoneFuture] with an error, a failure at a
@@ -65,6 +66,7 @@ class BroadcastPipeline {
     Iterable<String>? explicitRelays,
     double considerDonePercent = 1,
     AuthPolicy? auth,
+    Iterable<Nip01Event> relatedEvents = const [],
   }) {
     final collector = BroadcastCollector(
       considerDonePercent: considerDonePercent,
@@ -92,6 +94,8 @@ class BroadcastPipeline {
           event: signed,
           explicitRelays: permitted,
           auth: auth,
+          timeout: timeout,
+          relatedEvents: relatedEvents,
         ),
         collector: collector,
         timeout: timeout,

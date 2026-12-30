@@ -137,6 +137,9 @@ export 'domain_layer/usecases/lists/lists.dart';
 export 'domain_layer/usecases/relay_sets/relay_sets.dart';
 export 'domain_layer/usecases/broadcast/broadcast.dart';
 export 'domain_layer/usecases/broadcast/broadcast_exceptions.dart';
+export 'domain_layer/usecases/gossip/broadcast_audience.dart'
+    show RecipientResolver;
+export 'domain_layer/usecases/gossip/gossip.dart';
 export 'domain_layer/usecases/nwc/nwc.dart';
 export 'domain_layer/usecases/zaps/zaps.dart';
 export 'domain_layer/usecases/zaps/zap_request.dart';

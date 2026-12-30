@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:ndk/domain_layer/usecases/gossip/relay_ranking.dart';
+import 'package:ndk_core/domain_layer/entities/relay_health.dart';
 import 'package:test/test.dart';
 
 const _a = 'wss://a.test';
@@ -273,6 +274,56 @@ void main() {
         _b: {'bob'},
       });
       expect(destinations.unreached, {'carol'});
+    });
+
+    test(
+      'chosen relays are targets, and count for those who declared them',
+      () {
+        final result = selectDestinations(
+          const {
+            'p1': [_a, _b, _c],
+            'p2': [_d],
+          },
+          maxPerPubkey: 2,
+          maxTargets: 10,
+          chosen: {'$_c/', 'wss://mine.test'},
+        );
+        expect(result.targets, {
+          _c: {'p1'},
+          'wss://mine.test': <String>{},
+          _a: {'p1'},
+          _d: {'p2'},
+        });
+        expect(result.unreached, isEmpty);
+      },
+    );
+
+    test('chosen relays use up the limit', () {
+      final result = selectDestinations(
+        const {
+          'p1': [_a],
+          'p2': [_b, _c],
+          'p3': [_c],
+        },
+        maxPerPubkey: 1,
+        maxTargets: 2,
+        chosen: const {_a},
+      );
+      expect(result.targets, {
+        _a: {'p1'},
+        _c: {'p2', 'p3'},
+      });
+      expect(
+        selectDestinations(
+          const {
+            'p1': [_b],
+          },
+          maxPerPubkey: 1,
+          maxTargets: 1,
+          chosen: const {_a},
+        ).unreached,
+        {'p1'},
+      );
     });
   });
 }

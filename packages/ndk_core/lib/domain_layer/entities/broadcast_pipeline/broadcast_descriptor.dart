@@ -16,13 +16,23 @@ class BroadcastDescriptor {
   /// which identity this broadcast may be attributed to on relays (NIP-42)
   final AuthPolicy? auth;
 
+  /// How long the broadcast may take, planning included. Null when unknown.
+  final Duration? timeout;
+
+  /// Events this one is about that the caller has at hand, such as the ones a
+  /// deletion removes. They help routing and are not sent.
+  final List<Nip01Event> relatedEvents;
+
   /// creates a new [BroadcastDescriptor]
   BroadcastDescriptor({
     required this.broadcastId,
     required this.event,
     Iterable<String>? explicitRelays,
     this.auth,
-  }) : explicitRelays = explicitRelays == null
+    this.timeout,
+    Iterable<Nip01Event> relatedEvents = const [],
+  }) : relatedEvents = List.unmodifiable(relatedEvents),
+       explicitRelays = explicitRelays == null
            ? null
            : List.unmodifiable(explicitRelays);
 }

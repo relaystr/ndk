@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:ndk/domain_layer/usecases/gossip/gossip_context.dart';
+import 'package:ndk/domain_layer/usecases/gossip/gossip_relay_directory.dart';
 import 'package:ndk/domain_layer/usecases/gossip/relay_directory.dart';
 import 'package:ndk/entities.dart';
+import 'package:ndk_core/domain_layer/entities/relay_health.dart';
 
 const alice =
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -29,6 +32,53 @@ Nip01Event contactList(String pubkey, String content) => Nip01Event(
   content: content,
   createdAt: 1700000000,
 );
+
+/// A pubkey or event id that differs per [n].
+String key(int n) => n.toRadixString(16).padLeft(64, '0');
+
+class MemoryGossip implements GossipContext, KnownEvents {
+  final MemoryRelayLists lists;
+  final List<Nip01Event> events;
+  final Set<String> refused;
+  bool eventsHang = false;
+  final List<Set<String>> loadedIds = [];
+
+  @override
+  final List<String> fallbackRelays;
+
+  @override
+  final List<String> discoveryRelays;
+
+  @override
+  Map<String, RelayHealth> relayHealth = const {};
+
+  @override
+  late final RelayDirectory directory = GossipRelayDirectory(
+    store: lists,
+    isAllowed: isAllowed,
+  );
+
+  MemoryGossip({
+    List<Nip01Event> lists = const [],
+    this.events = const [],
+    this.refused = const {},
+    this.fallbackRelays = const ['wss://fallback.test'],
+    this.discoveryRelays = const ['wss://indexer.test'],
+  }) : lists = MemoryRelayLists(lists);
+
+  @override
+  KnownEvents get knownEvents => this;
+
+  @override
+  Future<List<Nip01Event>> load(Set<String> ids) async {
+    loadedIds.add(ids);
+    if (eventsHang) await Completer<void>().future;
+    return events.where((event) => ids.contains(event.id)).toList();
+  }
+
+  @override
+  bool isAllowed(String relayUrl) => !refused.contains(relayUrl);
+}
 
 class MemoryRelayLists implements RelayListStore {
   final List<Nip01Event> events;

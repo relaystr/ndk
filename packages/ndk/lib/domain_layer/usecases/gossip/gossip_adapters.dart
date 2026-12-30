@@ -6,6 +6,7 @@ import 'package:rxdart/rxdart.dart';
 
 import '../../repositories/stores/event_store.dart';
 import '../requests/requests.dart';
+import 'gossip_context.dart';
 import 'relay_directory.dart';
 import 'relay_discovery.dart';
 
@@ -22,6 +23,18 @@ class EventStoreRelayLists implements RelayListStore {
 
   @override
   Future<void> save(List<Nip01Event> events) => _eventStore.saveEvents(events);
+}
+
+/// Presents [EventStore] as the events gossip knows.
+class EventStoreKnownEvents implements KnownEvents {
+  final EventStore _eventStore;
+
+  /// Creates the adapter.
+  EventStoreKnownEvents(this._eventStore);
+
+  @override
+  Future<List<Nip01Event>> load(Set<String> ids) =>
+      _eventStore.loadEvents(ids: ids.toList());
 }
 
 /// Presents [Requests] as the query port of relay discovery.

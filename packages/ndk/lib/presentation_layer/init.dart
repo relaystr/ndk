@@ -57,6 +57,9 @@ import '../domain_layer/usecases/lnurl/lnurl.dart';
 import '../domain_layer/usecases/metadatas/metadatas.dart';
 import '../domain_layer/usecases/nip05/nip_05.dart';
 import '../domain_layer/usecases/dms/dms.dart';
+import '../domain_layer/usecases/gossip/gossip_adapters.dart';
+import '../domain_layer/usecases/gossip/gossip_broadcast_routing_policy.dart';
+import '../domain_layer/usecases/gossip/gossip_context.dart';
 import '../domain_layer/usecases/nip77/nip77.dart';
 import '../domain_layer/usecases/nwc/nwc.dart';
 import '../domain_layer/usecases/proof_of_work/proof_of_work.dart';
@@ -74,6 +77,7 @@ import '../domain_layer/usecases/user_relay_lists/user_relay_lists.dart';
 import '../domain_layer/usecases/wallets/wallets.dart';
 import '../domain_layer/usecases/zaps/zaps.dart';
 
+import 'package:ndk_core/shared/helpers/relay_helper.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
 
 import 'ndk_config.dart';
@@ -99,6 +103,8 @@ class Initialization {
   PipelineRelayPool? _pipelineRelayPool;
   PipelineAuth? _pipelineAuth;
   BroadcastPipeline? _broadcastPipeline;
+
+  final Map<AttachableGossipContext, GossipServices> _attachedGossip = {};
 
   /// state obj
 
@@ -263,6 +269,8 @@ class Initialization {
         routingPolicy: _ndkConfig.requestRoutingPolicy,
       );
     }
+
+    _attachGossip();
 
     if (_ndkConfig.useBroadcastPipeline) {
       _broadcastPipeline = BroadcastPipeline(
@@ -507,6 +515,34 @@ class Initialization {
     await _pipelineAuth?.dispose();
     await _pipelineRelayPool?.closeAll();
     _httpRequestDS.abortPending();
+    for (final MapEntry(key: context, value: services)
+        in _attachedGossip.entries) {
+      context.detach(services);
+    }
+  }
+
+  void _attachGossip() {
+    final ignoredRelays = cleanRelayUrls(_ndkConfig.ignoreRelays).toSet();
+    final contexts = {
+      if (_ndkConfig.broadcastRoutingPolicy case GossipBroadcastRoutingPolicy(
+        :final AttachableGossipContext context,
+      ))
+        context,
+    };
+    for (final context in contexts) {
+      final services = GossipServices(
+        relayLists: EventStoreRelayLists(_ndkConfig.cache),
+        relayListQuery: RequestsRelayListQuery(requests),
+        knownEvents: EventStoreKnownEvents(_ndkConfig.cache),
+        fallbackRelays: _ndkConfig.bootstrapRelays,
+        isAllowed: (relayUrl) =>
+            !_globalState.blockedRelays.contains(relayUrl) &&
+            !ignoredRelays.contains(relayUrl),
+        relayHealth: () => _pipelineRelayPool?.relayHealth ?? const {},
+      );
+      context.attach(services);
+      _attachedGossip[context] = services;
+    }
   }
 
   /// A relay is reachable when either transport stack is connected to it: the

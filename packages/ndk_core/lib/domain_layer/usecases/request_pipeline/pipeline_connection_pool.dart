@@ -10,6 +10,7 @@ import '../../entities/connection_source.dart';
 import '../../entities/nip_01_event.dart';
 import '../../entities/nostr_message_raw.dart';
 import '../../entities/relay_connection_key.dart';
+import '../../entities/relay_health.dart';
 import '../../entities/relay_publish_outcome.dart';
 import '../../repositories/nostr_transport.dart';
 import '../../repositories/request_pipeline/pipeline_frame_sink.dart';
@@ -78,6 +79,44 @@ class PipelineRelayPool {
 
   /// Emits [connectedRelayUrls] whenever a connection opens or goes away.
   Stream<Set<String>> get connectedRelayUrlChanges => _connectedRelays.stream;
+
+  final Map<String, RelayHealth> _health = {};
+  static const int _maxHealthEntries = 1000;
+  static const int _maxHealthAttempts = 16;
+
+  /// What the last connection attempts to each relay came to, by relay url.
+  /// Relays not tried for the longest are forgotten first.
+  Map<String, RelayHealth> get relayHealth {
+    final connected = connectedRelayUrls;
+    return {
+      for (final MapEntry(key: url, value: health) in _health.entries)
+        url: RelayHealth(
+          isConnected: connected.contains(url),
+          successes: health.successes,
+          failures: health.failures,
+        ),
+    };
+  }
+
+  void _recordAttempt(PipelineRelayConnection connection, {required bool ok}) {
+    if (ok) {
+      connection.relay.succeededToConnect();
+      connection.stats.connections++;
+    } else {
+      connection.relay.failedToConnect();
+      connection.stats.connectionErrors++;
+    }
+
+    final url = connection.key.url;
+    final known = _health.remove(url) ?? const RelayHealth();
+    final attempts = known.successes + known.failures;
+    final divisor = attempts < _maxHealthAttempts ? 1 : 2;
+    _health[url] = RelayHealth(
+      successes: known.successes ~/ divisor + (ok ? 1 : 0),
+      failures: known.failures ~/ divisor + (ok ? 0 : 1),
+    );
+    if (_health.length > _maxHealthEntries) _health.remove(_health.keys.first);
+  }
 
   void _reportConnectivity() => _connectedRelays.add(connectedRelayUrls);
 
@@ -243,15 +282,13 @@ class PipelineRelayPool {
     if (!identical(_connections[key], connection)) return false;
 
     if (opened) {
-      connection.relay.succeededToConnect();
-      connection.stats.connections++;
+      _recordAttempt(connection, ok: true);
       _reportConnectivity();
       if (previous != null) _replay(key, unsentToo: false);
       return true;
     }
 
-    connection.relay.failedToConnect();
-    connection.stats.connectionErrors++;
+    _recordAttempt(connection, ok: false);
     if (_carriesRequests(key)) {
       unawaited(_resumeRequestsOnceOpen(connection));
       return false;
@@ -288,8 +325,7 @@ class PipelineRelayPool {
       failRequestsLeftBehind(key);
       return;
     }
-    connection.relay.succeededToConnect();
-    connection.stats.connections++;
+    _recordAttempt(connection, ok: true);
     _reportConnectivity();
     _replay(key, unsentToo: false);
   }
@@ -618,8 +654,7 @@ class PipelineRelayPool {
     _reconnectTimers.remove(key)?.cancel();
     final generation = _bumpGeneration(key);
     _auth?.onTransportChanged(key);
-    connection.relay.succeededToConnect();
-    connection.stats.connections++;
+    _recordAttempt(connection, ok: true);
     _reportConnectivity();
     replayOpenRequests(key);
     Logger.log.d(
@@ -635,8 +670,7 @@ class PipelineRelayPool {
     Object? error,
   ) {
     if (!identical(_connections[key], connection)) return;
-    connection.relay.failedToConnect();
-    connection.stats.connectionErrors++;
+    _recordAttempt(connection, ok: false);
     if (error != null) connection.transportErrors++;
     connection.stats.openRequestIds.clear();
     _bumpGeneration(key);

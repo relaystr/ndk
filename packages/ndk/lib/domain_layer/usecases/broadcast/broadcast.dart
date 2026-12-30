@@ -66,6 +66,27 @@ class Broadcast {
     bool? saveToCache,
     AuthPolicy? auth,
     bool retryDelivery = true,
+  }) => _broadcast(
+    nostrEvent: nostrEvent,
+    specificRelays: specificRelays,
+    customSigner: customSigner,
+    considerDonePercent: considerDonePercent,
+    timeout: timeout,
+    saveToCache: saveToCache,
+    auth: auth,
+    retryDelivery: retryDelivery,
+  );
+
+  NdkBroadcastResponse _broadcast({
+    required Nip01Event nostrEvent,
+    required Iterable<String>? specificRelays,
+    required EventSigner? customSigner,
+    double? considerDonePercent,
+    Duration? timeout,
+    bool? saveToCache,
+    required AuthPolicy? auth,
+    required bool retryDelivery,
+    Iterable<Nip01Event> relatedEvents = const [],
   }) {
     // prep for pending delivery enrollment
     final cleanedSpecificRelays = specificRelays != null
@@ -84,6 +105,7 @@ class Broadcast {
       timeout: timeout,
       saveToCache: saveToCache,
       auth: auth,
+      relatedEvents: relatedEvents,
     );
     final responseDoneFuture = response.broadcastDoneFuture;
 
@@ -492,12 +514,13 @@ class Broadcast {
       );
     }
 
-    return broadcast(
+    return _broadcast(
       nostrEvent: deletionEvent,
       specificRelays: customRelays,
       customSigner: mySigner,
       auth: auth,
       retryDelivery: retryDelivery,
+      relatedEvents: [...allEvents, ...allEventsAndAllVersions],
     );
   }
 }

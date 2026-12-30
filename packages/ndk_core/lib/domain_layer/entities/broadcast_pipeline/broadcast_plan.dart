@@ -25,6 +25,10 @@ enum BroadcastTargetRole {
 
   /// a recipient reads there
   inbox,
+
+  /// A recipient may read there, but never declared it. This does not count as
+  /// delivery to an inbox.
+  inferredInbox,
 }
 
 /// One reason to send to a relay, with the pubkey it serves if there is one.
@@ -131,6 +135,13 @@ class BroadcastPlan {
   /// pubkeys the event is meant for whose relays are unknown
   final Set<String> unresolvedRecipients;
 
+  /// pubkeys the event is meant for that no target serves because of a limit
+  final Set<String> leftOutRecipients;
+
+  /// Ids of events this one refers to whose author is unknown. They may have
+  /// authors the event is meant for.
+  final Set<String> unresolvedReferences;
+
   const BroadcastPlan._({
     required this.broadcastId,
     required this.planVersion,
@@ -138,6 +149,8 @@ class BroadcastPlan {
     required this.targets,
     required this.skipped,
     required this.unresolvedRecipients,
+    required this.leftOutRecipients,
+    required this.unresolvedReferences,
   });
 
   /// Creates a plan with one target per relay.
@@ -151,6 +164,8 @@ class BroadcastPlan {
     required Iterable<BroadcastTarget> targets,
     Iterable<SkippedBroadcastTarget> skipped = const [],
     Iterable<String> unresolvedRecipients = const [],
+    Iterable<String> leftOutRecipients = const [],
+    Iterable<String> unresolvedReferences = const [],
   }) {
     final byUrl = <String, BroadcastTarget>{};
     final leftOut = {...skipped};
@@ -177,6 +192,8 @@ class BroadcastPlan {
       targets: Map.unmodifiable(byUrl),
       skipped: List.unmodifiable(leftOut),
       unresolvedRecipients: Set.unmodifiable(unresolvedRecipients),
+      leftOutRecipients: Set.unmodifiable(leftOutRecipients),
+      unresolvedReferences: Set.unmodifiable(unresolvedReferences),
     );
   }
 }
