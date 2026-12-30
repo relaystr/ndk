@@ -1,6 +1,14 @@
 import 'package:ndk/entities.dart';
 import 'package:ndk/shared/nips/nip10/reply.dart';
 
+final _hexKey = RegExp(r'^[0-9a-f]{64}$');
+
+/// The people [post] tags.
+Set<String> taggedIn(Nip01Event post) => {
+  for (final tag in post.tags)
+    if (tag.length > 1 && tag[0] == 'p' && _hexKey.hasMatch(tag[1])) tag[1],
+};
+
 /// What a post says about whom a reply to it is meant for.
 ///
 /// The reply goes to the inboxes of these people, next to the outboxes of who
@@ -41,10 +49,6 @@ class ReplyAudience {
       for (final tag in tags)
         if (tag[0] == 'p') tag[1],
     };
-    final named = {
-      for (final tag in post.tags)
-        if (tag.length > 1 && tag[0] == 'p' && _hexKey.hasMatch(tag[1])) tag[1],
-    };
     return ReplyAudience(
       author: post.pubKey,
       rootId: root?[1],
@@ -53,7 +57,7 @@ class ReplyAudience {
         for (final pubkey in notified)
           if (pubkey != post.pubKey && pubkey != rootAuthor) pubkey,
       ],
-      leftOut: named.difference(notified).toList(),
+      leftOut: taggedIn(post).difference(notified).toList(),
       relayHints: {
         for (final tag in tags)
           if (tag.elementAtOrNull(2) case final hint? when hint.isNotEmpty)
@@ -62,8 +66,6 @@ class ReplyAudience {
       isGroupPost: isGroupPost,
     );
   }
-
-  static final _hexKey = RegExp(r'^[0-9a-f]{64}$');
 
   final String author;
 

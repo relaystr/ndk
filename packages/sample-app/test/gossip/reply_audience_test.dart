@@ -78,4 +78,19 @@ void main() {
     expect(audience.people, [_key(1)]);
     expect(audience.isGroupPost, isTrue);
   });
+
+  test('lists whom a post tags, whatever its kind', () {
+    final tags = [
+      ['p', _key(3)],
+      ['p', _key(2), 'wss://hint.example.com'],
+      ['p', _key(3)],
+      ['p', 'not a key'],
+      ['p'],
+      const <String>[],
+      ['e', _key(100)],
+    ];
+
+    expect(taggedIn(_post(tags)), [_key(3), _key(2)]);
+    expect(taggedIn(_post(tags, kind: 30023)), [_key(3), _key(2)]);
+  });
 }

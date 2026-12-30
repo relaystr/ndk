@@ -108,7 +108,8 @@ void main() {
       expect(audience.tagged, [bob]);
 
       await demo.read(GossipDemoRead.posts, bob);
-      await demo.read(GossipDemoRead.mentions, bob);
+      demo.choose(network.mention);
+      await pumpEventQueue();
       audience = demo.audienceOf(network.mention);
       expect(audience.rootAuthor, bob);
       expect(audience.tagged, isEmpty);

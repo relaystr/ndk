@@ -7,6 +7,7 @@ import 'package:ndk_flutter/ndk_flutter.dart';
 import '../login_popup.dart';
 import 'gossip_demo.dart';
 import 'gossip_widgets.dart';
+import 'reply_audience.dart';
 
 /// Shows how gossip routing reads from outboxes and delivers to inboxes.
 class GossipPage extends StatefulWidget {
@@ -273,8 +274,14 @@ class _GossipPageState extends State<GossipPage>
           GossipNote(
             key: ValueKey(event.id),
             event: event,
-            demo: _demo,
-            maxTagged: GossipDemo.maxTagged,
+            nameOf: _demo.nameOf,
+            details: switch (taggedIn(event)) {
+              final tagged when tagged.isNotEmpty => TaggedPeople(
+                tagged,
+                nameOf: _demo.nameOf,
+              ),
+              _ => null,
+            },
             onReplies: () => _demo.readReplies(event),
             onRespond: () => _respondTo(event),
           ),
@@ -286,6 +293,7 @@ class _GossipPageState extends State<GossipPage>
 
   List<Widget> _publishTab(BuildContext context) {
     final target = _demo.target;
+    final audience = target == null ? null : _demo.audienceOf(target);
     final delivery = _demo.delivery;
     final cannotReply =
         target != null && target.kind != Nip01Event.kTextNodeKind;
@@ -346,8 +354,20 @@ class _GossipPageState extends State<GossipPage>
       }),
       if (_needsTarget) ...[
         const SizedBox(height: 12),
-        if (target != null)
-          GossipNote(event: target, demo: _demo)
+        if (target != null && audience != null)
+          GossipNote(
+            event: target,
+            nameOf: _demo.nameOf,
+            details: ReplyAudienceView(
+              audience: audience,
+              nameOf: _demo.nameOf,
+              inboxesOf: _demo.inboxesOf,
+              isReaction:
+                  _action == GossipDemoAction.reaction || !audience.canReply,
+              usesHints: _demo.useSuggestedRelays,
+              ownPubkey: _demo.account?.pubkey,
+            ),
+          )
         else
           const Text('Pick a post on the Read tab, or paste a reference.'),
         const SizedBox(height: 8),

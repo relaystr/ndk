@@ -81,11 +81,25 @@ void main() {
       await tap(find.text('Load'));
       await until(find.text('hello from bob'));
       await until(find.text('Bob'));
+      expect(find.textContaining('Tagged: '), findsNothing);
+
+      await tap(find.text('Mentions'));
+      await tap(find.text('Load'));
+      await until(find.text('hello bob'));
+      await until(find.text('Tagged: Bob'));
+      expect(find.textContaining('reaches the inboxes of'), findsNothing);
+
+      await tap(find.text('Posts'));
+      await tap(find.text('Load'));
+      await until(find.text('hello from bob'));
+      await tap(find.text('Respond'));
+      await until(find.text('A reply reaches the inboxes of'));
       await until(
         find.text('Bob · author · ${shortRelay(network.bobsInbox.url)}'),
       );
-
-      await tap(find.text('Respond'));
+      await tap(find.text('Reaction'));
+      expect(find.text('A reaction reaches the inboxes of'), findsOneWidget);
+      await tap(find.text('Reply'));
       await tap(find.text('Show relays'));
       await until(find.text('Where it would go'));
       await until(find.text('Bob'));

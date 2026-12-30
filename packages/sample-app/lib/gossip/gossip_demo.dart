@@ -113,8 +113,8 @@ class GossipDemo extends ChangeNotifier {
   /// how many posts are shown
   static const maxPosts = 50;
 
-  /// how many people are named on a post in the list
-  static const maxTagged = 6;
+  /// how many people tagged in a listed post have their profiles loaded
+  static const _maxTaggedProfiles = 9;
 
   final EventVerifier eventVerifier;
   final List<String> bootstrapRelays;
@@ -186,26 +186,17 @@ class GossipDemo extends ChangeNotifier {
   ReplyAudience audienceOf(Nip01Event post) =>
       _audiences[post.id] ??= ReplyAudience.of(post);
 
-  Iterable<String> _namedOn(Nip01Event post) =>
-      audienceOf(post).people.take(maxTagged + 2);
-
   /// The inboxes [pubkey] declared, null while they are not known.
   List<String>? inboxesOf(String pubkey) => _inboxes[pubkey];
 
-  /// Looks in the cache for who started the threads of [posts], as NDK does.
-  Future<void> _findRootAuthors(Iterable<Nip01Event> posts) async {
-    for (final post in posts) {
-      final audience = audienceOf(post);
-      _wantProfiles(_namedOn(post));
-      if (!audience.isRootAuthorUnknown) continue;
-      final root = await _cache.loadEvent(audience.rootId!);
-      if (root == null) continue;
-      _audiences[post.id] = ReplyAudience.of(
-        post,
-        knownRootAuthor: root.pubKey,
-      );
-      _wantProfiles([root.pubKey]);
-    }
+  /// Looks in the cache for who started the thread of [post], as NDK does.
+  Future<void> _findRootAuthor(Nip01Event post) async {
+    final audience = audienceOf(post);
+    if (!audience.isRootAuthorUnknown) return;
+    final root = await _cache.loadEvent(audience.rootId!);
+    if (root == null) return;
+    _audiences[post.id] = ReplyAudience.of(post, knownRootAuthor: root.pubKey);
+    _wantProfiles([root.pubKey]);
     _notify();
   }
 
@@ -410,12 +401,14 @@ class GossipDemo extends ChangeNotifier {
         run.events = [...run.events, event]
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
         if (run.events.length <= maxPosts) {
-          _wantProfiles(_namedOn(event));
+          _wantProfiles([
+            event.pubKey,
+            ...taggedIn(event).take(_maxTaggedProfiles),
+          ]);
         }
         _changed(run);
       }
       run.outcomes = await response.relayOutcomesDone;
-      await _findRootAuthors(run.events.take(maxPosts));
       final unlisted = <String>{};
       for (final pubkey in run.people) {
         final list = await _cache.loadUserRelayList(pubkey);
@@ -435,7 +428,7 @@ class GossipDemo extends ChangeNotifier {
   void choose(Nip01Event event) {
     target = event;
     _wantProfiles(audienceOf(event).people);
-    unawaited(_findRootAuthors([event]));
+    unawaited(_findRootAuthor(event));
     discardPlan();
   }
 

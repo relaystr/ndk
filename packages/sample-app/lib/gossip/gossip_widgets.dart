@@ -511,17 +511,17 @@ class GossipNote extends StatelessWidget {
   const GossipNote({
     super.key,
     required this.event,
-    required this.demo,
-    this.maxTagged,
+    required this.nameOf,
+    this.details,
     this.onReplies,
     this.onRespond,
   });
 
   final Nip01Event event;
-  final GossipDemo demo;
+  final String Function(String pubkey) nameOf;
 
-  /// how many people to name, null for all
-  final int? maxTagged;
+  /// what else to say about it
+  final Widget? details;
   final VoidCallback? onReplies;
   final VoidCallback? onRespond;
 
@@ -533,18 +533,13 @@ class GossipNote extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PersonName(demo.nameOf(event.pubKey), bold: true),
+          PersonName(nameOf(event.pubKey), bold: true),
           const SizedBox(height: 4),
           Text(event.content, maxLines: 5, overflow: TextOverflow.ellipsis),
-          const Divider(height: 20),
-          ReplyAudienceView(
-            audience: demo.audienceOf(event),
-            nameOf: demo.nameOf,
-            inboxesOf: demo.inboxesOf,
-            usesHints: demo.useSuggestedRelays,
-            ownPubkey: demo.account?.pubkey,
-            maxTagged: maxTagged,
-          ),
+          if (details case final details?) ...[
+            const Divider(height: 20),
+            details,
+          ],
           if (onReplies != null || onRespond != null)
             Wrap(
               spacing: 8,
@@ -569,6 +564,25 @@ class GossipNote extends StatelessWidget {
   );
 }
 
+/// Names the people a post tags.
+class TaggedPeople extends StatelessWidget {
+  const TaggedPeople(this.pubkeys, {super.key, required this.nameOf});
+
+  final Iterable<String> pubkeys;
+  final String Function(String pubkey) nameOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DefaultTextStyle.merge(
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+      child: CommaList(namesOf(pubkeys, nameOf), lead: 'Tagged: '),
+    );
+  }
+}
+
 /// Who gets a response in their inboxes, and what else decides on its relays.
 class ReplyAudienceView extends StatelessWidget {
   const ReplyAudienceView({
@@ -576,24 +590,24 @@ class ReplyAudienceView extends StatelessWidget {
     required this.audience,
     required this.nameOf,
     required this.inboxesOf,
+    this.isReaction = false,
     this.usesHints = false,
     this.ownPubkey,
-    this.maxTagged,
   });
 
   final ReplyAudience audience;
   final String Function(String pubkey) nameOf;
   final List<String>? Function(String pubkey) inboxesOf;
+
+  /// whether the response is a reaction, which is only for the author
+  final bool isReaction;
   final bool usesHints;
   final String? ownPubkey;
-  final int? maxTagged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ReplyAudience(:rootAuthor, :tagged, :leftOut, :relayHints) = audience;
-    final named = tagged.take(maxTagged ?? tagged.length);
-    final others = tagged.skip(named.length);
     return DefaultTextStyle.merge(
       style: theme.textTheme.bodySmall?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
@@ -602,9 +616,9 @@ class ReplyAudienceView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            audience.canReply
-                ? 'A reply reaches the inboxes of'
-                : 'A reaction reaches the inboxes of',
+            isReaction
+                ? 'A reaction reaches the inboxes of'
+                : 'A reply reaches the inboxes of',
             style: theme.textTheme.labelMedium,
           ),
           const SizedBox(height: 4),
@@ -615,16 +629,12 @@ class ReplyAudienceView extends StatelessWidget {
                 ? 'author, started the thread'
                 : 'author',
           ),
-          if (rootAuthor != null && rootAuthor != audience.author)
-            _person(context, rootAuthor, 'started the thread'),
-          for (final pubkey in named) _person(context, pubkey, 'tagged'),
-          if (others.isNotEmpty)
-            _line(
-              context,
-              Icons.more_horiz,
-              CommaList(namesOf(others, nameOf), lead: 'Also tagged: '),
-            ),
-          if (audience.isRootAuthorUnknown)
+          if (!isReaction) ...[
+            if (rootAuthor != null && rootAuthor != audience.author)
+              _person(context, rootAuthor, 'started the thread'),
+            for (final pubkey in tagged) _person(context, pubkey, 'tagged'),
+          ],
+          if (!isReaction && audience.isRootAuthorUnknown)
             _line(
               context,
               Icons.help_outline,
@@ -633,7 +643,7 @@ class ReplyAudienceView extends StatelessWidget {
                 'who, and the first one is not loaded',
               ),
             ),
-          if (leftOut.isNotEmpty)
+          if (!isReaction && leftOut.isNotEmpty)
             _line(
               context,
               Icons.person_off_outlined,
@@ -650,7 +660,7 @@ class ReplyAudienceView extends StatelessWidget {
                 'Group post, but a response does not carry the group tag',
               ),
             ),
-          if (relayHints.isNotEmpty)
+          if (!isReaction && relayHints.isNotEmpty)
             _line(
               context,
               Icons.tips_and_updates_outlined,
