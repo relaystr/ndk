@@ -407,11 +407,12 @@ class _Nip77Internal {
     state.cancelTimeout();
     final RelayConnectivity? bound;
     try {
-      bound = await _relayManager.openConnectionAs(
+      final opened = await _relayManager.openConnectionAs(
         url,
         account,
         connectionSource: ConnectionSource.explicit,
       );
+      bound = opened.first;
     } catch (e) {
       if (!state.isCompleted) {
         _fail(state, Nip77AuthRequiredException(url, '$message ($e)'));

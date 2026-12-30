@@ -40,16 +40,18 @@ class RelayJitBroadcastSpecificRelaysStrategy {
       );
 
       try {
-        final relay = await relayManager.connectionForBroadcast(
+        final connection = await relayManager.connectionForBroadcast(
           relayUrl,
           broadcastState.auth,
           pausing: broadcastState,
         );
+        final relay = connection.first;
         if (relay == null) {
           relayManager.failBroadcast(
             broadcastState,
             relayUrl,
-            "no connection could carry this broadcast",
+            "error: no connection could carry this broadcast: "
+            "${connection.second}",
           );
           return;
         }

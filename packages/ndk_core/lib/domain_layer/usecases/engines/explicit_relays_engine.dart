@@ -237,19 +237,21 @@ class ExplicitRelaysEngine implements NetworkEngine {
     );
 
     RelayConnectivity? relayConnectivity;
-    Object? error;
+    String failureReason;
     try {
-      relayConnectivity = await relayManager.connectionForBroadcast(
+      final connection = await relayManager.connectionForBroadcast(
         relayUrl,
         auth,
         pausing: broadcastState,
       );
+      relayConnectivity = connection.first;
+      failureReason = connection.second;
     } catch (e) {
       Logger.log.w(
         () => "Error connecting to $relayUrl in doRelayBroadcast",
         error: e,
       );
-      error = e;
+      failureReason = "could not connect to $relayUrl: $e";
     }
 
     if (relayConnectivity != null) {
@@ -272,14 +274,15 @@ class ExplicitRelaysEngine implements NetworkEngine {
       relayManager.failBroadcast(
         broadcastState,
         relayUrl,
-        "no connection bound to ${auth.account.pubkey} could be opened",
+        "error: no connection bound to ${auth.account.pubkey} could be opened: "
+        "$failureReason",
       );
       return;
     }
     relayManager.failBroadcast(
       broadcastState,
       relayUrl,
-      "Could not connect to relay $relayUrl $error",
+      "error: $failureReason",
     );
   }
 }
