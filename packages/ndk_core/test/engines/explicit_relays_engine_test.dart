@@ -233,7 +233,29 @@ void main() {
         .broadcastDoneFuture;
 
     expect(responses.single.broadcastSuccessful, isFalse);
+    expect(
+      responses.single.msg,
+      'error: could not connect to $_a: connection refused',
+    );
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+  });
+
+  test('a broadcast to a blocked relay says so', () async {
+    start();
+    relayManager.globalState.blockedRelays.add(_a);
+    final event = note('hello');
+    final state = broadcastOf(event);
+
+    final responses = await engine
+        .handleEventBroadcast(
+          nostrEvent: event,
+          signer: signer,
+          broadcastState: state,
+          specificRelays: [_a],
+        )
+        .broadcastDoneFuture;
+
+    expect(responses.single.msg, 'error: relay is blocked');
   });
 
   test('a broadcast that names no relay goes to bootstrap', () async {

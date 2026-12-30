@@ -194,6 +194,103 @@ void main() {
       expect(metadata1 == metadata3, false);
     });
 
+    test('two versions of a profile are not equal', () {
+      final cached = Metadata(pubKey: 'a', name: 'Old', updatedAt: 1);
+
+      expect(cached, isNot(Metadata(pubKey: 'a', name: 'Old', updatedAt: 2)));
+      expect(cached, isNot(Metadata(pubKey: 'a', name: 'New', updatedAt: 1)));
+      expect(
+        cached,
+        isNot(
+          Metadata(
+            pubKey: 'a',
+            name: 'Old',
+            updatedAt: 1,
+            tags: [
+              ['i', 'github:alice', 'proof'],
+            ],
+          ),
+        ),
+      );
+    });
+
+    test('distinct keeps the update of a profile', () async {
+      final cached = Metadata(pubKey: 'a', name: 'Old', updatedAt: 1);
+      final fresh = Metadata(pubKey: 'a', name: 'New', updatedAt: 2);
+
+      final names = await Stream.fromIterable([cached, fresh])
+          .distinct()
+          .map((metadata) => metadata.name)
+          .toList();
+
+      expect(names, ['Old', 'New']);
+    });
+
+    test('the same event parsed twice gives equal metadata', () {
+      final event = Nip01Event(
+        pubKey: 'a',
+        kind: Metadata.kKind,
+        tags: [
+          ['i', 'github:alice', 'proof'],
+        ],
+        content: jsonEncode({
+          'name': 'John',
+          'fields': [
+            {'name': 'Website', 'value': 'https://example.com'},
+          ],
+        }),
+        createdAt: 1,
+      );
+
+      final first = Metadata.fromEvent(event);
+      final second = Metadata.fromEvent(event);
+
+      expect(first, second);
+      expect(first.hashCode, second.hashCode);
+    });
+
+    test('a change inside a nested custom field breaks equality', () {
+      Metadata withField(Object? value) => Metadata(
+        pubKey: 'a',
+        updatedAt: 1,
+        content: {
+          'fields': [
+            {'value': value},
+          ],
+        },
+      );
+
+      expect(withField('x'), withField('x'));
+      expect(withField('x'), isNot(withField('y')));
+      expect(withField('x'), isNot(withField(['x'])));
+    });
+
+    test('a null field is not equal to a missing one', () {
+      final withNull = Metadata(pubKey: 'a', content: {'custom': null});
+      final withOther = Metadata(pubKey: 'a', content: {'other': null});
+
+      expect(withNull, isNot(withOther));
+      expect(withNull, isNot(Metadata(pubKey: 'a')));
+    });
+
+    test('equality ignores where and when the profile was fetched', () {
+      final first = Metadata(pubKey: 'a', name: 'John', refreshedTimestamp: 1)
+        ..sources = ['wss://relay1.example.com'];
+      final second = Metadata(pubKey: 'a', name: 'John', refreshedTimestamp: 2)
+        ..sources = ['wss://relay2.example.com'];
+
+      expect(first, second);
+    });
+
+    test('comparing deeply nested content does not overflow the stack', () {
+      const depth = 100000;
+      final content = '{"a":${'[' * depth}${']' * depth}}';
+      Metadata parse() =>
+          Metadata(pubKey: 'a', content: jsonDecode(content), updatedAt: 1);
+
+      expect(parse() == parse(), isTrue);
+    });
+
     test('hashCode', () {
       final metadata = Metadata(pubKey: 'testPubKey');
       expect(metadata.hashCode, 'testPubKey'.hashCode);
@@ -385,6 +482,18 @@ void main() {
 
       expect(copied.content, isNotNull);
       expect(copied.content['custom'], 'value');
+    });
+
+    test('copyWith leaves the original untouched', () {
+      final original = Metadata(pubKey: 'a', name: 'Old', updatedAt: 1);
+      final content = <String, dynamic>{'custom': 'value'};
+
+      final edited = original.copyWith(name: 'New');
+      original.copyWith(name: 'New', content: content);
+
+      expect(original.content, {'name': 'Old'});
+      expect(content, {'custom': 'value'});
+      expect(edited, isNot(original));
     });
 
     test('copyWith updates content', () {

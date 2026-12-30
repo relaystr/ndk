@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
@@ -212,6 +214,70 @@ void broadcastAuthTests(NdkEngine engine, {bool useBroadcastPipeline = false}) {
         target.connectionsAuthenticatedAs(key.publicKey),
         1,
         reason: 'the bound connection is the one that was opened',
+      );
+    });
+
+    Future<String> refusingRelayUrl() async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final url = 'ws://127.0.0.1:${server.port}';
+      await server.close();
+      return url;
+    }
+
+    test('without auth a refused connection says why', () async {
+      final ndk = ndkFor(await authRelay(requireAuth: false));
+      final account = signableAccount(key);
+
+      final result = await ndk.broadcast
+          .broadcast(
+            nostrEvent: noteFrom(key, "refused"),
+            specificRelays: [await refusingRelayUrl()],
+            customSigner: account.signer,
+          )
+          .broadcastDoneFuture;
+
+      expect(result.single.broadcastSuccessful, isFalse);
+      expect(result.single.msg, startsWith('error: '));
+      expect(result.single.msg, contains('SocketException'));
+    });
+
+    test('require says why its bound connection was refused', () async {
+      final ndk = ndkFor(await authRelay(requireAuth: false));
+      final account = signableAccount(key);
+
+      final result = await ndk.broadcast
+          .broadcast(
+            nostrEvent: noteFrom(key, "require refused"),
+            specificRelays: [await refusingRelayUrl()],
+            customSigner: account.signer,
+            auth: AuthPolicy.require(account),
+          )
+          .broadcastDoneFuture;
+
+      expect(result.single.broadcastSuccessful, isFalse);
+      expect(result.single.msg, startsWith('error: '));
+      expect(result.single.msg, contains('SocketException'));
+    });
+
+    test('a retry the auth handler declines says why', () async {
+      final relay = await authRelay();
+      final ndk = ndkFor(relay, authHandler: (url, pubkey) async => false);
+      ndk.accounts.loginPrivateKey(
+        pubkey: key.publicKey,
+        privkey: key.privateKey!,
+      );
+
+      final result = await ndk.broadcast
+          .broadcast(
+            nostrEvent: noteFrom(key, "declined"),
+            specificRelays: [relay.url],
+          )
+          .broadcastDoneFuture;
+
+      expect(
+        result.single.msg,
+        'error: auth connection failed: '
+        'not allowed to authenticate as ${key.publicKey}',
       );
     });
 

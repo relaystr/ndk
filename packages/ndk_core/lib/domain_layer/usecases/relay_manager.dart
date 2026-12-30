@@ -38,6 +38,8 @@ class RelayManager<T> {
   final Completer<void> _seedRelaysCompleter = Completer<void>();
   final Map<String, Set<Completer<void>>> _requestSentWaiters = {};
 
+  static const String _connectionRemoved = "connection was removed";
+
   /// completes when all seed relays are connected
   Future<void> get seedRelaysConnected => _seedRelaysCompleter.future;
 
@@ -474,13 +476,13 @@ class RelayManager<T> {
           Logger.log.w(() => "No account left to reconnect $key");
           return false;
         }
-        return await openConnectionAs(
-              key.url,
-              account,
-              connectionSource: connectionSource,
-              pausing: pausing,
-            ) !=
-            null;
+        final bound = await openConnectionAs(
+          key.url,
+          account,
+          connectionSource: connectionSource,
+          pausing: pausing,
+        );
+        return bound.first != null;
       }
 
       if (!(await connectRelay(
@@ -1069,7 +1071,11 @@ class RelayManager<T> {
   /// first opened, so reconnecting it does not ask again.
   ///
   /// [failFast] works as in [connectRelay].
-  Future<RelayConnectivity?> openConnectionAs(
+  ///
+  /// Returns a tuple with the first element being the connection, null when it
+  /// could not be opened, and the second element being the reason of that
+  /// failure, empty on success.
+  Future<Tuple<RelayConnectivity?, String>> openConnectionAs(
     String url,
     Account account, {
     ConnectionSource connectionSource = ConnectionSource.explicit,
@@ -1079,18 +1085,18 @@ class RelayManager<T> {
   }) async {
     if (!account.signer.canSign()) {
       Logger.log.w(() => "Cannot bind a connection to ${account.pubkey}");
-      return null;
+      return Tuple(null, "${account.pubkey} cannot sign");
     }
     final key = RelayConnectionKey.authenticated(url, account.pubkey);
     if (globalState.relays[key] == null &&
         !await _consent(key, pausing: pausing)) {
       Logger.log.d(() => "Not allowed to open $key");
-      return null;
+      return Tuple(null, "not allowed to authenticate as ${account.pubkey}");
     }
     _boundAccounts[key] = account;
 
     if (isConnectionOpen(key)) {
-      return globalState.relays[key];
+      return Tuple(globalState.relays[key], "");
     }
 
     final connected = await connectRelay(
@@ -1102,10 +1108,11 @@ class RelayManager<T> {
     );
     final connectivity = globalState.relays[key];
     if (!connected.first || connectivity == null) {
-      Logger.log.w(() => "Could not open $key: ${connected.second}");
-      return null;
+      final reason = connected.first ? _connectionRemoved : connected.second;
+      Logger.log.w(() => "Could not open $key: $reason");
+      return Tuple(null, reason);
     }
-    return connectivity;
+    return Tuple(connectivity, "");
   }
 
   Future<bool> _consent(
@@ -1169,16 +1176,21 @@ class RelayManager<T> {
       );
       return null;
     }
-    return openConnectionAs(
+    final bound = await openConnectionAs(
       picked.url,
       auth.account,
       connectionSource: connectionSource,
       pausing: state,
     );
+    return bound.first;
   }
 
   /// The connection a broadcast under [auth] must go out on towards [url],
-  /// opening it when it is not there yet. Null means nothing may be sent.
+  /// opening it when it is not there yet.
+  ///
+  /// Returns a tuple with the first element being the connection, null when
+  /// nothing may be sent, and the second element being the reason of that
+  /// failure, empty on success.
   ///
   /// Mirrors [connectionForRequest] for the write path, and owns the connecting
   /// too: a broadcast that requires an identity must not even open the
@@ -1187,7 +1199,7 @@ class RelayManager<T> {
   ///
   /// A relay gets [connectTimeout] seconds to open, unless the transport
   /// reports an error first.
-  Future<RelayConnectivity?> connectionForBroadcast(
+  Future<Tuple<RelayConnectivity?, String>> connectionForBroadcast(
     String url,
     AuthPolicy? auth, {
     ConnectionSource connectionSource = ConnectionSource.broadcastSpecific,
@@ -1199,7 +1211,7 @@ class RelayManager<T> {
         Logger.log.w(
           () => "Broadcast requires ${auth.account.pubkey}, which cannot sign",
         );
-        return null;
+        return Tuple(null, "${auth.account.pubkey} cannot sign");
       }
       return openConnectionAs(
         url,
@@ -1220,10 +1232,11 @@ class RelayManager<T> {
       );
       if (!connected.first) {
         Logger.log.w(() => "Could not connect to $url: ${connected.second}");
-        return null;
+        return Tuple(null, connected.second);
       }
     }
-    return getRelayConnectivity(url);
+    final connectivity = getRelayConnectivity(url);
+    return Tuple(connectivity, connectivity == null ? _connectionRemoved : "");
   }
 
   /// The account [key] authenticates as. A registered account wins, because
@@ -1664,7 +1677,8 @@ class RelayManager<T> {
       key.url,
       account,
       connectionSource: relayConnectivity.relay.connectionSource,
-    ).then((bound) {
+    ).then((opened) {
+      final bound = opened.first;
       try {
         if (!_isStillInFlight(reqId, state)) {
           return;
@@ -1836,17 +1850,22 @@ class RelayManager<T> {
 
     Future<void> retryOnBoundConnection() async {
       try {
-        final bound = await openConnectionAs(
+        final opened = await openConnectionAs(
           relayUrl,
           account,
           connectionSource: relayConnectivity.relay.connectionSource,
           pausing: broadcastState,
         );
+        final bound = opened.first;
         if (broadcastState.networkController.isClosed) {
           return;
         }
         if (bound == null) {
-          failBroadcast(broadcastState, relayUrl, 'auth connection failed');
+          failBroadcast(
+            broadcastState,
+            relayUrl,
+            'error: auth connection failed: ${opened.second}',
+          );
           return;
         }
 
