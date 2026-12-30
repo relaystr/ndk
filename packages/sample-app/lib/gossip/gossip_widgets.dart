@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
-import 'package:ndk_flutter/ndk_flutter.dart';
 
 import 'gossip_demo.dart';
 
@@ -53,13 +52,18 @@ class GossipSection extends StatelessWidget {
 
 /// The outboxes and inboxes somebody declared.
 class RelayListView extends StatelessWidget {
-  const RelayListView({super.key, required this.relayList});
+  const RelayListView({
+    super.key,
+    required this.relayList,
+    required this.nameOf,
+  });
 
   final UserRelayList relayList;
+  final String Function(String pubkey) nameOf;
 
   @override
   Widget build(BuildContext context) => GossipSection(
-    title: 'Declared relays',
+    title: 'Relays declared by ${nameOf(relayList.pubKey)}',
     children: [
       _row(context, 'Outboxes', 'they publish there', relayList.writeUrls),
       const SizedBox(height: 12),
@@ -95,12 +99,12 @@ class ReadRelaysView extends StatelessWidget {
     super.key,
     required this.result,
     required this.bootstrapRelays,
-    required this.ndkFlutter,
+    required this.nameOf,
   });
 
   final GossipReadResult result;
   final List<String> bootstrapRelays;
-  final NdkFlutter ndkFlutter;
+  final String Function(String pubkey) nameOf;
 
   @override
   Widget build(BuildContext context) {
@@ -159,8 +163,7 @@ class ReadRelaysView extends StatelessWidget {
           spacing: 12,
           runSpacing: 4,
           children: [
-            for (final pubkey in users.take(30))
-              PersonName(ndkFlutter: ndkFlutter, pubkey: pubkey),
+            for (final pubkey in users.take(30)) PersonName(nameOf(pubkey)),
             if (users.length > 30) Text('and ${users.length - 30} more'),
           ],
         ),
@@ -210,12 +213,12 @@ class DeliveryView extends StatelessWidget {
     super.key,
     required this.delivery,
     required this.isPreview,
-    required this.ndkFlutter,
+    required this.nameOf,
   });
 
   final BroadcastDelivery delivery;
   final bool isPreview;
-  final NdkFlutter ndkFlutter;
+  final String Function(String pubkey) nameOf;
 
   @override
   Widget build(BuildContext context) {
@@ -244,9 +247,7 @@ class DeliveryView extends StatelessWidget {
             who: Row(
               children: [
                 const Text('Inboxes of '),
-                Flexible(
-                  child: PersonName(ndkFlutter: ndkFlutter, pubkey: pubkey),
-                ),
+                Flexible(child: PersonName(nameOf(pubkey))),
               ],
             ),
             coverage: coverage,
@@ -384,13 +385,13 @@ class GossipNote extends StatelessWidget {
   const GossipNote({
     super.key,
     required this.event,
-    required this.ndkFlutter,
+    required this.nameOf,
     this.onReplies,
     this.onRespond,
   });
 
   final Nip01Event event;
-  final NdkFlutter ndkFlutter;
+  final String Function(String pubkey) nameOf;
   final VoidCallback? onReplies;
   final VoidCallback? onRespond;
 
@@ -402,7 +403,7 @@ class GossipNote extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PersonName(ndkFlutter: ndkFlutter, pubkey: event.pubKey, bold: true),
+          PersonName(nameOf(event.pubKey), bold: true),
           const SizedBox(height: 4),
           Text(event.content, maxLines: 5, overflow: TextOverflow.ellipsis),
           if (onReplies != null || onRespond != null)
@@ -430,22 +431,16 @@ class GossipNote extends StatelessWidget {
 }
 
 class PersonName extends StatelessWidget {
-  const PersonName({
-    super.key,
-    required this.ndkFlutter,
-    required this.pubkey,
-    this.bold = false,
-  });
+  const PersonName(this.name, {super.key, this.bold = false});
 
-  final NdkFlutter ndkFlutter;
-  final String pubkey;
+  final String name;
   final bool bold;
 
   @override
-  Widget build(BuildContext context) => NName(
-    key: ValueKey(pubkey),
-    ndkFlutter: ndkFlutter,
-    pubkey: pubkey,
+  Widget build(BuildContext context) => Text(
+    name,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
     style: bold ? const TextStyle(fontWeight: FontWeight.w600) : null,
   );
 }

@@ -31,11 +31,12 @@ class MockNetwork {
     KeyPair key,
     String content,
     int createdAt, {
+    int kind = 1,
     List<List<String>> tags = const [],
   }) {
     final event = Nip01Event(
       pubKey: key.publicKey,
-      kind: 1,
+      kind: kind,
       tags: tags,
       content: content,
       createdAt: createdAt,
@@ -48,10 +49,23 @@ class MockNetwork {
 
   Future<void> start() async {
     await alicesOutbox.startServer();
-    await bobsOutbox.startServer(textNotes: {bob: bobsNote});
+    await bobsOutbox.startServer(
+      textNotes: {bob: bobsNote},
+      metadatas: {
+        bob.publicKey: _signed(bob, '{"name":"Bob"}', 1700000000, kind: 0),
+      },
+    );
     await bobsInbox.startServer(textNotes: {alice: mention});
     await bootstrap.startServer();
     await indexer.startServer(
+      metadatas: {
+        alice.publicKey: _signed(
+          alice,
+          '{"display_name":"Alice"}',
+          1700000000,
+          kind: 0,
+        ),
+      },
       nip65s: {
         alice: _list(alice, {alicesOutbox.url: _bothWays}),
         bob: _list(bob, {

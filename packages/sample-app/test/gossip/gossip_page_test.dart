@@ -60,10 +60,12 @@ void main() {
       );
       await tap(find.text('Load'));
       await until(find.text('hello from bob'));
+      await until(find.text('Bob'));
 
       await tap(find.text('Respond'));
       await tap(find.text('Show relays'));
       await until(find.text('Where it would go'));
+      await until(find.text('Bob'));
       expect(network.bobsInbox.receivedEvents, isEmpty);
 
       await tap(find.widgetWithText(FilledButton, 'Publish'));

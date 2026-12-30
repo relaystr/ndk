@@ -12,7 +12,7 @@ import 'gossip_widgets.dart';
 class GossipPage extends StatefulWidget {
   const GossipPage({super.key, required this.ndkFlutter, this.createDemo});
 
-  /// the accounts, and where names are loaded with
+  /// the accounts of the app
   final NdkFlutter ndkFlutter;
 
   /// replaces the default relays, for tests
@@ -247,19 +247,20 @@ class _GossipPageState extends State<GossipPage>
         icon: const Icon(Icons.download),
         label: const Text('Load'),
       ),
-      if (relayList != null) RelayListView(relayList: relayList),
+      if (relayList != null)
+        RelayListView(relayList: relayList, nameOf: _demo.nameOf),
       if (result != null) ...[
         ReadRelaysView(
           result: result,
           bootstrapRelays: _demo.bootstrapRelays,
-          ndkFlutter: widget.ndkFlutter,
+          nameOf: _demo.nameOf,
         ),
         const SizedBox(height: 8),
         for (final event in result.events.take(50))
           GossipNote(
             key: ValueKey(event.id),
             event: event,
-            ndkFlutter: widget.ndkFlutter,
+            nameOf: _demo.nameOf,
             onReplies: () => _demo.readReplies(event),
             onRespond: () => _respondTo(event),
           ),
@@ -332,7 +333,7 @@ class _GossipPageState extends State<GossipPage>
       if (_needsTarget) ...[
         const SizedBox(height: 12),
         if (target != null)
-          GossipNote(event: target, ndkFlutter: widget.ndkFlutter)
+          GossipNote(event: target, nameOf: _demo.nameOf)
         else
           const Text('Pick a post on the Read tab, or paste a reference.'),
         const SizedBox(height: 8),
@@ -403,7 +404,7 @@ class _GossipPageState extends State<GossipPage>
         DeliveryView(
           delivery: delivery,
           isPreview: _demo.isPreview,
-          ndkFlutter: widget.ndkFlutter,
+          nameOf: _demo.nameOf,
         ),
     ];
   }

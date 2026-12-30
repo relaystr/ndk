@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
@@ -75,6 +77,24 @@ void main() {
 
       expect(demo.result!.relays.keys, [network.bootstrap.url]);
       expect(demo.result!.withoutRelayList, 1);
+    });
+
+    test('names people from their outboxes, else discovery relays', () async {
+      final demo = demoOf();
+      final bob = network.bob.publicKey;
+      final alice = network.alice.publicKey;
+      expect(demo.nameOf(bob), startsWith('npub1'));
+
+      final named = Completer<void>();
+      demo.addListener(() {
+        if (named.isCompleted) return;
+        if (demo.nameOf(bob) == 'Bob' && demo.nameOf(alice) == 'Alice') {
+          named.complete();
+        }
+      });
+      await demo.read(GossipDemoRead.mentions, bob);
+
+      await named.future.timeout(const Duration(seconds: 10));
     });
 
     test('says when nobody is followed', () async {

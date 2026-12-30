@@ -114,6 +114,11 @@ class GossipDemo extends ChangeNotifier {
   GossipDemoRouting _routing = GossipDemoRouting.dynamic;
   bool _disposed = false;
 
+  final Map<String, Metadata> _profiles = {};
+  final Set<String> _wantedProfiles = {};
+  final Set<String> _requestedProfiles = {};
+  Timer? _profileTimer;
+
   Account? get account => _account;
   GossipDemoRouting get routing => _routing;
 
@@ -137,6 +142,62 @@ class GossipDemo extends ChangeNotifier {
   int _draft = 0;
 
   bool get canPublish => _account?.signer.canSign() ?? false;
+
+  /// The profile name of [pubkey], or its shortened npub until that is known.
+  String nameOf(String pubkey) {
+    final profile = _profiles[pubkey];
+    for (final name in [profile?.displayName, profile?.name]) {
+      if (name != null && name.trim().isNotEmpty) return name.trim();
+    }
+    final npub = Nip19.encodePubKey(pubkey);
+    return '${npub.substring(0, 10)}…${npub.substring(npub.length - 4)}';
+  }
+
+  /// Loads the profiles of [pubkeys] together with others wanted shortly after,
+  /// from their outboxes and then from the discovery relays.
+  void _wantProfiles(Iterable<String> pubkeys) {
+    if (_disposed) return;
+    _wantedProfiles.addAll(
+      pubkeys.where((pubkey) => !_requestedProfiles.contains(pubkey)),
+    );
+    if (_wantedProfiles.isEmpty) return;
+    _profileTimer ??= Timer(const Duration(milliseconds: 200), _loadProfiles);
+  }
+
+  Future<void> _loadProfiles() async {
+    _profileTimer = null;
+    final wanted = _wantedProfiles.toList();
+    _wantedProfiles.clear();
+    _requestedProfiles.addAll(wanted);
+    void show(Metadata profile) {
+      _profiles[profile.pubKey] = profile;
+      _notify();
+    }
+
+    final metadata = _ndk.metadata;
+    final fromOutboxes = await metadata.loadMetadatas(
+      wanted,
+      null,
+      onLoad: show,
+    );
+    fromOutboxes.forEach(show);
+
+    final missing = [
+      for (final pubkey in wanted)
+        if (!_profiles.containsKey(pubkey)) pubkey,
+    ];
+    if (_disposed || missing.isEmpty) return;
+    await metadata.loadMetadatas(
+      missing,
+      RelaySet(
+        name: 'discovery',
+        pubKey: '',
+        direction: RelayDirection.outbox,
+        relaysMap: {for (final url in discoveryRelays) url: const []},
+      ),
+      onLoad: show,
+    );
+  }
 
   void _open() {
     final gossip = _gossip = Gossip(
@@ -195,7 +256,9 @@ class GossipDemo extends ChangeNotifier {
     });
     await _run(run, () async {
       final list = await _ndk.userRelayLists.getSingleUserRelayList(pubkey);
-      if (_isCurrent(run)) relayList = list;
+      if (!_isCurrent(run)) return Filter();
+      relayList = list;
+      _wantProfiles([pubkey]);
       if (what != GossipDemoRead.follows) {
         return Filter(
           kinds: const [Nip01Event.kTextNodeKind],
@@ -228,6 +291,7 @@ class GossipDemo extends ChangeNotifier {
   GossipReadResult _begin(String title) {
     final run = result = GossipReadResult(title);
     relayList = null;
+    _requestedProfiles.removeWhere((pubkey) => !_profiles.containsKey(pubkey));
     _notify();
     return run;
   }
@@ -258,6 +322,7 @@ class GossipDemo extends ChangeNotifier {
         timeout: timeout,
         routingPolicy: _ObservedRouting(routing, (plan) {
           run._add(plan);
+          _wantProfiles(run.people);
           _changed(run);
         }),
       );
@@ -268,6 +333,7 @@ class GossipDemo extends ChangeNotifier {
       await for (final event in response.stream) {
         run.events = [...run.events, event]
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        _wantProfiles([event.pubKey]);
         _changed(run);
       }
       run.outcomes = await response.relayOutcomesDone;
@@ -287,6 +353,7 @@ class GossipDemo extends ChangeNotifier {
   /// Makes [event] the one to reply or react to.
   void choose(Nip01Event event) {
     target = event;
+    _wantProfiles([event.pubKey]);
     discardPlan();
   }
 
@@ -349,6 +416,7 @@ class GossipDemo extends ChangeNotifier {
           unresolvedReferences: plan.unresolvedReferences,
           isFinal: false,
         );
+        _wantProfiles(delivery!.recipients.keys);
       }
     } catch (error) {
       if (_disposed || draft != _draft) return;
@@ -423,6 +491,7 @@ class GossipDemo extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _profileTimer?.cancel();
     unawaited(_ndk.destroy());
     super.dispose();
   }
