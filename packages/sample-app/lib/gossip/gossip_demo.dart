@@ -123,6 +123,7 @@ class GossipDemo extends ChangeNotifier {
   late Gossip _gossip;
   Account? _account;
   GossipDemoRouting _routing = GossipDemoRouting.dynamic;
+  bool _useSuggestedRelays = false;
   bool _disposed = false;
 
   final Map<String, Metadata> _profiles = {};
@@ -135,6 +136,10 @@ class GossipDemo extends ChangeNotifier {
 
   Account? get account => _account;
   GossipDemoRouting get routing => _routing;
+
+  /// Whether to publish to relays that tags suggest, for people without a relay
+  /// list.
+  bool get useSuggestedRelays => _useSuggestedRelays;
 
   /// the latest request
   GossipReadResult? result;
@@ -253,6 +258,7 @@ class GossipDemo extends ChangeNotifier {
     final gossip = _gossip = Gossip(
       discoveryRelays: discoveryRelays,
       maxInboxRelays: maxInboxes,
+      useInferredRelays: _useSuggestedRelays,
       strategy: _routing == GossipDemoRouting.precomputed
           ? PrecomputedStrategy()
           : const DynamicStrategy(),
@@ -278,10 +284,12 @@ class GossipDemo extends ChangeNotifier {
     }
   }
 
-  void _reopen() {
+  void _reopen({bool keepResult = false}) {
     unawaited(_ndk.destroy());
-    result = null;
-    relayList = null;
+    if (!keepResult) {
+      result = null;
+      relayList = null;
+    }
     _open();
     discardPlan();
   }
@@ -290,6 +298,12 @@ class GossipDemo extends ChangeNotifier {
     if (value == _routing) return;
     _routing = value;
     _reopen();
+  }
+
+  set useSuggestedRelays(bool value) {
+    if (value == _useSuggestedRelays) return;
+    _useSuggestedRelays = value;
+    _reopen(keepResult: result?.isDone ?? false);
   }
 
   set account(Account? value) {

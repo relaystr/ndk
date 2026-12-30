@@ -255,7 +255,11 @@ class DeliveryView extends StatelessWidget {
             isPreview: isPreview,
             missing: delivery.leftOutRecipients.contains(pubkey)
                 ? 'left out, too many recipients or relays'
-                : 'no relay list found',
+                : _suggestedFor(pubkey) == 0
+                ? 'no relay list found'
+                : 'no relay list found, trying '
+                      '${counted(_suggestedFor(pubkey), 'relay', 'relays')} '
+                      'that tags suggest',
           ),
         if (recipients.isEmpty)
           const Padding(
@@ -273,6 +277,17 @@ class DeliveryView extends StatelessWidget {
       ],
     );
   }
+
+  int _suggestedFor(String pubkey) => delivery.targets
+      .where(
+        (delivery) => delivery.target.reasons.contains(
+          BroadcastTargetReason(
+            BroadcastTargetRole.inferredInbox,
+            pubkey: pubkey,
+          ),
+        ),
+      )
+      .length;
 
   Widget _target(BuildContext context, BroadcastTargetDelivery target) {
     final scheme = Theme.of(context).colorScheme;
@@ -315,6 +330,10 @@ class DeliveryView extends StatelessWidget {
       if (reasons.any((reason) => reason.role == BroadcastTargetRole.outbox))
         'your outbox',
       if (inboxes > 0) 'inbox of ${counted(inboxes, 'person', 'people')}',
+      if (reasons.any(
+        (reason) => reason.role == BroadcastTargetRole.inferredInbox,
+      ))
+        'suggested by a tag',
       if (reasons.any(
         (reason) => reason.role == BroadcastTargetRole.configured,
       ))
@@ -416,6 +435,7 @@ class GossipNote extends StatelessWidget {
             audience: demo.audienceOf(event),
             nameOf: demo.nameOf,
             inboxCountOf: demo.inboxCountOf,
+            usesHints: demo.useSuggestedRelays,
             ownPubkey: demo.account?.pubkey,
             maxTagged: maxTagged,
           ),
@@ -450,6 +470,7 @@ class ReplyAudienceView extends StatelessWidget {
     required this.audience,
     required this.nameOf,
     required this.inboxCountOf,
+    this.usesHints = false,
     this.ownPubkey,
     this.maxTagged,
   });
@@ -457,6 +478,7 @@ class ReplyAudienceView extends StatelessWidget {
   final ReplyAudience audience;
   final String Function(String pubkey) nameOf;
   final int? Function(String pubkey) inboxCountOf;
+  final bool usesHints;
   final String? ownPubkey;
   final int? maxTagged;
 
@@ -515,8 +537,8 @@ class ReplyAudienceView extends StatelessWidget {
             _line(
               context,
               Icons.tips_and_updates_outlined,
-              'Relay hints, not used here: '
-              '${relayHints.map(shortRelay).join(', ')}',
+              'Tags also suggest ${relayHints.map(shortRelay).join(', ')} '
+              '${usesHints ? '(tried for people without a relay list)' : '(ignored, only declared inboxes are used)'}',
             ),
         ],
       ),

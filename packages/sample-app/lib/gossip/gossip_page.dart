@@ -370,6 +370,19 @@ class _GossipPageState extends State<GossipPage>
         ),
         onChanged: (_) => _demo.discardPlan(),
       ),
+      if (_action == GossipDemoAction.reply)
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Try relays that tags suggest'),
+          subtitle: const Text(
+            'Only for people without a relay list. '
+            'This is useInferredRelays of Gossip.',
+          ),
+          value: _demo.useSuggestedRelays,
+          onChanged: _demo.isPublishing
+              ? null
+              : (value) => _demo.useSuggestedRelays = value,
+        ),
       const SizedBox(height: 12),
       Wrap(
         spacing: 8,

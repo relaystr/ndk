@@ -131,6 +131,38 @@ void main() {
       ]);
     });
 
+    test('tries suggested relays only when asked to', () async {
+      final demo = demoOf(network.alicesAccount);
+      final carol = Bip340.generatePrivateKey().publicKey;
+      final suggested = network.bootstrap.url;
+      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
+      demo.choose(
+        Nip01Event(
+          pubKey: network.bob.publicKey,
+          kind: 1,
+          tags: [
+            ['p', carol, suggested],
+          ],
+          content: 'hello carol',
+        ),
+      );
+      Iterable<String> targets() =>
+          demo.delivery!.targets.map((target) => target.target.relayUrl);
+
+      await demo.preview(GossipDemoAction.reply, 'hi');
+      expect(targets(), isNot(contains(suggested)));
+      expect(demo.delivery!.unresolvedRecipients, {carol});
+
+      demo.useSuggestedRelays = true;
+      expect(demo.delivery, isNull);
+      expect(demo.result!.events, hasLength(1));
+      expect(demo.target, isNotNull);
+
+      await demo.preview(GossipDemoAction.reply, 'hi');
+      expect(targets(), contains(suggested));
+      expect(demo.delivery!.recipients[carol]!.isReached, isFalse);
+    });
+
     test('says when nobody is followed', () async {
       final demo = demoOf();
 
