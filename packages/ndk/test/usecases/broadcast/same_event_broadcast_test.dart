@@ -10,12 +10,17 @@ void main() {
   for (final engine in NdkEngine.values) {
     sameEventBroadcastTests(engine);
   }
+  sameEventBroadcastTests(NdkEngine.RELAY_SETS, useBroadcastPipeline: true);
 }
 
 /// A relay answers every EVENT it receives, so a broadcast started while the
 /// same event is still in flight must not take the earlier call's OK.
-void sameEventBroadcastTests(NdkEngine engine) {
-  group('concurrent broadcasts of the same event [${engine.name}]', () {
+void sameEventBroadcastTests(
+  NdkEngine engine, {
+  bool useBroadcastPipeline = false,
+}) {
+  final path = useBroadcastPipeline ? 'pipeline' : engine.name;
+  group('concurrent broadcasts of the same event [$path]', () {
     final key = Bip340.generatePrivateKey();
 
     Future<MockRelay> startRelay({bool requireAuthForEvents = false}) async {
@@ -35,6 +40,7 @@ void sameEventBroadcastTests(NdkEngine engine) {
           cache: MemCacheManager(),
           bootstrapRelays: relays.map((relay) => relay.url).toList(),
           engine: engine,
+          useBroadcastPipeline: useBroadcastPipeline,
           pendingDeliveryRetriesEnabled: false,
         ),
       );

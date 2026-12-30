@@ -7,7 +7,6 @@ import '../../config/broadcast_defaults.dart';
 
 import 'package:ndk_core/shared/helpers/relay_helper.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
-import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 import 'package:ndk_core/shared/nips/nip01/helpers.dart';
 import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
 import 'package:ndk_core/domain_layer/entities/filter.dart';
@@ -24,6 +23,7 @@ import '../repositories/stores/user_relay_list_store.dart';
 
 import 'package:ndk_core/domain_layer/usecases/engines/explicit_relays_engine.dart';
 
+import 'broadcast/obsolete_broadcast.dart';
 import 'user_relay_lists/user_relay_lists.dart';
 
 class RelaySetsEngine extends ExplicitRelaysEngine {
@@ -41,39 +41,8 @@ class RelaySetsEngine extends ExplicitRelaysEngine {
   });
 
   @override
-  Future<String?> broadcastSkipReason(Nip01Event event) async {
-    // checked once the connection is there: a newer version may have been
-    // persisted while it was opening, and that one supersedes this send
-    if (await _shouldSkipObsoleteReplaceableBroadcast(event)) {
-      return 'obsolete replaceable event skipped';
-    }
-    return null;
-  }
-
-  Future<bool> _shouldSkipObsoleteReplaceableBroadcast(Nip01Event event) async {
-    if (!EventKindClassification.isReplaceableKind(event.kind)) {
-      return false;
-    }
-
-    final dTag = event.getDtag();
-    final visibleEvents = await _eventStore.loadEvents(
-      pubKeys: [event.pubKey],
-      kinds: [event.kind],
-      tags:
-          EventKindClassification.isAddressableKind(event.kind) && dTag != null
-          ? {
-              'd': [dTag],
-            }
-          : null,
-      limit: 1,
-    );
-
-    if (visibleEvents.isEmpty) {
-      return false;
-    }
-
-    return visibleEvents.single.id != event.id;
-  }
+  Future<String?> broadcastSkipReason(Nip01Event event) =>
+      obsoleteBroadcastSkipReason(_eventStore, event);
 
   Future<void> doNostrRequestWithRelaySet(
     RequestState state, {

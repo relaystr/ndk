@@ -232,7 +232,7 @@ void main() {
 
       expect(result.map((r) => (r.relayUrl, r.okReceived, r.msg)), [
         (_a, true, ''),
-        (_b, false, ''),
+        (_b, false, 'timed out waiting for the relay'),
       ]);
       expect((await updates).first, hasLength(2));
     });

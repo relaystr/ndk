@@ -17,6 +17,9 @@ import 'package:ndk_core/data_layer/repositories/relay_info_http_impl.dart';
 import 'package:ndk_core/data_layer/repositories/nostr_transport/websocket_client_nostr_transport_factory.dart';
 import 'package:ndk_core/domain_layer/entities/global_state.dart';
 import 'package:ndk_core/domain_layer/entities/connection_source.dart';
+import 'package:ndk_core/domain_layer/entities/relay_connection_key.dart';
+import 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_pipeline.dart';
+import 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_routing_policy.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_auth.dart';
 import 'package:ndk_core/domain_layer/usecases/request_pipeline/pipeline_connection_pool.dart';
 
@@ -34,6 +37,7 @@ import '../domain_layer/repositories/wallets_repo.dart';
 import '../domain_layer/usecases/accounts/accounts.dart';
 import '../domain_layer/usecases/broadcast/broadcast.dart';
 import '../domain_layer/usecases/broadcast/broadcast_sender.dart';
+import '../domain_layer/usecases/broadcast/obsolete_broadcast.dart';
 import '../domain_layer/usecases/broadcast/pending_broadcast_delivery.dart';
 import '../domain_layer/usecases/bunkers/bunkers.dart';
 import '../domain_layer/usecases/cache_eviction/cache_eviction_scheduler.dart';
@@ -89,10 +93,12 @@ class Initialization {
   late final WebSocketClientNostrTransportFactory
   _webSocketNostrTransportFactory;
 
-  /// Standalone transport/auth stack for the request pipeline. These are null
-  /// on the legacy path and never share state with [relayManager].
+  /// Standalone transport/auth stack shared by the request and broadcast
+  /// pipelines. These are null on the legacy path and never share state with
+  /// [relayManager].
   PipelineRelayPool? _pipelineRelayPool;
   PipelineAuth? _pipelineAuth;
+  BroadcastPipeline? _broadcastPipeline;
 
   /// state obj
 
@@ -127,8 +133,7 @@ class Initialization {
   CacheEvictionScheduler? cacheEvictionScheduler;
   late ProofOfWork proofOfWork;
   late TrustedAssertions trustedAssertions;
-  StreamSubscription<List<RelayConnectivity>>? _relayConnectivitySubscription;
-  final Map<String, bool> _relayOpenStates = {};
+  final List<StreamSubscription<Set<String>>> _connectivitySubscriptions = [];
 
   late Nip05Usecase nip05;
   late Nip77 nip77;
@@ -153,8 +158,8 @@ class Initialization {
 
     accounts = Accounts(_ndkConfig.eventSignerFactory);
 
-    if (_ndkConfig.useRequestPipeline) {
-      // The pipeline owns its own connections and auth state. RelayManager is
+    if (_ndkConfig.useRequestPipeline || _ndkConfig.useBroadcastPipeline) {
+      // The pipelines own their connections and auth state. RelayManager is
       // not used by this path at all, not even as a transport bridge.
       final pool = PipelineRelayPool(
         transportFactory: _webSocketNostrTransportFactory,
@@ -258,6 +263,20 @@ class Initialization {
       );
     }
 
+    if (_ndkConfig.useBroadcastPipeline) {
+      _broadcastPipeline = BroadcastPipeline(
+        pool: _pipelineRelayPool!,
+        auth: _pipelineAuth!,
+        routingPolicy:
+            _ndkConfig.broadcastRoutingPolicy ??
+            DirectBroadcastRoutingPolicy(
+              defaultRelays: _ndkConfig.bootstrapRelays,
+            ),
+        skipCheck: (event) =>
+            obsoleteBroadcastSkipReason(_ndkConfig.cache, event),
+      );
+    }
+
     final broadcastSender = BroadcastSender(
       globalState: _globalState,
       networkEngine: engine,
@@ -266,6 +285,7 @@ class Initialization {
       considerDonePercent: _ndkConfig.defaultBroadcastConsiderDonePercent,
       timeout: _ndkConfig.defaultBroadcastTimeout,
       saveToCache: _ndkConfig.defaultBroadcastSaveToCache,
+      pipeline: _broadcastPipeline,
     );
     pendingBroadcastDelivery = PendingBroadcastDelivery(
       eventStore: _ndkConfig.cache,
@@ -281,18 +301,7 @@ class Initialization {
       pendingDelivery: pendingBroadcastDelivery,
     );
     if (_ndkConfig.pendingDeliveryRetriesEnabled) {
-      _relayConnectivitySubscription = relayManager.relayConnectivityChanges
-          .listen(_handleRelayConnectivityUpdate);
-      pendingBroadcastDelivery.startPeriodicRetry(
-        connectedRelayUrls: () =>
-            relayManager.connectedRelays.map((relay) => relay.url),
-        reconnectRelay: (relayUrl) => relayManager.reconnectRelay(
-          relayUrl,
-          connectionSource: ConnectionSource.explicit,
-          force: true,
-        ),
-        retryInterval: _ndkConfig.pendingDeliveryRetryInterval,
-      );
+      _startPendingDeliveryRetries();
     }
 
     // Initialize nwc and cashu before walletsOperationsRepo since they are dependencies
@@ -435,7 +444,10 @@ class Initialization {
       eventVerifier: _ndkConfig.eventVerifier,
     );
 
-    connectivity = Connectivy(relayManager);
+    connectivity = Connectivy(
+      relayManager,
+      pipelineRelayPool: _pipelineRelayPool,
+    );
 
     wallets = Wallets(
       providers: [
@@ -482,30 +494,65 @@ class Initialization {
   }
 
   Future<void> dispose() async {
-    await cacheEvictionScheduler?.stop();
-    await pendingBroadcastDelivery.stop();
-    await _relayConnectivitySubscription?.cancel();
+    _broadcastPipeline?.dispose();
+    await Future.wait([
+      pendingBroadcastDelivery.stop(),
+      ?cacheEvictionScheduler?.stop(),
+    ]);
+    await Future.wait([
+      for (final subscription in _connectivitySubscriptions)
+        subscription.cancel(),
+    ]);
     await _pipelineAuth?.dispose();
     await _pipelineRelayPool?.closeAll();
     _httpRequestDS.abortPending();
   }
 
-  void _handleRelayConnectivityUpdate(List<RelayConnectivity> connections) {
-    // deliveries are still addressed by relay, so a relay counts as reachable
-    // as soon as one of its connections is open
-    final openByUrl = <String, bool>{};
-    for (final connection in connections) {
-      final isOpen = connection.relayTransport?.isOpen() ?? false;
-      openByUrl[connection.url] =
-          (openByUrl[connection.url] ?? false) || isOpen;
-    }
+  /// A relay is reachable when either transport stack is connected to it: the
+  /// pool carries pipeline broadcasts, while [relayManager] keeps dialing the
+  /// bootstrap relays and may carry the requests of a remote signer.
+  void _startPendingDeliveryRetries() {
+    final pool = _broadcastPipeline == null ? null : _pipelineRelayPool;
+    _connectivitySubscriptions.addAll([
+      _retryOnceReachable(
+        relayManager.relayConnectivityChanges.map(_openRelayUrls),
+      ),
+      if (pool != null) _retryOnceReachable(pool.connectedRelayUrlChanges),
+    ]);
+    pendingBroadcastDelivery.startPeriodicRetry(
+      connectedRelayUrls: () => {
+        for (final relay in relayManager.connectedRelays) relay.url,
+        ...?pool?.connectedRelayUrls,
+      },
+      reconnectRelay: (relayUrl) =>
+          pool?.connect(
+            RelayConnectionKey.anonymous(relayUrl),
+            failFast: true,
+          ) ??
+          relayManager.reconnectRelay(
+            relayUrl,
+            connectionSource: ConnectionSource.explicit,
+            force: true,
+          ),
+      retryInterval: _ndkConfig.pendingDeliveryRetryInterval,
+    );
+  }
 
-    for (final entry in openByUrl.entries) {
-      final relayUrl = entry.key;
-      final wasOpen = _relayOpenStates[relayUrl] ?? false;
-      _relayOpenStates[relayUrl] = entry.value;
+  static Set<String> _openRelayUrls(List<RelayConnectivity> connections) => {
+    for (final connection in connections)
+      if (connection.relayTransport?.isOpen() ?? false) connection.url,
+  };
 
-      if (entry.value && !wasOpen) {
+  /// Deliveries are addressed by relay, so a relay counts as reachable as soon
+  /// as one of its connections is open.
+  StreamSubscription<Set<String>> _retryOnceReachable(
+    Stream<Set<String>> connectedRelayUrls,
+  ) {
+    var known = <String>{};
+    return connectedRelayUrls.listen((connected) {
+      final reachable = connected.difference(known);
+      known = connected;
+      for (final relayUrl in reachable) {
         unawaited(
           pendingBroadcastDelivery.retryInteractiveSigningForTransportRelay(
             relayUrl,
@@ -513,13 +560,6 @@ class Initialization {
         );
         unawaited(pendingBroadcastDelivery.flushForRelay(relayUrl));
       }
-    }
-
-    final removedUrls = _relayOpenStates.keys
-        .where((relayUrl) => !openByUrl.containsKey(relayUrl))
-        .toList();
-    for (final relayUrl in removedUrls) {
-      _relayOpenStates.remove(relayUrl);
-    }
+    });
   }
 }

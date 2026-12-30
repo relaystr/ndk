@@ -6,7 +6,13 @@ import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 
 void main() {
-  group('broadcast retryDelivery', () {
+  retryDeliveryTests(useBroadcastPipeline: false);
+  retryDeliveryTests(useBroadcastPipeline: true);
+}
+
+void retryDeliveryTests({required bool useBroadcastPipeline}) {
+  final path = useBroadcastPipeline ? 'pipeline' : 'engine';
+  group('broadcast retryDelivery [$path]', () {
     late MockRelay relay;
     late MemCacheManager cache;
     late Ndk ndk;
@@ -26,6 +32,7 @@ void main() {
           defaultBroadcastTimeout: const Duration(seconds: 10),
           // the background timer would retry behind the assertions
           pendingDeliveryRetriesEnabled: false,
+          useBroadcastPipeline: useBroadcastPipeline,
         ),
       );
 

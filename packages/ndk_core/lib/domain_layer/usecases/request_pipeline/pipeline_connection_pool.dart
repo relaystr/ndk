@@ -67,6 +67,20 @@ class PipelineRelayPool {
   final Set<void Function(String relayUrl, String message)> _noticeListeners =
       {};
 
+  final StreamController<Set<String>> _connectedRelays =
+      StreamController<Set<String>>.broadcast();
+
+  /// Relays with at least one open connection.
+  Set<String> get connectedRelayUrls => {
+    for (final connection in _connections.values)
+      if (connection.isConnected) connection.key.url,
+  };
+
+  /// Emits [connectedRelayUrls] whenever a connection opens or goes away.
+  Stream<Set<String>> get connectedRelayUrlChanges => _connectedRelays.stream;
+
+  void _reportConnectivity() => _connectedRelays.add(connectedRelayUrls);
+
   int generationOf(RelayConnectionKey key) => _generations[key] ?? 0;
 
   void addNoticeListener(
@@ -231,17 +245,68 @@ class PipelineRelayPool {
     if (opened) {
       connection.relay.succeededToConnect();
       connection.stats.connections++;
+      _reportConnectivity();
+      if (previous != null) _replay(key, unsentToo: false);
       return true;
     }
 
     connection.relay.failedToConnect();
     connection.stats.connectionErrors++;
+    if (_carriesRequests(key)) {
+      unawaited(_resumeRequestsOnceOpen(connection));
+      return false;
+    }
     await connection.close();
     if (identical(_connections[key], connection)) {
       _connections.remove(key);
     }
     return false;
   }
+
+  bool _carriesRequests(RelayConnectionKey key) => _requests.values.any(
+    (request) =>
+        request.key == key &&
+        !request.endedByRelay &&
+        _sentWireIds.contains(request.wireId),
+  );
+
+  Future<void> _resumeRequestsOnceOpen(
+    PipelineRelayConnection connection,
+  ) async {
+    final key = connection.key;
+    final generation = generationOf(key);
+    final opened = await _waitForOpen(
+      connection,
+      reconnectGiveUpTimeout,
+      failFast: true,
+    );
+    if (!identical(_connections[key], connection) ||
+        generationOf(key) != generation) {
+      return;
+    }
+    if (!opened) {
+      failRequestsLeftBehind(key);
+      return;
+    }
+    connection.relay.succeededToConnect();
+    connection.stats.connections++;
+    _reportConnectivity();
+    _replay(key, unsentToo: false);
+  }
+
+  /// Replaces every connection that is down right away, instead of waiting for
+  /// its next reconnect attempt. Requests open on it are replayed.
+  Future<void> reconnectDropped() => Future.wait([
+    for (final MapEntry(:key, value: connection)
+        in _connections.entries.toList())
+      if (!connection.isConnected && !_connecting.containsKey(key))
+        connect(
+          key,
+          connectionSource: connection.relay.connectionSource,
+          force: true,
+          failFast: true,
+        ),
+  ]);
 
   Future<bool> _waitForOpen(
     PipelineRelayConnection connection,
@@ -555,6 +620,7 @@ class PipelineRelayPool {
     _auth?.onTransportChanged(key);
     connection.relay.succeededToConnect();
     connection.stats.connections++;
+    _reportConnectivity();
     replayOpenRequests(key);
     Logger.log.d(
       () =>
@@ -575,6 +641,7 @@ class PipelineRelayPool {
     connection.stats.openRequestIds.clear();
     _bumpGeneration(key);
     _auth?.onTransportChanged(key);
+    _reportConnectivity();
 
     // The websocket client reconnects on its own. If it never succeeds, fail
     // REQs that are still waiting on this connection so the collector can
@@ -589,12 +656,16 @@ class PipelineRelayPool {
   }
 
   /// Replays subscriptions that survived a transport replacement.
-  void replayOpenRequests(RelayConnectionKey key) {
+  void replayOpenRequests(RelayConnectionKey key) =>
+      _replay(key, unsentToo: true);
+
+  void _replay(RelayConnectionKey key, {required bool unsentToo}) {
     final connection = _connections[key];
     if (connection == null || !connection.isConnected) return;
 
     for (final request in _requests.values.toList()) {
       if (request.key != key || request.endedByRelay) continue;
+      if (!unsentToo && !_sentWireIds.contains(request.wireId)) continue;
       unawaited(
         _send(
               connection,
@@ -631,6 +702,7 @@ class PipelineRelayPool {
     if (connection == null) return;
     _bumpGeneration(key);
     _auth?.onTransportChanged(key);
+    _reportConnectivity();
     await connection.close();
   }
 
