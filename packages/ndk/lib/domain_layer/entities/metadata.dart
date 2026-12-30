@@ -132,23 +132,7 @@ class Metadata {
   Metadata.fromJson(Map<String, dynamic> json) {
     pubKey = json['pubKey'] as String? ?? '';
 
-    // Restore content and update cached known properties
-    if (json['content'] != null) {
-      content = Map<String, dynamic>.from(json['content'] as Map);
-      _name = content['name'] as String?;
-      _displayName = content['display_name'] as String?;
-      _picture = content['picture'] as String?;
-      _banner = content['banner'] as String?;
-      _website = content['website'] as String?;
-      _about = content['about'] as String?;
-      try {
-        _nip05 = content['nip05'] as String?;
-      } catch (e) {
-        // sometimes people put maps in here
-      }
-      _lud16 = content['lud16'] as String?;
-      _lud06 = content['lud06'] as String?;
-    }
+    _readContent(json['content']);
 
     // Restore tags
     if (json['tags'] != null) {
@@ -164,6 +148,31 @@ class Metadata {
     }
 
     updatedAt = json['updatedAt'] as int?;
+  }
+
+  static Object? _decodeContent(String content) {
+    try {
+      return jsonDecode(content);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static String? _stringOrNull(Object? value) => value is String ? value : null;
+
+  void _readContent(Object? json) {
+    if (json is! Map) return;
+
+    content = Map<String, dynamic>.from(json);
+    _name = _stringOrNull(content['name']);
+    _displayName = _stringOrNull(content['display_name']);
+    _picture = _stringOrNull(content['picture']);
+    _banner = _stringOrNull(content['banner']);
+    _website = _stringOrNull(content['website']);
+    _about = _stringOrNull(content['about']);
+    _nip05 = _stringOrNull(content['nip05']);
+    _lud16 = _stringOrNull(content['lud16']);
+    _lud06 = _stringOrNull(content['lud06']);
   }
 
   /// clean nip05
@@ -192,26 +201,14 @@ class Metadata {
   }
 
   /// convert from nip01 event
+  ///
+  /// Never throws on what the author published: a known field that is not a
+  /// string reads as null and stays in [content], and content that is not a
+  /// JSON object reads as empty.
   static Metadata fromEvent(Nip01Event event) {
     Metadata metadata = Metadata();
     if (Helpers.isNotBlank(event.content)) {
-      Map<String, dynamic> json = jsonDecode(event.content);
-      // Store the full content map for custom fields
-      metadata.content = json;
-      // Populate cached fields from content
-      metadata._name = json['name'] as String?;
-      metadata._displayName = json['display_name'] as String?;
-      metadata._picture = json['picture'] as String?;
-      metadata._banner = json['banner'] as String?;
-      metadata._website = json['website'] as String?;
-      metadata._about = json['about'] as String?;
-      try {
-        metadata._nip05 = json['nip05'] as String?;
-      } catch (e) {
-        // sometimes people put maps in here
-      }
-      metadata._lud16 = json['lud16'] as String?;
-      metadata._lud06 = json['lud06'] as String?;
+      metadata._readContent(_decodeContent(event.content));
     }
     metadata.pubKey = event.pubKey;
     metadata.updatedAt = event.createdAt;
