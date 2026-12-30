@@ -68,6 +68,10 @@ class Gossip {
   /// users without a NIP-65 list. \
   /// [isAllowed] refuses relays, given their normalized url. Blocked and ignored
   /// relays of the `Ndk` are always refused. \
+  /// [allowLocalRelays] permits relays on this device or in private networks that
+  /// relay lists, hints or relay sets name. Otherwise anybody could make the
+  /// application connect to them. Bootstrap, discovery and configured relays may
+  /// always be local. \
   /// [recipientsOf] names who a public event is meant for. Null as a result
   /// leaves it to NDK, which knows notes, reactions, reposts and comments. \
   /// [maxRecipients] and [maxBroadcastRelays] limit one broadcast,
@@ -83,6 +87,7 @@ class Gossip {
     Map<String, Map<String, ReadWriteMarker>> configuredRelays = const {},
     bool useContactLists = false,
     bool Function(String relayUrl)? isAllowed,
+    bool allowLocalRelays = false,
     RecipientResolver? recipientsOf,
     int maxRecipients = 50,
     int maxInboxRelays = 5,
@@ -97,6 +102,7 @@ class Gossip {
       useContactLists: useContactLists,
       lookupTimeout: lookupTimeout,
       isAllowed: isAllowed,
+      allowLocalRelays: allowLocalRelays,
     );
     return Gossip._(
       context: context,

@@ -80,7 +80,10 @@ void main() {
           },
         );
         cache = MemCacheManager();
-        ndk = ndkWith(Gossip(discoveryRelays: [indexer.url]), cache);
+        ndk = ndkWith(
+          Gossip(allowLocalRelays: true, discoveryRelays: [indexer.url]),
+          cache,
+        );
         addTearDown(ndk.destroy);
         ndk.accounts.loginPrivateKey(
           pubkey: aliceKey.publicKey,
@@ -263,7 +266,7 @@ void main() {
 
       test('blocked and ignored relays receive nothing', () async {
         final other = ndkWith(
-          Gossip(discoveryRelays: [indexer.url]),
+          Gossip(allowLocalRelays: true, discoveryRelays: [indexer.url]),
           MemCacheManager(),
           ignoreRelays: [shared.url],
         );
@@ -286,7 +289,11 @@ void main() {
       test('a refused event goes to the next inbox', () async {
         carolsInbox.rejectFirstEventPublishes = 1;
         final other = ndkWith(
-          Gossip(discoveryRelays: [indexer.url], maxInboxRelays: 1),
+          Gossip(
+            allowLocalRelays: true,
+            discoveryRelays: [indexer.url],
+            maxInboxRelays: 1,
+          ),
           MemCacheManager(),
         );
         addTearDown(other.destroy);
@@ -316,6 +323,7 @@ void main() {
         silent.transform(WebSocketTransformer()).listen((_) {});
         final other = ndkWith(
           Gossip(
+            allowLocalRelays: true,
             discoveryRelays: ['ws://localhost:${silent.port}'],
             lookupTimeout: const Duration(milliseconds: 500),
           ),
@@ -337,7 +345,10 @@ void main() {
       });
 
       test('one gossip serves one Ndk at a time', () async {
-        final gossip = Gossip(discoveryRelays: [indexer.url]);
+        final gossip = Gossip(
+          allowLocalRelays: true,
+          discoveryRelays: [indexer.url],
+        );
         final first = ndkWith(gossip, MemCacheManager());
         expect(() => ndkWith(gossip, MemCacheManager()), throwsStateError);
         await first.destroy();

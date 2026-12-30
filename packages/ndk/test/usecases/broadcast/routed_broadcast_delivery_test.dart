@@ -70,8 +70,10 @@ void main() {
           cache: cache,
           bootstrapRelays: const [],
           useBroadcastPipeline: true,
-          broadcastRoutingPolicy: Gossip(discoveryRelays: const [])
-              .broadcastRouting,
+          broadcastRoutingPolicy: Gossip(
+            allowLocalRelays: true,
+            discoveryRelays: const [],
+          ).broadcastRouting,
           retryRoutedBroadcasts: retryRoutedBroadcasts,
           pendingDeliveryRetryInterval: retryInterval,
         ),

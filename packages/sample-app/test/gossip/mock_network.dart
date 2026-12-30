@@ -92,6 +92,7 @@ class MockNetwork {
     bootstrapRelays: [bootstrap.url],
     discoveryRelays: [indexer.url],
     timeout: const Duration(seconds: 3),
+    allowLocalRelays: true,
     account: account,
   );
 

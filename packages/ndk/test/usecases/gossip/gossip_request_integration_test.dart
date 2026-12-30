@@ -104,8 +104,11 @@ void main() {
     ('precomputed', PrecomputedStrategy.new),
   ]) {
     group('[$name]', () {
-      Gossip gossip() =>
-          Gossip(discoveryRelays: [indexer.url], strategy: strategy());
+      Gossip gossip() => Gossip(
+        allowLocalRelays: true,
+        discoveryRelays: [indexer.url],
+        strategy: strategy(),
+      );
 
       test('a feed is read from outboxes nobody shares', () async {
         final ndk = ndkWith(gossip().requestRouting);
@@ -152,7 +155,12 @@ void main() {
   }
 
   test('concurrent requests share one lookup', () async {
-    final ndk = ndkWith(Gossip(discoveryRelays: [indexer.url]).requestRouting);
+    final ndk = ndkWith(
+      Gossip(
+        allowLocalRelays: true,
+        discoveryRelays: [indexer.url],
+      ).requestRouting,
+    );
     final results = await Future.wait([
       for (final kind in [1, 6, 7])
         ndk.requests
@@ -166,7 +174,10 @@ void main() {
   });
 
   test('without the request policy nothing is looked up', () async {
-    final gossip = Gossip(discoveryRelays: [indexer.url]);
+    final gossip = Gossip(
+      allowLocalRelays: true,
+      discoveryRelays: [indexer.url],
+    );
     final ndk = Ndk(
       NdkConfig(
         eventVerifier: Bip340EventVerifier(useIsolate: false),
@@ -213,7 +224,12 @@ void main() {
   });
 
   test('a subscription outlives one of its relays', () async {
-    final ndk = ndkWith(Gossip(discoveryRelays: [indexer.url]).requestRouting);
+    final ndk = ndkWith(
+      Gossip(
+        allowLocalRelays: true,
+        discoveryRelays: [indexer.url],
+      ).requestRouting,
+    );
     final subscription = ndk.requests.subscription(
       filter: feed,
       desiredCoverage: 1,

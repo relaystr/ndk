@@ -178,6 +178,7 @@ subscriptions when they use the same policy.
 | `useContactLists` | `false` | also read relays from kind 3 events, for users without a NIP-65 list |
 | `useInferredRelays` | `false` | also publish to relays that tags suggest, for recipients without a relay list |
 | `isAllowed` | allows all | refuse relays by url. `blockedRelays` and `ignoreRelays` are always refused |
+| `allowLocalRelays` | `false` | also use relays on the device or in private networks that other people name |
 | `recipientsOf` | by event kind | name the recipients of your own event kinds |
 | `maxRecipients` | 50 | recipients of one broadcast |
 | `maxInboxRelays` | 5 | inboxes used of each recipient |
@@ -202,3 +203,10 @@ Gossip connects to relays that other people chose, and those learn your IP
 address. Use `isAllowed` to restrict which relays are contacted. It does not
 reveal your identity to them: that is up to the
 [authentication](/concepts/nip42-auth.md) settings.
+
+Anybody can put `ws://127.0.0.1` or an address of your home network in their relay
+list. Gossip ignores such local addresses, unless they are among your
+`bootstrapRelays`, `discoveryRelays` or `configuredRelays`. This also applies to a
+local relay in the list of your own user, so configure it there. During development
+with relays on your machine, set `allowLocalRelays`. A public name that leads to a
+private address is not recognized.

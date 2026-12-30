@@ -97,6 +97,7 @@ class GossipDemo extends ChangeNotifier {
       'wss://nos.lol',
     ],
     this.timeout = const Duration(seconds: 10),
+    this.allowLocalRelays = false,
     this._account,
   }) {
     _open();
@@ -119,6 +120,9 @@ class GossipDemo extends ChangeNotifier {
   final List<String> bootstrapRelays;
   final List<String> discoveryRelays;
   final Duration timeout;
+
+  /// whether relay lists may name relays on this device
+  final bool allowLocalRelays;
 
   final _cache = MemCacheManager();
   late Ndk _ndk;
@@ -264,6 +268,7 @@ class GossipDemo extends ChangeNotifier {
     final gossip = _gossip = Gossip(
       discoveryRelays: discoveryRelays,
       maxInboxRelays: maxInboxes,
+      allowLocalRelays: allowLocalRelays,
       useInferredRelays: _useSuggestedRelays,
       strategy: _routing == GossipDemoRouting.precomputed
           ? PrecomputedStrategy()

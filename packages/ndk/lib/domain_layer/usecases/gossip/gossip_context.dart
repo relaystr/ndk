@@ -6,6 +6,7 @@ import 'package:ndk_core/shared/logger/logger.dart';
 
 import '../../../shared/helpers/event_reference.dart';
 import 'gossip_relay_directory.dart';
+import 'local_relay.dart';
 import 'relay_associations.dart';
 import 'relay_directory.dart';
 import 'relay_discovery.dart';
@@ -111,6 +112,9 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   final bool _useContactLists;
   final Duration _lookupTimeout;
   final bool Function(String relayUrl)? _isAllowed;
+  final bool _allowLocalRelays;
+  final Set<String> _configuredUrls;
+  Set<String> _fallbackRelays = const {};
   GossipServices? _services;
 
   @override
@@ -123,7 +127,11 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
     required this._useContactLists,
     required this._lookupTimeout,
     required this._isAllowed,
-  }) : _discoveryRelays = _normalized(discoveryRelays);
+    this._allowLocalRelays = false,
+  }) : _discoveryRelays = _normalized(discoveryRelays),
+       _configuredUrls = _normalized(
+         _configuredRelays.values.expand((relays) => relays.keys),
+       );
 
   /// Uses [services] from now on.
   ///
@@ -137,6 +145,7 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
       );
     }
     _services = services;
+    _fallbackRelays = _normalized(services.fallbackRelays);
     directory = GossipRelayDirectory(
       store: services.relayLists,
       discovery: RelayDiscovery(
@@ -156,6 +165,7 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   void detach(GossipServices services) {
     if (!identical(_services, services)) return;
     _services = null;
+    _fallbackRelays = const {};
     directory = const _EmptyDirectory();
   }
 
@@ -166,10 +176,7 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   Future<List<Nip01Event>> load(Set<String> ids) async => const [];
 
   @override
-  List<String> get fallbackRelays =>
-      _normalized(_services?.fallbackRelays ?? const [])
-          .where(isAllowed)
-          .toList();
+  List<String> get fallbackRelays => _fallbackRelays.where(isAllowed).toList();
 
   @override
   List<String> get discoveryRelays =>
@@ -177,8 +184,16 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
 
   @override
   bool isAllowed(String relayUrl) =>
+      (_allowLocalRelays ||
+          _isNamedByApplication(relayUrl) ||
+          !isLocalRelayUrl(relayUrl)) &&
       (_isAllowed?.call(relayUrl) ?? true) &&
       (_services?.isAllowed(relayUrl) ?? true);
+
+  bool _isNamedByApplication(String relayUrl) =>
+      _fallbackRelays.contains(relayUrl) ||
+      _discoveryRelays.contains(relayUrl) ||
+      _configuredUrls.contains(relayUrl);
 
   @override
   Map<String, RelayHealth> get relayHealth =>
