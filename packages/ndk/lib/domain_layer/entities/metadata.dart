@@ -297,15 +297,48 @@ class Metadata {
         n.contains(str2);
   }
 
+  /// Whether [other] is the same version of the same profile: same [pubKey],
+  /// [updatedAt], [content] and [tags].
+  ///
+  /// [sources] and [refreshedTimestamp] are ignored, they tell how the profile
+  /// was fetched. To know if two metadata belong to the same user, compare
+  /// their [pubKey].
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is Metadata &&
           runtimeType == other.runtimeType &&
-          pubKey == other.pubKey;
+          pubKey == other.pubKey &&
+          updatedAt == other.updatedAt &&
+          _jsonEquals(tags, other.tags) &&
+          _jsonEquals(content, other.content);
 
   @override
   int get hashCode => pubKey.hashCode;
+
+  static bool _jsonEquals(Object? a, Object? b) {
+    final pending = [(a, b)];
+    while (pending.isNotEmpty) {
+      final (left, right) = pending.removeLast();
+      if (identical(left, right)) continue;
+
+      if (left is Map && right is Map) {
+        if (left.length != right.length) return false;
+        for (final MapEntry(:key, :value) in left.entries) {
+          if (!right.containsKey(key)) return false;
+          pending.add((value, right[key]));
+        }
+      } else if (left is List && right is List) {
+        if (left.length != right.length) return false;
+        for (var i = 0; i < left.length; i++) {
+          pending.add((left[i], right[i]));
+        }
+      } else if (left != right) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   Metadata copyWith({
     String? pubKey,
@@ -338,7 +371,7 @@ class Metadata {
       updatedAt: updatedAt ?? this.updatedAt,
       refreshedTimestamp: refreshedTimestamp ?? this.refreshedTimestamp,
       tags: tags ?? List.from(this.tags),
-      content: content ?? this.content,
+      content: {...content ?? this.content},
     );
 
     metadata.sources = sources ?? List.from(this.sources);

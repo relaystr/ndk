@@ -66,7 +66,7 @@ void main() async {
 
     test('metadata equal', () {
       expect(cache0Metadata, equals(cache0Metadata));
-      expect(cache0Metadata, equals(network0Metadata));
+      expect(cache0Metadata, isNot(network0Metadata));
     });
 
     test('getMetadata - cache', () async {
