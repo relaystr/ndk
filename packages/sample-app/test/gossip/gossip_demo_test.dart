@@ -49,7 +49,6 @@ void main() {
         });
         expect(result.events.map((event) => event.id), [network.bobsNote.id]);
         expect(result.answeredPeople, {network.bob.publicKey});
-        expect(demo.relayList!.readUrls, [network.bobsInbox.url]);
       });
     }
 
@@ -63,20 +62,11 @@ void main() {
       ]);
 
       await demo.read(GossipDemoRead.posts, network.bob.publicKey);
-      await demo.readReplies(demo.result!.events.single);
+      await demo.openPost(demo.result!.events.single);
       expect(demo.result!.relays.keys, [network.bobsInbox.url]);
       expect(demo.result!.events.map((event) => event.id), [
         network.mention.id,
       ]);
-    });
-
-    test('finds less on the bootstrap relays only', () async {
-      final demo = demoOf()..routing = GossipDemoRouting.bootstrapOnly;
-
-      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
-
-      expect(demo.result!.relays.keys, [network.bootstrap.url]);
-      expect(demo.result!.events, isEmpty);
     });
 
     test('counts people without a relay list', () async {
@@ -145,11 +135,11 @@ void main() {
       demo.filter = GossipDemoFilter.roots;
       expect(demo.shownPosts.single.id, network.bobsNote.id);
 
-      await demo.readReplies(network.bobsNote);
+      await demo.openPost(network.bobsNote);
       expect(demo.filter, GossipDemoFilter.all);
 
       demo.filter = GossipDemoFilter.replies;
-      await demo.readReplies(network.bobsNote);
+      await demo.openPost(network.bobsNote);
       expect(demo.filter, GossipDemoFilter.all);
     });
 
@@ -186,39 +176,41 @@ void main() {
       expect(demo.shownPosts.map((post) => post.id), [network.mention.id]);
     });
 
-    test('returns to the lists that replies were opened from', () async {
+    test('returns to the lists that posts were opened from', () async {
       final demo = demoOf();
       await demo.read(GossipDemoRead.posts, network.bob.publicKey);
       demo.filter = GossipDemoFilter.roots;
       final feed = demo.result;
       final feedId = demo.listId;
-      final relays = demo.relayList;
-      expect(relays, isNotNull);
 
-      await demo.readReplies(network.bobsNote);
+      await demo.openPost(network.bobsNote);
       final replies = demo.result;
       final repliesId = demo.listId;
-      await demo.readReplies(network.mention);
+      await demo.openPost(network.mention);
       expect({feedId, repliesId, demo.listId}, hasLength(3));
+      expect(demo.target, same(network.mention));
       expect(demo.earlierLists, 2);
 
       demo.goBack();
       expect(demo.result, same(replies));
+      expect(demo.target, same(network.bobsNote));
       expect(demo.listId, repliesId);
       demo.goBack();
       expect(demo.result, same(feed));
       expect(demo.listId, feedId);
-      expect(demo.relayList, same(relays));
+      expect(demo.target, isNull);
       expect(demo.filter, GossipDemoFilter.roots);
       demo.goBack();
       expect(demo.result, same(feed));
 
-      await demo.readReplies(network.bobsNote);
+      await demo.openPost(network.bobsNote);
       await demo.read(GossipDemoRead.posts, network.bob.publicKey);
       expect(demo.earlierLists, 0);
 
-      await demo.readReplies(network.bobsNote);
-      demo.routing = GossipDemoRouting.bootstrapOnly;
+      await demo.openPost(network.bobsNote);
+      ndk.accounts.loginPublicKey(pubkey: network.alice.publicKey);
+      await pumpEventQueue();
+      expect(demo.target, isNull);
       expect(demo.earlierLists, 0);
       expect(demo.result, isNull);
     });
@@ -418,14 +410,5 @@ void main() {
       expect(demo.isPreview, isTrue);
       expect(network.bobsInbox.receivedEvents, isEmpty);
     });
-  });
-
-  test('takes events from what is pasted', () {
-    final pubkey = Bip340.generatePrivateKey().publicKey;
-    final npub = Nip19.encodePubKey(pubkey);
-
-    expect(parseEventReference(Nip19.encodeNoteId(pubkey))?.$1, pubkey);
-    expect(parseEventReference(Nip19.encodePrivateKey(pubkey)), isNull);
-    expect(parseEventReference(npub), isNull);
   });
 }

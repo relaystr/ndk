@@ -19,6 +19,23 @@ void main() {
     );
   });
 
+  testWidgets('shows all of a long text only when asked to', (tester) async {
+    final text = List.filled(20, 'line').join('\n');
+    Future<double> heightOf({required bool isWhole}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SingleChildScrollView(
+            child: PostContent(text, isWhole: isWhole),
+          ),
+        ),
+      );
+      return tester.getSize(find.text(text)).height;
+    }
+
+    final short = await heightOf(isWhole: false);
+    expect(await heightOf(isWhole: true), short * 4);
+  });
+
   testWidgets('keeps images within the post', (tester) async {
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;

@@ -15,11 +15,16 @@ List<String> imagesIn(String text) => {
     if (match[0]! case final url when _isImage(url)) url,
 }.toList();
 
-bool _isImage(String url) {
+bool _isImage(String url) =>
+    isRemoteLink(url) && _imagePath.hasMatch(Uri.parse(url).path);
+
+/// Whether [url] is a secure link that does not lead to this device or its
+/// network.
+bool isRemoteLink(String url) {
   final uri = Uri.tryParse(url);
   return uri != null &&
+      uri.isScheme('https') &&
       uri.host.isNotEmpty &&
-      _imagePath.hasMatch(uri.path) &&
       !isLocalRelayUrl(url);
 }
 
@@ -27,7 +32,7 @@ bool _isImage(String url) {
 ///
 /// Images get a place of fixed height, so that nothing moves once they load.
 class PostContent extends StatelessWidget {
-  const PostContent(this.text, {super.key});
+  const PostContent(this.text, {super.key, this.isWhole = false});
 
   static const maxImages = 4;
   static const imageHeight = 240.0;
@@ -35,6 +40,9 @@ class PostContent extends StatelessWidget {
   static const _gap = 8.0;
 
   final String text;
+
+  /// whether to show all of the text, however long it is
+  final bool isWhole;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +58,11 @@ class PostContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (rest.isNotEmpty)
-          Text(rest, maxLines: 5, overflow: TextOverflow.ellipsis),
+          Text(
+            rest,
+            maxLines: isWhole ? null : 5,
+            overflow: isWhole ? null : TextOverflow.ellipsis,
+          ),
         if (images.length == 1)
           _row([_PostImage(images.single)], imageHeight)
         else

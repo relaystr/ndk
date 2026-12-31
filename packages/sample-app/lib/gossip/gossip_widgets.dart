@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 
 import '../network/network_settings.dart';
 import 'gossip_demo.dart';
+import 'gossip_people.dart';
 import 'post_content.dart';
 import 'reply_audience.dart';
 
@@ -17,11 +17,7 @@ String counted(int count, String one, String many) =>
 List<String> namesOf(
   Iterable<String> pubkeys,
   String Function(String pubkey) nameOf,
-) {
-  final names = pubkeys.map(nameOf).toList();
-  bool isNpub(String name) => name.startsWith('npub1');
-  return [...names.where((name) => !isNpub(name)), ...names.where(isNpub)];
-}
+) => namedFirst(pubkeys, nameOf).map(nameOf).toList();
 
 /// Items separated by commas. Of many only the first are shown until tapped.
 class CommaList extends StatefulWidget {
@@ -111,49 +107,6 @@ class GossipSection extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The outboxes and inboxes somebody declared.
-class RelayListView extends StatelessWidget {
-  const RelayListView({
-    super.key,
-    required this.relayList,
-    required this.nameOf,
-  });
-
-  final UserRelayList relayList;
-  final String Function(String pubkey) nameOf;
-
-  @override
-  Widget build(BuildContext context) => GossipSection(
-    title: 'Relays declared by ${nameOf(relayList.pubKey)}',
-    children: [
-      _row(context, 'Outboxes', 'they publish there', relayList.writeUrls),
-      const SizedBox(height: 12),
-      _row(context, 'Inboxes', 'they look for replies', relayList.readUrls),
-    ],
-  );
-
-  Widget _row(
-    BuildContext context,
-    String name,
-    String meaning,
-    Iterable<String> urls,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('$name, $meaning', style: Theme.of(context).textTheme.labelMedium),
-      const SizedBox(height: 4),
-      if (urls.isEmpty)
-        const Text('None declared')
-      else
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [for (final url in urls) _Tag(shortRelay(url))],
-        ),
-    ],
-  );
 }
 
 /// How a request went. The relays it was sent to, for whom, and how they
@@ -518,67 +471,68 @@ class _Coverage extends StatelessWidget {
   }
 }
 
-/// A note with what can be done with it.
+/// A post with what can be done with it.
 class GossipNote extends StatelessWidget {
   const GossipNote({
     super.key,
     required this.event,
-    required this.nameOf,
+    required this.people,
     this.repostedBy,
-    this.details,
-    this.onReplies,
-    this.onRespond,
+    this.tagged = const {},
+    this.isWhole = false,
+    this.onOpen,
+    this.actions = const [],
   });
 
   final Nip01Event event;
-  final String Function(String pubkey) nameOf;
+  final GossipPeople people;
 
-  /// the name of who passed it on
+  /// who passed it on
   final String? repostedBy;
+  final Set<String> tagged;
 
-  /// what else to say about it
-  final Widget? details;
-  final VoidCallback? onReplies;
-  final VoidCallback? onRespond;
+  /// whether to show all of its text
+  final bool isWhole;
+
+  /// opens it, null if it is open
+  final VoidCallback? onOpen;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.symmetric(vertical: 4),
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (repostedBy case final name?) ...[
-            _RepostedBy(name),
-            const SizedBox(height: 8),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (repostedBy case final pubkey?)
+              _RepostedBy(pubkey, people: people),
+            PersonLink(event.pubKey, people: people, radius: 18, isBold: true),
+            const SizedBox(height: 4),
+            PostContent(event.content, isWhole: isWhole),
+            if (tagged.isNotEmpty) ...[
+              const Divider(height: 20),
+              TaggedPeople(tagged, people: people),
+            ],
+            if (onOpen != null || actions.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                children: [
+                  if (onOpen != null)
+                    TextButton.icon(
+                      onPressed: onOpen,
+                      icon: const Icon(Icons.forum_outlined),
+                      label: const Text('Open post'),
+                    ),
+                  ...actions,
+                ],
+              ),
           ],
-          PersonName(nameOf(event.pubKey), bold: true),
-          const SizedBox(height: 4),
-          PostContent(event.content),
-          if (details case final details?) ...[
-            const Divider(height: 20),
-            details,
-          ],
-          if (onReplies != null || onRespond != null)
-            Wrap(
-              spacing: 8,
-              children: [
-                if (onReplies != null)
-                  TextButton.icon(
-                    onPressed: onReplies,
-                    icon: const Icon(Icons.forum_outlined),
-                    label: const Text('Find replies'),
-                  ),
-                if (onRespond != null)
-                  TextButton.icon(
-                    onPressed: onRespond,
-                    icon: const Icon(Icons.reply),
-                    label: const Text('Respond'),
-                  ),
-              ],
-            ),
-        ],
+        ),
       ),
     ),
   );
@@ -589,10 +543,12 @@ class MissingRepost extends StatelessWidget {
   const MissingRepost({
     super.key,
     required this.repostedBy,
+    required this.people,
     required this.isLoading,
   });
 
   final String repostedBy;
+  final GossipPeople people;
   final bool isLoading;
 
   @override
@@ -603,7 +559,7 @@ class MissingRepost extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _RepostedBy(repostedBy),
+          _RepostedBy(repostedBy, people: people),
           const SizedBox(height: 8),
           Text(isLoading ? 'Loading the post' : 'The post was not found'),
         ],
@@ -613,46 +569,25 @@ class MissingRepost extends StatelessWidget {
 }
 
 class _RepostedBy extends StatelessWidget {
-  const _RepostedBy(this.name);
+  const _RepostedBy(this.pubkey, {required this.people});
 
-  final String name;
+  final String pubkey;
+  final GossipPeople people;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = theme.colorScheme.onSurfaceVariant;
-    return Row(
-      children: [
-        Icon(Icons.repeat, size: 16, color: color),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            '$name reposted',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(color: color),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Names the people a post tags.
-class TaggedPeople extends StatelessWidget {
-  const TaggedPeople(this.pubkeys, {super.key, required this.nameOf});
-
-  final Iterable<String> pubkeys;
-  final String Function(String pubkey) nameOf;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return DefaultTextStyle.merge(
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
+      style: theme.textTheme.bodySmall?.copyWith(color: color),
+      child: Row(
+        children: [
+          Icon(Icons.repeat, size: 16, color: color),
+          const SizedBox(width: 6),
+          Flexible(child: PersonLink(pubkey, people: people)),
+          const Text('reposted'),
+        ],
       ),
-      child: CommaList(namesOf(pubkeys, nameOf), lead: 'Tagged: '),
     );
   }
 }
@@ -801,19 +736,25 @@ class ReplyAudienceView extends StatelessWidget {
   }
 }
 
-class PersonName extends StatelessWidget {
-  const PersonName(this.name, {super.key, this.bold = false});
+/// A remark in small letters.
+class Explanation extends StatelessWidget {
+  const Explanation(this.text, {super.key});
 
-  final String name;
-  final bool bold;
+  final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
-    name,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: bold ? const TextStyle(fontWeight: FontWeight.w600) : null,
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        text,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
 }
 
 class ErrorNotice extends StatelessWidget {
@@ -829,23 +770,4 @@ class ErrorNotice extends StatelessWidget {
       style: TextStyle(color: Theme.of(context).colorScheme.error),
     ),
   );
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(text, style: TextStyle(color: scheme.onSecondaryContainer)),
-    );
-  }
 }

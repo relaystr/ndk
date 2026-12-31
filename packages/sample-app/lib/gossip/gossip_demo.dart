@@ -3,7 +3,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip10/reply.dart';
 import 'package:ndk/shared/nips/nip18/repost.dart';
@@ -12,15 +11,6 @@ import 'package:ndk/shared/nips/nip25/reactions.dart';
 import '../network/network_settings.dart';
 import 'reply_audience.dart';
 import 'reposted.dart';
-
-/// How the relays of a request are chosen.
-enum GossipDemoRouting {
-  /// by the gossip routing of the app
-  gossip,
-
-  /// without gossip, to compare with
-  bootstrapOnly,
-}
 
 /// What is read.
 enum GossipDemoRead { follows, posts, mentions }
@@ -86,10 +76,10 @@ class GossipReadResult {
   }
 }
 
-/// What was shown before the replies to one of its posts.
+/// What was shown before one of its posts was opened.
 typedef _EarlierList = ({
-  GossipReadResult result,
-  UserRelayList? relayList,
+  GossipReadResult? result,
+  Nip01Event? target,
   GossipDemoFilter filter,
   int id,
 });
@@ -131,7 +121,6 @@ class GossipDemo extends ChangeNotifier {
 
   late final StreamSubscription<Account?> _accountChanges;
   String? _pubkey;
-  GossipDemoRouting _routing = GossipDemoRouting.gossip;
   GossipDemoFilter _filter = GossipDemoFilter.all;
   final List<_EarlierList> _earlier = [];
   int _listId = 0;
@@ -154,7 +143,6 @@ class GossipDemo extends ChangeNotifier {
   CacheManager get _cache => _ndk.config.cache;
   List<String> get bootstrapRelays => _ndk.config.bootstrapRelays;
   Account? get account => _ndk.accounts.getLoggedAccount();
-  GossipDemoRouting get routing => _routing;
 
   /// Tells the lists that [goBack] moves between apart.
   int get listId => _listId;
@@ -162,16 +150,20 @@ class GossipDemo extends ChangeNotifier {
   /// How many lists [goBack] can return to.
   int get earlierLists => _earlier.length;
 
-  /// Shows the list again from which [readReplies] was called.
+  /// Shows the list again from which [openPost] was called.
   void goBack() {
     if (_earlier.isEmpty) return;
     final earlier = _earlier.removeLast();
     result = earlier.result;
-    relayList = earlier.relayList;
     _filter = earlier.filter;
     _listId = earlier.id;
     _completeShownPosts();
-    _notify();
+    if (earlier.target case final target?) {
+      choose(target);
+    } else {
+      target = null;
+      discardPlan();
+    }
   }
 
   GossipDemoFilter get filter => _filter;
@@ -202,10 +194,7 @@ class GossipDemo extends ChangeNotifier {
   /// the latest request
   GossipReadResult? result;
 
-  /// the relays declared by the person last read for
-  UserRelayList? relayList;
-
-  /// the event to reply or react to
+  /// the post that is open, which can be replied and reacted to
   Nip01Event? target;
 
   /// Where the event would go, or went. See [isPreview].
@@ -219,6 +208,9 @@ class GossipDemo extends ChangeNotifier {
   int _draft = 0;
 
   bool get canPublish => account?.signer.canSign() ?? false;
+
+  /// The profile of [pubkey], null until it is known.
+  Metadata? profileOf(String pubkey) => _profiles[pubkey];
 
   /// The profile name of [pubkey], or its shortened npub until that is known.
   String nameOf(String pubkey) {
@@ -414,12 +406,6 @@ class GossipDemo extends ChangeNotifier {
     );
   }
 
-  set routing(GossipDemoRouting value) {
-    if (value == _routing) return;
-    _routing = value;
-    _reset();
-  }
-
   void _accountChanged(Account? account) {
     if (account?.pubkey == _pubkey) return;
     _pubkey = account?.pubkey;
@@ -428,7 +414,7 @@ class GossipDemo extends ChangeNotifier {
 
   void _reset() {
     result = null;
-    relayList = null;
+    target = null;
     _earlier.clear();
     discardPlan();
   }
@@ -436,16 +422,13 @@ class GossipDemo extends ChangeNotifier {
   /// Runs one of the reads for [pubkey].
   Future<void> read(GossipDemoRead what, String pubkey) async {
     _earlier.clear();
+    target = null;
     final run = _begin(switch (what) {
       GossipDemoRead.follows => 'Latest posts of the people you follow',
       GossipDemoRead.posts => 'Your posts',
       GossipDemoRead.mentions => 'Posts that mention you',
     });
     await _run(run, () async {
-      final list = await _ndk.userRelayLists.getSingleUserRelayList(pubkey);
-      if (!_isCurrent(run)) return Filter();
-      relayList = list;
-      _wantProfiles([pubkey]);
       if (what != GossipDemoRead.follows) {
         return Filter(
           kinds: what == GossipDemoRead.posts
@@ -463,25 +446,24 @@ class GossipDemo extends ChangeNotifier {
     });
   }
 
-  /// Looks for replies to [note] in the inboxes of its author.
+  /// Opens [post] and looks for replies to it in the inboxes of its author.
   ///
   /// Shows all of them. [goBack] returns to what is shown now.
-  Future<void> readReplies(Nip01Event note) {
-    if (result case final shown?) {
-      _earlier.add((
-        result: shown,
-        relayList: relayList,
-        filter: _filter,
-        id: _listId,
-      ));
-      _listId = ++_lastListId;
-    }
+  Future<void> openPost(Nip01Event post) {
+    _earlier.add((
+      result: result,
+      target: target,
+      filter: _filter,
+      id: _listId,
+    ));
+    _listId = ++_lastListId;
     _filter = GossipDemoFilter.all;
+    choose(post);
     return _run(
-      _begin('Replies to a post'),
+      _begin('Replies'),
       () async => Filter(
         kinds: const [Nip01Event.kTextNodeKind],
-        eTags: [note.id],
+        eTags: [post.id],
         limit: 50,
       ),
     );
@@ -489,7 +471,6 @@ class GossipDemo extends ChangeNotifier {
 
   GossipReadResult _begin(String title) {
     final run = result = GossipReadResult(title);
-    relayList = null;
     _requestedProfiles.removeWhere((pubkey) => !_profiles.containsKey(pubkey));
     _originals.removeWhere((repostId, original) {
       final isMissing = original == null;
@@ -510,9 +491,6 @@ class GossipDemo extends ChangeNotifier {
     GossipReadResult run,
     Future<Filter> Function() filter,
   ) async {
-    final routing = _routing == GossipDemoRouting.bootstrapOnly
-        ? SimpleRoutingPolicy(defaultRelays: bootstrapRelays)
-        : _gossip.requestRouting;
     final clock = Stopwatch()..start();
     StreamSubscription<Map<String, RelayRequestOutcome>>? outcomes;
     try {
@@ -523,7 +501,7 @@ class GossipDemo extends ChangeNotifier {
         filter: asked,
         cacheRead: false,
         timeout: timeout,
-        routingPolicy: _ObservedRouting(routing, (plan) {
+        routingPolicy: _ObservedRouting(_gossip.requestRouting, (plan) {
           run._add(plan);
           _wantProfiles(run.people);
           _changed(run);
@@ -564,23 +542,6 @@ class GossipDemo extends ChangeNotifier {
     _wantProfiles(audienceOf(event).people);
     unawaited(_findRootAuthor(event));
     discardPlan();
-  }
-
-  /// Finds the event a `note1…` or `nevent1…` refers to and chooses it.
-  Future<bool> chooseReference(String reference) async {
-    final parsed = parseEventReference(reference);
-    if (parsed == null) return false;
-    final (id, hints) = parsed;
-    final events = await _ndk.requests
-        .query(
-          filter: Filter(ids: [id]),
-          hintedRelays: [...hints, ...bootstrapRelays],
-          timeout: timeout,
-        )
-        .future;
-    if (_disposed || events.isEmpty) return false;
-    choose(events.first);
-    return true;
   }
 
   /// Forgets the relays shown, after what is published was changed.
@@ -721,31 +682,4 @@ class _ObservedRouting extends RequestRoutingPolicy {
         if (output is PlanProduced) _onPlan(output.plan);
         return output;
       });
-}
-
-final _hexId = RegExp(r'^[0-9a-f]{64}$');
-
-String _withoutScheme(String text) {
-  final trimmed = text.trim();
-  return trimmed.startsWith('nostr:') ? trimmed.substring(6) : trimmed;
-}
-
-/// The event id and relay hints in a note, nevent or hex string.
-(String id, List<String> relays)? parseEventReference(String text) {
-  final value = _withoutScheme(text);
-  try {
-    final (id, relays) = switch (value) {
-      _ when value.startsWith('nevent1') => switch (Nip19.decodeNevent(value)) {
-        final nevent => (nevent.eventId, nevent.relays ?? const <String>[]),
-      },
-      _ when value.startsWith('note1') => (
-        Nip19.decode(value),
-        const <String>[],
-      ),
-      _ => (value.toLowerCase(), const <String>[]),
-    };
-    return _hexId.hasMatch(id) ? (id, relays) : null;
-  } catch (_) {
-    return null;
-  }
 }

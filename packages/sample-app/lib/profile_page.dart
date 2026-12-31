@@ -8,12 +8,14 @@ class ProfilePage extends StatefulWidget {
   final NdkFlutter ndkFlutter;
   final String? Function() getLoggedPubkey;
   final String? initialPubkey;
+  final bool showLogoutButton;
 
   const ProfilePage({
     super.key,
     required this.ndkFlutter,
     required this.getLoggedPubkey,
     this.initialPubkey,
+    this.showLogoutButton = true,
   });
 
   @override
@@ -125,6 +127,7 @@ class _ProfilePageState extends State<ProfilePage> {
             key: ValueKey(profilePubkey),
             ndkFlutter: widget.ndkFlutter,
             pubkey: profilePubkey,
+            showLogoutButton: widget.showLogoutButton,
             onLogout: () {
               setState(() {});
             },
