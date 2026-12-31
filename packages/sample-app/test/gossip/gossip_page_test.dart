@@ -192,6 +192,7 @@ void main() {
 
       await tap(find.widgetWithText(FilledButton, 'Publish'));
       await until(find.text('Publish this?'));
+      expect(network.bobsInbox.receivedEvents, isEmpty);
       await tester.tap(find.widgetWithText(FilledButton, 'Publish').last);
       await tester.pump();
       await until(find.text('Every relay is accounted for.'));

@@ -156,6 +156,11 @@ class _GossipViewState extends State<_GossipView>
     setState(() {
       _isLoadingReference = false;
       _referenceError = found ? null : 'No event found for this reference';
+      if (found &&
+          _action == GossipDemoAction.reply &&
+          _demo.target?.kind != Nip01Event.kTextNodeKind) {
+        _action = GossipDemoAction.reaction;
+      }
     });
   }
 
@@ -166,8 +171,9 @@ class _GossipViewState extends State<_GossipView>
   }
 
   Future<void> _publish() async {
+    final shown = _demo.delivery;
     final relays = [
-      for (final target in _demo.delivery?.targets ?? const [])
+      for (final target in shown?.targets ?? const [])
         shortRelay(target.target.relayUrl),
     ];
     final confirmed = await showDialog<bool>(
@@ -200,7 +206,14 @@ class _GossipViewState extends State<_GossipView>
         ],
       ),
     );
-    if (confirmed ?? false) await _demo.publish(_action, _text.text.trim());
+    final isStill =
+        mounted &&
+        identical(_demo.delivery, shown) &&
+        _demo.isPreview &&
+        !_demo.isPublishing;
+    if ((confirmed ?? false) && isStill) {
+      await _demo.publish(_action, _text.text.trim());
+    }
   }
 
   @override
@@ -409,6 +422,7 @@ class _GossipViewState extends State<_GossipView>
         _text.text.trim().isNotEmpty &&
         (!_needsTarget || target != null) &&
         !_isPlanning &&
+        !_isLoadingReference &&
         !_demo.isPublishing;
     if (_demo.account == null) {
       return _loginPrompt(
@@ -435,10 +449,12 @@ class _GossipViewState extends State<_GossipView>
           ),
         ],
         selected: {_action},
-        onSelectionChanged: (selected) {
-          setState(() => _action = selected.single);
-          _demo.discardPlan();
-        },
+        onSelectionChanged: _demo.isPublishing
+            ? null
+            : (selected) {
+                setState(() => _action = selected.single);
+                _demo.discardPlan();
+              },
       ),
       _explanation(switch (_action) {
         GossipDemoAction.reply =>
@@ -477,7 +493,9 @@ class _GossipViewState extends State<_GossipView>
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
                 tooltip: 'Find post',
-                onPressed: _isLoadingReference ? null : _loadReference,
+                onPressed: _isLoadingReference || _demo.isPublishing
+                    ? null
+                    : _loadReference,
                 icon: _isLoadingReference
                     ? const SizedBox.square(
                         dimension: 18,
@@ -486,6 +504,7 @@ class _GossipViewState extends State<_GossipView>
                     : const Icon(Icons.search),
               ),
             ),
+            enabled: !_demo.isPublishing,
             onSubmitted: (_) => _loadReference(),
           ),
         ],
@@ -499,6 +518,7 @@ class _GossipViewState extends State<_GossipView>
           labelText: _action == GossipDemoAction.reaction ? 'Reaction' : 'Text',
           border: const OutlineInputBorder(),
         ),
+        enabled: !_demo.isPublishing,
         onChanged: (_) => _demo.discardPlan(),
       ),
       const SizedBox(height: 12),

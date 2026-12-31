@@ -583,12 +583,12 @@ class GossipDemo extends ChangeNotifier {
     return true;
   }
 
-  /// Forgets the relays shown, after what is published was changed.
+  /// Forgets the relays shown, after what is published was changed. A publish
+  /// still running goes on, without showing its relays.
   void discardPlan() {
     _draft++;
     delivery = null;
     isPreview = true;
-    isPublishing = false;
     publishError = null;
     _notify();
   }
@@ -687,7 +687,7 @@ class GossipDemo extends ChangeNotifier {
       if (isCurrent()) publishError = '$error';
     } finally {
       await updates?.cancel();
-      if (isCurrent()) {
+      if (!_disposed) {
         isPublishing = false;
         notifyListeners();
       }
