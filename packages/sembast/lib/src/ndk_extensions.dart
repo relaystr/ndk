@@ -182,6 +182,7 @@ extension RelaySetExtension on RelaySet {
             (pubkey) => {'pubKey': pubkey.pubKey, 'coverage': pubkey.coverage},
           )
           .toList(),
+      if (createdAt != null) 'createdAt': createdAt,
     };
   }
 
@@ -217,6 +218,7 @@ extension RelaySetExtension on RelaySet {
       notCoveredPubkeys: notCoveredPubkeys,
       fallbackToBootstrapRelays:
           json['fallbackToBootstrapRelays'] as bool? ?? true,
+      createdAt: json['createdAt'] as int?,
     );
   }
 }

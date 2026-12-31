@@ -210,7 +210,7 @@
     },
     {
       "id": "8:9157414066321907593",
-      "lastPropertyId": "8:5396286107477679313",
+      "lastPropertyId": "10:4407872352560104718",
       "name": "DbRelaySet",
       "properties": [
         {
@@ -255,6 +255,16 @@
           "id": "8:5396286107477679313",
           "name": "fallbackToBootstrapRelays",
           "type": 1
+        },
+        {
+          "id": "9:3953049647977668950",
+          "name": "notCoveredPubkeysJson",
+          "type": 9
+        },
+        {
+          "id": "10:4407872352560104718",
+          "name": "createdAt",
+          "type": 6
         }
       ],
       "relations": []

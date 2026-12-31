@@ -841,6 +841,7 @@ class DriftCacheManager extends WalletsRepo implements CacheManager {
             notCoveredPubkeysJson: jsonEncode(
               _encodeNotCoveredPubkeys(relaySet.notCoveredPubkeys),
             ),
+            createdAt: Value(relaySet.createdAt),
           ),
         );
   }
@@ -931,6 +932,7 @@ class DriftCacheManager extends WalletsRepo implements CacheManager {
       relaysMap: relaysMap,
       notCoveredPubkeys: notCoveredPubkeys,
       fallbackToBootstrapRelays: row.fallbackToBootstrapRelays,
+      createdAt: row.createdAt,
     );
   }
 

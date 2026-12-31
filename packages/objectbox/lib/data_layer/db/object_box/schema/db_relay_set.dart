@@ -33,6 +33,13 @@ class DbRelaySet {
   @Property()
   bool fallbackToBootstrapRelays;
 
+  /// JSON encoded map of pubkey -> missing coverage
+  @Property()
+  String? notCoveredPubkeysJson;
+
+  @Property()
+  int? createdAt;
+
   DbRelaySet({
     required this.id,
     required this.name,
@@ -41,6 +48,8 @@ class DbRelaySet {
     required this.direction,
     required this.relaysMapJson,
     this.fallbackToBootstrapRelays = true,
+    this.notCoveredPubkeysJson,
+    this.createdAt,
   });
 
   /// Convert from NDK RelaySet to DbRelaySet
@@ -53,6 +62,11 @@ class DbRelaySet {
       direction: relaySet.direction.name,
       relaysMapJson: _encodeRelaysMap(relaySet.relaysMap),
       fallbackToBootstrapRelays: relaySet.fallbackToBootstrapRelays,
+      notCoveredPubkeysJson: json.encode({
+        for (final notCovered in relaySet.notCoveredPubkeys)
+          notCovered.pubKey: notCovered.coverage,
+      }),
+      createdAt: relaySet.createdAt,
     );
   }
 
@@ -65,6 +79,8 @@ class DbRelaySet {
       direction: _parseDirection(direction),
       relaysMap: _decodeRelaysMap(relaysMapJson),
       fallbackToBootstrapRelays: fallbackToBootstrapRelays,
+      notCoveredPubkeys: _decodeNotCovered(notCoveredPubkeysJson),
+      createdAt: createdAt,
     );
   }
 
@@ -98,6 +114,15 @@ class DbRelaySet {
     });
 
     return result;
+  }
+
+  static List<NotCoveredPubKey> _decodeNotCovered(String? jsonStr) {
+    if (jsonStr == null || jsonStr.isEmpty) return [];
+    final decoded = json.decode(jsonStr) as Map<String, dynamic>;
+    return [
+      for (final MapEntry(:key, :value) in decoded.entries)
+        NotCoveredPubKey(key, value as int),
+    ];
   }
 
   /// Parse direction string to RelayDirection enum
