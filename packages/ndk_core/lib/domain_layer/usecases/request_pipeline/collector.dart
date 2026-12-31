@@ -343,8 +343,6 @@ class Collector {
     return null;
   }
 
-  /// The obligation that [plan] makes up for. A follow-up that does not name it
-  /// belongs to the last one waiting for a follow-up.
   _PlanObligation? _followedUpBy(ExecutionPlan plan) {
     final followUpTo = plan.followUpTo;
     if (followUpTo != null) {

@@ -67,7 +67,6 @@ class PipelineCoordinator implements RequestCoordinator {
     }
   }
 
-  /// Remembers that [requestId] was cancelled for as long as [work] runs.
   Future<void> _track(String requestId, Future<void> Function() work) async {
     _workInFlight.update(requestId, (count) => count + 1, ifAbsent: () => 1);
     try {
@@ -367,7 +366,6 @@ class PipelineCoordinator implements RequestCoordinator {
       final accepted = await _authenticate(target);
       if (_cancelledRequests.contains(plan.requestId)) return;
       if (!accepted) {
-        // A connection that was replaced meanwhile replays the request.
         if (auth.isCurrentGeneration(target, generation)) {
           _emitResult(
             requestId: plan.requestId,
@@ -384,12 +382,9 @@ class PipelineCoordinator implements RequestCoordinator {
       }
     }
 
-    // A connection just bound sends first: some relays only issue the AUTH
-    // challenge after seeing a REQ, and their refusal ends up here again.
     final failure = await pool.sendReq(retry);
     if (_cancelledRequests.contains(plan.requestId)) return;
     if (failure != null) {
-      // A connection that dropped meanwhile replays the request.
       if (retry.sent || pool.isReconnecting(target)) return;
       _emitResult(
         requestId: plan.requestId,
@@ -404,16 +399,8 @@ class PipelineCoordinator implements RequestCoordinator {
     }
   }
 
-  /// The signer may be a person or a remote device, so its answer does not count
-  /// towards the timeout of the request.
-  Future<bool> _authenticate(RelayConnectionKey key) async {
-    sinks.timeout?.pauseTimeout();
-    try {
-      return await auth.authenticateConnection(key);
-    } finally {
-      sinks.timeout?.resumeTimeout();
-    }
-  }
+  Future<bool> _authenticate(RelayConnectionKey key) =>
+      auth.authenticateConnection(key, pausing: sinks.timeout);
 
   void _emit(
     PipelineRelayRequest binding,

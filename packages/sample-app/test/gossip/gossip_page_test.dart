@@ -257,8 +257,10 @@ void main() {
       expect(network.bobsInbox.receivedEvents, isEmpty);
 
       Future<void> publish() async {
+        final received = network.bobsInbox.receivedEvents.length;
         await tap(find.widgetWithText(FilledButton, 'Publish'));
         await until(find.text('Publish this?'));
+        expect(network.bobsInbox.receivedEvents, hasLength(received));
         await tester.tap(find.widgetWithText(FilledButton, 'Publish').last);
         await tester.pump();
         await until(find.text('Every relay is accounted for.'));

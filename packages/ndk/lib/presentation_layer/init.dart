@@ -306,7 +306,7 @@ class Initialization {
       eventDeliveryStore: _ndkConfig.cache,
       broadcastSender: broadcastSender,
       accounts: accounts,
-      isRelayPermitted: _isRelayPermitted,
+      isRelayPermitted: _isRetryPermitted,
     );
     broadcast = Broadcast(
       broadcastSender: broadcastSender,
@@ -531,6 +531,15 @@ class Initialization {
   bool _isRelayPermitted(String relayUrl) =>
       !_globalState.blockedRelays.contains(relayUrl) &&
       !_ignoredRelays.contains(relayUrl);
+
+  bool _isRetryPermitted(String relayUrl) =>
+      _isRelayPermitted(relayUrl) &&
+      switch (_ndkConfig.broadcastRoutingPolicy) {
+        GossipBroadcastRoutingPolicy(:final context) => context.isAllowed(
+          relayUrl,
+        ),
+        _ => true,
+      };
 
   void _attachGossip() {
     final contexts = {

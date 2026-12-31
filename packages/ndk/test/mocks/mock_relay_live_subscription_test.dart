@@ -24,10 +24,10 @@ void main() {
       await mockRelay.stopServer();
     });
 
-    Future<void> waitForSubscriptionRegistration() async {
+    Future<void> waitForSubscriptionRegistration(String requestId) async {
       final deadline = DateTime.now().add(const Duration(seconds: 2));
       while (DateTime.now().isBefore(deadline)) {
-        if (mockRelay.activeSubscriptionCount > 0) {
+        if (mockRelay.hasActiveSubscription(requestId)) {
           return;
         }
         await Future.delayed(const Duration(milliseconds: 25));
@@ -70,7 +70,7 @@ void main() {
         }
       });
 
-      await waitForSubscriptionRegistration();
+      await waitForSubscriptionRegistration(subscription.requestId);
 
       final event = Nip01Event(
         pubKey: keyPair.publicKey,
@@ -139,7 +139,7 @@ void main() {
           }
         });
 
-        await waitForSubscriptionRegistration();
+        await waitForSubscriptionRegistration(subscription.requestId);
 
         final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
         final currentEvent = Nip01Event(
@@ -238,7 +238,7 @@ void main() {
         }
       });
 
-      await waitForSubscriptionRegistration();
+      await waitForSubscriptionRegistration(subscription.requestId);
 
       // Backdate the last connect attempt so the reconnect-on-close path is
       // not suppressed by the FAIL_RELAY_CONNECT_TRY_AFTER_SECONDS throttle.
@@ -254,7 +254,7 @@ void main() {
       await mockRelay.closeClientSockets();
 
       // NDK A must reconnect and re-send its in-flight REQ on its own.
-      await waitForSubscriptionRegistration();
+      await waitForSubscriptionRegistration(subscription.requestId);
 
       final event = Nip01Event(
         pubKey: keyPair.publicKey,

@@ -783,7 +783,7 @@ class ReplyAudienceView extends StatelessWidget {
               inboxes.map(shortRelay),
               lead: '$name · $role · ',
               trail: inboxes.length > NetworkSettings.maxInboxes
-                  ? ' (${NetworkSettings.maxInboxes} of these are used)'
+                  ? ' (up to ${NetworkSettings.maxInboxes} may be used)'
                   : '',
             ),
       isProblem: hasNone,

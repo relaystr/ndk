@@ -72,6 +72,7 @@ class RequestPipeline {
 
     RequestCoordinator? coordinator;
     Future<void> commandChain = Future.value();
+    Future<void> teardownInFlight = Future.value();
 
     void deliver(DeliverableEvent e) {
       if (terminated) return;
@@ -123,6 +124,7 @@ class RequestPipeline {
       final c = coordinator;
       if (c != null) {
         runCommand(() async {
+          await teardownInFlight;
           await c.teardown(request.requestId, reason: terminal.kind.name);
           c.dispose();
         });
@@ -188,10 +190,8 @@ class RequestPipeline {
             });
           } else if (directive is TeardownDirective) {
             tornDown = true;
-            unawaited(
-              runNow(
-                () => c.teardown(directive.requestId, reason: directive.reason),
-              ),
+            teardownInFlight = runNow(
+              () => c.teardown(directive.requestId, reason: directive.reason),
             );
           }
           return;
@@ -321,10 +321,15 @@ class RequestPipeline {
         final reason = terminated ? 'cancel_after_terminal' : 'user_cancel';
         tornDown = true;
         if (!terminated) collector.cancel();
-        await runNow(
-          () async =>
-              await coordinator?.teardown(request.requestId, reason: reason),
-        );
+        try {
+          await coordinator?.teardown(request.requestId, reason: reason);
+        } catch (e, st) {
+          trace.add('pipeline', 'CommandError', {
+            'error': e.toString(),
+            'stack': st.toString(),
+          });
+          rethrow;
+        }
       },
       pushCoordinatorResult: (result) {
         if (terminated) return;

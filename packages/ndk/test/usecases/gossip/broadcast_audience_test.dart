@@ -212,6 +212,16 @@ void main() {
     expect((await named((_) => null))?.recipients, isEmpty);
     expect((await named((_) => throw StateError('broken')))?.recipients, []);
     expect(await named((_) => [carol], _event(4, const [])), isNull);
+
+    Iterable<String> failsLate(Nip01Event _) sync* {
+      yield carol;
+      throw StateError('broken');
+    }
+
+    final note = _event(1, [
+      ['p', bob],
+    ]);
+    expect((await named(failsLate, note))?.recipients, [bob]);
   });
 
   test('malformed tags are ignored', () async {

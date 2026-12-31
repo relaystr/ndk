@@ -95,6 +95,7 @@ void main() {
     }
     health = pool.relayHealth[_url]!;
     expect(health.successes + health.failures, lessThanOrEqualTo(17));
+    expect((health.successes, health.failures), (5, 5));
 
     await pool.closeConnection(_key);
     expect(pool.relayHealth[_url]?.isConnected, isFalse);
@@ -111,6 +112,8 @@ void main() {
 
     expect(await Future.wait(waiting), everyElement('Bad state: refused'));
     expect(factory.transports, hasLength(1));
+    final health = pool.relayHealth[_url];
+    expect((health?.successes, health?.failures), (0, 1));
 
     expect(
       await pool.tryConnect(

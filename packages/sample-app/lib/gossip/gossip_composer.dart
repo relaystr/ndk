@@ -42,8 +42,9 @@ class _GossipComposerState extends State<GossipComposer> {
 
   Future<void> _publish() async {
     final content = _content;
+    final shown = _demo.delivery;
     final relays = [
-      for (final target in _demo.delivery?.targets ?? const [])
+      for (final target in shown?.targets ?? const [])
         shortRelay(target.target.relayUrl),
     ];
     final confirmed = await showDialog<bool>(
@@ -76,7 +77,12 @@ class _GossipComposerState extends State<GossipComposer> {
         ],
       ),
     );
-    if (!mounted || !(confirmed ?? false)) return;
+    final isStill =
+        mounted &&
+        identical(_demo.delivery, shown) &&
+        _demo.isPreview &&
+        !_demo.isPublishing;
+    if (!(confirmed ?? false) || !isStill) return;
     await _demo.publish(_action, content);
     if (_demo.publishError == null) widget.onPublished(content);
   }
@@ -125,6 +131,7 @@ class _GossipComposerState extends State<GossipComposer> {
           labelText: isReaction ? 'Reaction' : 'Text',
           border: const OutlineInputBorder(),
         ),
+        enabled: !_demo.isPublishing,
         onChanged: (_) => _demo.discardPlan(),
       ),
       const SizedBox(height: 12),

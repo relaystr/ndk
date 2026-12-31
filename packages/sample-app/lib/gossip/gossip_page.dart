@@ -307,7 +307,7 @@ class _GossipViewState extends State<_GossipView> {
           (GossipDemoAction.reaction, Icons.add_reaction_outlined, 'React'),
         ])
           TextButton.icon(
-            onPressed: () => _respond(action),
+            onPressed: _demo.isPublishing ? null : () => _respond(action),
             icon: Icon(icon),
             label: Text(label),
           ),

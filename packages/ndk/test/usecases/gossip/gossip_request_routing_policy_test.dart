@@ -213,6 +213,26 @@ void main() {
     expect(plan.subrequests.last.filters.single.authors, hasLength(6));
   });
 
+  test('a relay already picked is used again beyond the limit', () async {
+    final context = MemoryGossip(
+      lists: [
+        _writes(alice, [_a]),
+        relayList(carol, [
+          ['r', _a, 'read'],
+        ]),
+      ],
+    );
+    final plan = await request(
+      context,
+      descriptor([
+        Filter(authors: [alice]),
+        Filter(pTags: [carol]),
+      ]),
+      maxRelays: 1,
+    ).plan();
+    expect(targets(plan).keys, [_a]);
+  });
+
   test('a lookup that hangs costs at most half of the timeout', () async {
     final elapsed = Stopwatch()..start();
     final plan = await request(

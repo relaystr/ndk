@@ -261,10 +261,14 @@ class _BroadcastRouting {
     _planned.addAll(replacements.keys);
     return BroadcastPlanProduced(
       _planOf(input.broadcast, {
-        for (final MapEntry(key: url, value: pubkeys) in replacements.entries)
+        for (final url in replacements.keys)
           url: [
-            for (final pubkey in pubkeys)
-              BroadcastTargetReason(BroadcastTargetRole.inbox, pubkey: pubkey),
+            for (final MapEntry(key: pubkey, value: urls) in _inboxes.entries)
+              if (urls.contains(url))
+                BroadcastTargetReason(
+                  BroadcastTargetRole.inbox,
+                  pubkey: pubkey,
+                ),
           ],
       }, suffix: 'followup'),
     );

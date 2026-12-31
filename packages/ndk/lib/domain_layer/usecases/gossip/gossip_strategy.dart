@@ -25,8 +25,11 @@ class ReadDemand {
   /// from how many relays to read each of the [pubkeys]
   final int coverage;
 
-  /// how many relays may be used
+  /// how many relays may be used, besides the [usedRelays]
   final int maxRelays;
+
+  /// relays the request uses already, by normalized url
+  final Set<String> usedRelays;
 
   /// whether a relay, given its normalized url, may be used for a pubkey
   final bool Function(String pubkey, String relayUrl) accepts;
@@ -46,6 +49,7 @@ class ReadDemand {
     required this.accepts,
     required this.ended,
     this.failedRelay,
+    this.usedRelays = const {},
   });
 }
 
@@ -198,9 +202,20 @@ class PrecomputedStrategy extends GossipStrategy {
       }
       final key = (demand.direction, pubkey);
       final previous = demand.failedRelay == null ? null : _picks[key];
+      final candidates = known.declaredUrls
+          .where((url) => demand.accepts(pubkey, url))
+          .toSet();
+      final isCut =
+          relays != null &&
+          relays.length < demand.coverage &&
+          relays.length < candidates.length;
       final pick = _Pick(
         {...?previous?.relays, ...?relays}..remove(demand.failedRelay),
-        coverage: previous == null ? demand.coverage : previous.coverage,
+        coverage: isCut
+            ? relays.length
+            : previous == null
+            ? demand.coverage
+            : previous.coverage,
         at: DateTime.now(),
         isFromOutdatedList: _isOutdated(context, known),
       );
@@ -267,6 +282,7 @@ class PrecomputedStrategy extends GossipStrategy {
         maxRelays: demand.maxRelays,
         accepts: (_, _) => true,
         ended: demand.ended,
+        usedRelays: demand.usedRelays,
       ),
       current,
       cover,
@@ -482,4 +498,5 @@ RelayCover _cover(
   coverage: demand.coverage,
   health: context.relayHealth,
   maxRelays: demand.maxRelays,
+  free: demand.usedRelays,
 );

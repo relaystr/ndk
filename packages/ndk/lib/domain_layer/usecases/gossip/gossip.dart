@@ -57,9 +57,10 @@ class Gossip {
 
   /// Creates the routing for one `Ndk`.
   ///
-  /// [discoveryRelays] are asked for relay lists. They are not published to,
-  /// except for the relay lists of the user. Without any, only cached lists are
-  /// used. \
+  /// [discoveryRelays] are asked for relay lists. Being one only makes a relay a
+  /// destination of the relay lists of the user. It still receives other events
+  /// when it is also a bootstrap relay, or an outbox or inbox somebody declared.
+  /// Without any, only cached lists are used. \
   /// [strategy] picks the relays to read from, unless a request brings another
   /// policy such as [precomputed]. \
   /// [configuredRelays] maps public keys to relays that replace the ones the

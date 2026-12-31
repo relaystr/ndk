@@ -172,6 +172,29 @@ void main() {
       expect(await pick(strategy, network(refused: {_a})), [_b]);
     });
 
+    test('a pick the limit cut short is made anew', () async {
+      const d = 'wss://d.test';
+      final context = MemoryGossip(
+        lists: [
+          _writes(alice, [_a, _b]),
+          _writes(bob, [_c, d]),
+        ],
+      );
+      final strategy = PrecomputedStrategy();
+      final limited = await strategy.assign(
+        context,
+        _demand({alice, bob}, coverage: 2, maxRelays: 3),
+      );
+      expect(limited.assignments, hasLength(3));
+      expect(
+        (await strategy.assign(
+          context,
+          _demand({bob}, coverage: 2),
+        )).assignments.keys,
+        unorderedEquals([_c, d]),
+      );
+    });
+
     test('a replacement stays in place of the relay that failed', () async {
       final context = network();
       final strategy = PrecomputedStrategy();
@@ -432,6 +455,27 @@ void main() {
       expect(directory.lookups, 0);
       await next.assign(after, _demand({alice}, coverage: 2));
       expect(directory.lookups, 1);
+    });
+
+    test('that the limit cut short are made anew after a restart', () async {
+      const d = 'wss://d.test';
+      final lists = {
+        alice: [_a, _b],
+        bob: [_c, d],
+      };
+      await PrecomputedStrategy().assign(
+        restarted(_CurrentDirectory(lists)),
+        _demand({alice, bob}, coverage: 2, maxRelays: 3),
+      );
+      await pumpEventQueue();
+
+      final directory = _CurrentDirectory(lists);
+      final cover = await PrecomputedStrategy().assign(
+        restarted(directory),
+        _demand({alice, bob}, coverage: 2),
+      );
+      expect(directory.lookups, 1);
+      expect(cover.assignments.keys, unorderedEquals([_a, _b, _c, d]));
     });
 
     test('give way to refused relays and to configured ones', () async {

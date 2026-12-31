@@ -90,9 +90,10 @@ final ndk = Ndk(
 );
 ```
 
-`discoveryRelays` are asked for relay lists (NIP-65). The only events published to
-them are the relay lists of your user. `bootstrapRelays` are used when nobody
-declared a relay.
+`discoveryRelays` are asked for relay lists (NIP-65). Being a discovery relay only
+adds it as a destination for the relay lists of your user. It still receives other
+events when it is also a bootstrap relay, or an outbox or inbox somebody declared.
+`bootstrapRelays` are used when nobody declared a relay.
 
 !!!warning
 A routing policy has no effect unless its pipeline is on: `useRequestPipeline` for
@@ -228,9 +229,11 @@ Returning `null` leaves the decision to NDK.
 ### Privacy
 
 Gossip connects to relays that other people chose, and those learn your IP
-address. Use `isAllowed` to restrict which relays are contacted. It does not
-reveal your identity to them: that is up to the
-[authentication](/concepts/nip42-auth.md) settings.
+address. Use `isAllowed` to restrict which relays are contacted. Whether they learn
+which account you authenticate as is up to the
+[authentication](/concepts/nip42-auth.md) settings. Publishing an event shows its
+author to the relay anyway, so it can tie your IP address to that public key even
+without authentication.
 
 Anybody can put `ws://127.0.0.1` or an address of your home network in their relay
 list. Gossip ignores such local addresses, unless they are among your

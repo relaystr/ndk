@@ -161,8 +161,6 @@ class Broadcast {
     );
   }
 
-  /// [response], completing after its results are persisted. When it completes
-  /// before every relay is accounted for, the rest is persisted later.
   NdkBroadcastResponse _followRouted(
     NdkBroadcastResponse response,
     PendingBroadcastDelivery pendingDelivery, {

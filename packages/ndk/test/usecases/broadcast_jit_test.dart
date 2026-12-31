@@ -357,7 +357,10 @@ void main() async {
         nip65s: {
           key1: Nip65(
             pubKey: key1.publicKey,
-            relays: {relay1.url: ReadWriteMarker.readWrite},
+            relays: {
+              relay1.url: ReadWriteMarker.readWrite,
+              relay3.url: ReadWriteMarker.readWrite,
+            },
             createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
           ),
         },
@@ -378,40 +381,13 @@ void main() async {
 
       ndk = createTestNdk(config);
 
-      // own
-      await cache.saveUserRelayList(
-        UserRelayList.fromNip65(
-          Nip65(
-            pubKey: key1.publicKey,
-            relays: {relay1.url: ReadWriteMarker.readWrite},
-            createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-          ),
-        ),
-      );
-
-      // other
-      await cache.saveUserRelayList(
-        UserRelayList.fromNip65(
-          Nip65(
-            pubKey: keyOther.publicKey,
-            relays: {relay2.url: ReadWriteMarker.readWrite},
-            createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-          ),
-        ),
-      );
-
-      await cache.saveUserRelayList(
-        UserRelayList.fromNip65(
-          Nip65(
-            pubKey: key1.publicKey,
-            relays: {
-              relay1.url: ReadWriteMarker.readWrite,
-              relay3.url: ReadWriteMarker.readWrite, // Add new relay
-            },
-            createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-          ),
-        ),
-      );
+      await cacheRelayList(cache, keyOther.publicKey, {
+        relay2.url: ReadWriteMarker.readWrite,
+      });
+      await cacheRelayList(cache, key1.publicKey, {
+        relay1.url: ReadWriteMarker.readWrite,
+        relay3.url: ReadWriteMarker.readWrite,
+      });
 
       await ndk.relays.seedRelaysConnected;
     });

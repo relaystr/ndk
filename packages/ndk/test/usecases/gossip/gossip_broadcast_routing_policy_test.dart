@@ -394,6 +394,24 @@ void main() {
       expect(third, isA<BroadcastPlanNotProduced>());
     });
 
+    test('a replacement names everyone whose inbox it is', () async {
+      final shared = MemoryGossip(
+        lists: [
+          _writes(alice, ['wss://a.test']),
+          _reads(bob, ['wss://1.test', 'wss://2.test']),
+          _reads(carol, ['wss://3.test', 'wss://2.test']),
+        ],
+      );
+      final [replaced] = await fail(
+        policyOn(shared, maxInboxRelays: 1),
+        _noteTo([bob, carol]),
+        ['wss://1.test'],
+      );
+      expect(reasonsIn((replaced as BroadcastPlanProduced).plan), {
+        'wss://2.test': {_inbox(bob), _inbox(carol)},
+      });
+    });
+
     test('relays tried before are left alone', () async {
       final [answer] = await fail(
         policyOn(context, maxInboxRelays: 1),

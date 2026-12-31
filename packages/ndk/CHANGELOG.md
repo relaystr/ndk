@@ -1,3 +1,8 @@
+## Unreleased
+
+ - **FEAT**(gossip): optional outbox model routing for requests and broadcasts, with `Gossip` and its `requestRouting` and `broadcastRouting` policies.
+ - **FEAT**(requests): experimental `routingPolicy` parameter on `Requests.query`, `Requests.subscription` and `Requests.requestNostrEvent`, which chooses the relays of that request instead of `NdkConfig.requestRoutingPolicy`. Only used with the request pipeline.
+
 ## 0.11.0-dev.3
 
 > Note: This release has breaking changes.

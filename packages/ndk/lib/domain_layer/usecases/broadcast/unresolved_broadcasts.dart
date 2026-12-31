@@ -16,22 +16,31 @@ class UnresolvedBroadcast {
   /// events that help to find the recipients
   final List<Nip01Event> relatedEvents;
 
+  /// whether the delivery of [event] is persisted, so that it is given up once
+  /// that record is gone. Without one, finding an inbox persists it.
+  final bool isTracked;
+
   /// Creates an entry.
   const UnresolvedBroadcast({
     required this.event,
     required this.recipients,
     this.auth,
     this.relatedEvents = const [],
+    this.isTracked = true,
   });
 
-  /// The same broadcast with only [recipients] left.
-  UnresolvedBroadcast withRecipients(Set<String> recipients) =>
-      UnresolvedBroadcast(
-        event: event,
-        recipients: recipients,
-        auth: auth,
-        relatedEvents: relatedEvents,
-      );
+  /// The same broadcast with only [recipients] left, tracked once [isTracked]
+  /// or before.
+  UnresolvedBroadcast withRecipients(
+    Set<String> recipients, {
+    bool isTracked = false,
+  }) => UnresolvedBroadcast(
+    event: event,
+    recipients: recipients,
+    auth: auth,
+    relatedEvents: relatedEvents,
+    isTracked: this.isTracked || isTracked,
+  );
 }
 
 /// Remembers for a while which broadcasts to look for more inboxes for.
