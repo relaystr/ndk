@@ -57,7 +57,7 @@ CoordinatorResult _result(
 
 /// Policy that awaits routing data asynchronously and answers a collector
 /// replan with a concrete follow-up plan.
-class _FollowUpPolicy extends RoutingPolicy {
+class _FollowUpPolicy extends RequestRoutingPolicy {
   @override
   Stream<PlanningOutput> route(Stream<PlanningInput> inputs) async* {
     await for (final input in inputs) {
@@ -103,6 +103,33 @@ class _RecordingCoordinator implements RequestCoordinator {
   @override
   void dispose() {
     disposeCount++;
+  }
+}
+
+class _SlowTeardownCoordinator extends _RecordingCoordinator {
+  final events = <String>[];
+  final released = Completer<void>();
+  final bool failsToCancel;
+
+  _SlowTeardownCoordinator(super.sinks, {this.failsToCancel = false});
+
+  @override
+  Future<void> execute(ExecutionPlan plan) async {
+    if (!failsToCancel) await super.execute(plan);
+  }
+
+  @override
+  Future<void> teardown(String requestId, {String? reason}) async {
+    if (failsToCancel && reason == 'user_cancel') throw StateError('stuck');
+    events.add('teardown');
+    if (events.length == 1) await released.future;
+    events.add('torn down');
+  }
+
+  @override
+  void dispose() {
+    events.add('dispose');
+    super.dispose();
   }
 }
 
@@ -216,4 +243,38 @@ void main() {
       expect(coordinator!.disposeCount, 1);
     },
   );
+
+  test('the coordinator is disposed after its teardown is done', () async {
+    _SlowTeardownCoordinator? coordinator;
+    final handle = RequestPipeline(
+      routingPolicy: _FollowUpPolicy(),
+      coordinatorFactory: (sinks, request) =>
+          coordinator = _SlowTeardownCoordinator(sinks),
+    ).start(_request());
+
+    await handle.terminals.first.timeout(const Duration(seconds: 3));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(coordinator?.events, ['teardown']);
+
+    coordinator?.released.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(coordinator?.events, [
+      'teardown',
+      'torn down',
+      'teardown',
+      'torn down',
+      'dispose',
+    ]);
+  });
+
+  test('a cancel that cannot tear the request down fails', () async {
+    final handle = RequestPipeline(
+      routingPolicy: _FollowUpPolicy(),
+      coordinatorFactory: (sinks, request) =>
+          _SlowTeardownCoordinator(sinks, failsToCancel: true),
+    ).start(_request());
+    await handle.plans.first.timeout(const Duration(seconds: 3));
+
+    await expectLater(handle.cancel(), throwsStateError);
+  });
 }

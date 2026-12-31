@@ -4,6 +4,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -48,7 +49,7 @@ void main() {
         logLevel: Logger.logLevels.error,
       );
 
-      final ndk = Ndk(config);
+      final ndk = createTestNdk(config);
 
       bool timeoutTriggered = false;
       bool timeoutUserTriggered = false;
@@ -100,7 +101,7 @@ void main() {
         logLevel: Logger.logLevels.all,
       );
 
-      final ndk = Ndk(config);
+      final ndk = createTestNdk(config);
 
       bool timeoutTriggered = false;
       bool timeoutUserTriggered = false;
@@ -183,7 +184,7 @@ void main() {
         bootstrapRelays: [relay3.url, relay4.url],
       );
 
-      final ndk = Ndk(config);
+      final ndk = createTestNdk(config);
 
       bool timeoutTriggered = false;
       bool timeoutUserTriggered = false;
@@ -219,7 +220,7 @@ void main() {
         bootstrapRelays: [relay3.url, relay4.url],
       );
 
-      final ndk = Ndk(config);
+      final ndk = createTestNdk(config);
 
       bool timeoutTriggered = false;
       bool timeoutUserTriggered = false;
@@ -250,7 +251,7 @@ void main() {
         bootstrapRelays: [relay3.url, relay4.url],
       );
 
-      final ndk = Ndk(config);
+      final ndk = createTestNdk(config);
 
       bool timeoutTriggered = false;
       bool timeoutUserTriggered = false;
@@ -280,7 +281,7 @@ void main() {
         logLevel: Logger.logLevels.all,
       );
 
-      final ndk = Ndk(config);
+      final ndk = createTestNdk(config);
       await ndk.relays.seedRelaysConnected;
       bool timeoutTriggered = false;
       bool timeoutUserTriggered = false;
@@ -316,7 +317,7 @@ void main() {
   });
 
   test('request fails fast when relay is offline', () async {
-    final ndk = Ndk(
+    final ndk = createTestNdk(
       NdkConfig(
         eventVerifier: MockEventVerifier(),
         cache: MemCacheManager(),

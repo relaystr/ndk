@@ -1,6 +1,8 @@
 // ignore_for_file: avoid_print
 import 'package:ndk/ndk.dart';
 
+import '../../helpers/test_ndk.dart';
+
 final relay = "ws://localhost:3334";
 
 final providers = [
@@ -109,7 +111,7 @@ final providers = [
 ];
 
 void main() {
-  final ndk = Ndk(
+  final ndk = createTestNdk(
     NdkConfig(
       eventVerifier: Bip340EventVerifier(),
       cache: MemCacheManager(),

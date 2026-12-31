@@ -4,6 +4,8 @@ import 'dart:developer';
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
+
 const myPrivKey =
     "9f408244a0439d6224d38a46ff5e8ab6c7ccbd5e9f8d45dbc6d9b8bc706fdebd";
 const myPubkey =
@@ -22,7 +24,7 @@ void main() async {
     "gift wrap test external (REAL!)",
     () async {
       final completer = Completer<void>();
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: Bip340EventVerifier(),
           cache: MemCacheManager(),

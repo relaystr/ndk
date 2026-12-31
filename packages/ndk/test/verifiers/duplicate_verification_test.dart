@@ -7,6 +7,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_relay.dart';
 
 /// counts how often each event id is handed to the verifier
@@ -115,7 +116,7 @@ void main() async {
     await relay1.startServer();
     await relay2.startServer();
 
-    ndk = Ndk(
+    ndk = createTestNdk(
       NdkConfig(
         eventVerifier: verifier,
         cache: cache,

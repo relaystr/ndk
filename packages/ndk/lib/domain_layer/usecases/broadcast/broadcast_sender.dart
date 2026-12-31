@@ -55,6 +55,7 @@ class BroadcastSender {
   /// [timeout] the timeout for the broadcast (overrides the default timeout) \
   /// [saveToCache] whether to save the event to cache (overrides the default value from config) \
   /// [auth] which identity this broadcast may be attributed to on relays (NIP-42), see [AuthPolicy] \
+  /// [relatedEvents] events [nostrEvent] is about, they only help routing \
   /// [returns] a [NdkBroadcastResponse] object containing the result => success per relay
   NdkBroadcastResponse broadcast({
     required Nip01Event nostrEvent,
@@ -64,6 +65,7 @@ class BroadcastSender {
     Duration? timeout,
     bool? saveToCache,
     AuthPolicy? auth,
+    Iterable<Nip01Event> relatedEvents = const [],
   }) {
     final myConsiderDonePercent = considerDonePercent ?? _considerDonePercent;
     final myTimeout = timeout ?? _timeout;
@@ -90,6 +92,7 @@ class BroadcastSender {
           considerDonePercent: myConsiderDonePercent,
           timeout: myTimeout,
           auth: auth,
+          relatedEvents: relatedEvents,
         ),
       );
     }
@@ -132,6 +135,19 @@ class BroadcastSender {
     );
   }
 
+  /// Where [event] would be sent now if no relays were named, without sending
+  /// it. Null without a pipeline or when routing has no answer.
+  Future<BroadcastPlan?> plan(
+    Nip01Event event, {
+    AuthPolicy? auth,
+    Iterable<Nip01Event> relatedEvents = const [],
+  }) async => _pipeline?.plan(
+    event: event,
+    timeout: _timeout,
+    auth: auth,
+    relatedEvents: relatedEvents,
+  );
+
   NdkBroadcastResponse _track(NdkBroadcastResponse response) {
     final eventId = response.publishEvent.id;
     _pipelineBroadcasts.update(
@@ -148,10 +164,7 @@ class BroadcastSender {
       }
     }
 
-    response.broadcastDoneFuture.then(
-      (_) => untrack(),
-      onError: (_, _) => untrack(),
-    );
+    response.deliveryDone.whenComplete(untrack).ignore();
     return response;
   }
 }

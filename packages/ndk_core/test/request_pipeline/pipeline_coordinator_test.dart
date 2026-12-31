@@ -116,6 +116,8 @@ void main() {
   late PipelineCoordinator coordinator;
   late List<CoordinatorResult> results;
   late List<RelayRequestStatus> statuses;
+  late List<String> reportedRelays;
+  late List<(String, RelayRequestStatus)> outcomes;
 
   void start({bool refusesAuth = false}) {
     relays = _Relays(
@@ -134,12 +136,17 @@ void main() {
     pool.attachAuth(auth);
     results = [];
     statuses = [];
+    reportedRelays = [];
+    outcomes = [];
     coordinator = PipelineCoordinator(
       pool: pool,
       auth: auth,
       sinks: PipelineSinks(pushResult: results.add),
-      onRelayOutcome: (requestId, key, filters, status, {message}) =>
-          statuses.add(status),
+      onRelayOutcome: (requestId, key, filters, status, {message}) {
+        statuses.add(status);
+        reportedRelays.add(key.url);
+        outcomes.add((key.url, status));
+      },
     );
   }
 
@@ -166,21 +173,22 @@ void main() {
     auth: authPolicy,
   );
 
-  ExecutionPlan plan() => ExecutionPlan(
-    planVersion: 'req-1:initial',
-    requestId: 'req-1',
-    subrequests: [
-      PlannedSubrequest(
-        index: 1,
-        total: 1,
-        targetRelay: _a,
-        filters: [
-          Filter(kinds: const [1]),
+  ExecutionPlan plan({String version = 'initial', String relay = _a}) =>
+      ExecutionPlan(
+        planVersion: 'req-1:$version',
+        requestId: 'req-1',
+        subrequests: [
+          PlannedSubrequest(
+            index: 1,
+            total: 1,
+            targetRelay: relay,
+            filters: [
+              Filter(kinds: const [1]),
+            ],
+          ),
         ],
-      ),
-    ],
-    completionContract: CompletionContract.queryDefault(),
-  );
+        completionContract: CompletionContract.queryDefault(),
+      );
 
   Future<void> flush() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
@@ -242,4 +250,23 @@ void main() {
       );
     },
   );
+
+  test('outcomes of a follow-up plan name its own relay', () async {
+    const replacement = 'wss://replacement.test';
+    start();
+    coordinator.registerRequest(descriptor());
+    await coordinator.execute(plan());
+    await coordinator.execute(plan(version: 'followup', relay: replacement));
+    final expected = {
+      (_a, RelayRequestStatus.eose),
+      (replacement, RelayRequestStatus.eose),
+    };
+    final deadline = DateTime.now().add(const Duration(seconds: 3));
+    while (!outcomes.toSet().containsAll(expected) &&
+        DateTime.now().isBefore(deadline)) {
+      await flush();
+    }
+
+    expect(outcomes.toSet(), containsAll(expected));
+  });
 }

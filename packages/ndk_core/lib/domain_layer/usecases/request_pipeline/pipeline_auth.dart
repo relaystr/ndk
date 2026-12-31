@@ -57,6 +57,8 @@ class PipelineAuth implements PipelineFrameSink {
   final Map<RelayConnectionKey, String> _challenges = {};
   final Map<RelayConnectionKey, Completer<String>> _challengeWaiters = {};
   final Map<RelayConnectionKey, Future<bool>> _authenticating = {};
+  final Map<RelayConnectionKey, List<TimeoutPausable>> _pausedWhileSigning = {};
+  final Set<RelayConnectionKey> _signing = {};
   final Map<RelayConnectionKey, Future<bool>> _consents = {};
   final Set<RelayConnectionKey> _authenticated = {};
   final Map<RelayConnectionKey, Account> _boundAccounts = {};
@@ -98,27 +100,31 @@ class PipelineAuth implements PipelineFrameSink {
 
   /// Connection a request should start on. Required auth starts bound;
   /// everything else starts anonymous and may be upgraded after a refusal.
+  /// The timeout of [pausing] stands still while the [AuthHandler] decides.
   Future<RelayConnectionKey?> initialKeyFor(
     String url,
     AuthPolicy? auth, {
     ConnectionSource source = ConnectionSource.explicit,
+    TimeoutPausable? pausing,
   }) async {
     if (auth is AuthPolicyRequire) {
       final account = accountForAuth(auth);
       if (account == null) return null;
-      return openBound(url, account, source: source);
+      return openBound(url, account, source: source, pausing: pausing);
     }
     return RelayConnectionKey.anonymous(url);
   }
 
   /// Opens or reuses a connection bound to [account]. Binding is not AUTH: the
   /// relay may serve requests without ever challenging the connection.
+  /// The timeout of [pausing] stands still while the [AuthHandler] decides.
   Future<RelayConnectionKey?> openBound(
     String url,
     Account account, {
     ConnectionSource source = ConnectionSource.explicit,
+    TimeoutPausable? pausing,
   }) async {
-    final key = await bind(url, account);
+    final key = await bind(url, account, pausing: pausing);
     if (key == null) return null;
 
     final opened = await openConnection(key, source: source);
@@ -172,6 +178,7 @@ class PipelineAuth implements PipelineFrameSink {
     }
   }
 
+  @override
   bool isAuthenticated(RelayConnectionKey key) =>
       _authenticated.contains(key) &&
       isCurrentGeneration(key, generationOf(key));
@@ -238,17 +245,55 @@ class PipelineAuth implements PipelineFrameSink {
   }
 
   /// Full NIP-42 handshake. Concurrent callers share one AUTH.
-  Future<bool> authenticateConnection(RelayConnectionKey key) async {
-    final pending = _authenticating[key];
-    if (pending != null) return await pending;
+  ///
+  /// The timeout of [pausing] stands still while the signer signs the AUTH
+  /// event, not while the relay is waited for.
+  Future<bool> authenticateConnection(
+    RelayConnectionKey key, {
+    TimeoutPausable? pausing,
+  }) async {
+    final future = _authenticating[key] ?? _startAuthenticating(key);
+    if (pausing == null) return await future;
 
-    final future = _authenticate(key);
-    _authenticating[key] = future;
+    _pausedWhileSigning.putIfAbsent(key, () => []).add(pausing);
+    if (_signing.contains(key)) pausing.pauseTimeout();
     try {
       return await future;
     } finally {
+      final waiting = _pausedWhileSigning[key];
+      if ((waiting?.remove(pausing) ?? false) && _signing.contains(key)) {
+        pausing.resumeTimeout();
+      }
+      if (waiting?.isEmpty ?? false) _pausedWhileSigning.remove(key);
+    }
+  }
+
+  Future<bool> _startAuthenticating(RelayConnectionKey key) {
+    final future = _authenticate(key);
+    _authenticating[key] = future;
+    future.whenComplete(() {
       if (identical(_authenticating[key], future)) {
         _authenticating.remove(key);
+      }
+    }).ignore();
+    return future;
+  }
+
+  Future<Nip01Event> _sign(
+    Account account,
+    RelayConnectionKey key,
+    Nip01Event event,
+  ) async {
+    _signing.add(key);
+    for (final pausing in [...?_pausedWhileSigning[key]]) {
+      pausing.pauseTimeout();
+    }
+    try {
+      return await account.signer.sign(event);
+    } finally {
+      _signing.remove(key);
+      for (final pausing in [...?_pausedWhileSigning[key]]) {
+        pausing.resumeTimeout();
       }
     }
   }
@@ -275,7 +320,7 @@ class PipelineAuth implements PipelineFrameSink {
 
     late final Nip01Event signed;
     try {
-      signed = await account.signer.sign(authEvent);
+      signed = await _sign(account, key, authEvent);
     } catch (e) {
       Logger.log.w(() => 'could not sign AUTH for ${key.canonical}: $e');
       _fail(key, '$e');

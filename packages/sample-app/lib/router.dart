@@ -5,9 +5,12 @@ import 'package:ndk_demo/l10n/app_localizations_context.dart';
 import 'accounts_page.dart';
 import 'blossom_page.dart';
 import 'follows_page.dart';
+import 'gossip/gossip_demo.dart';
+import 'gossip/gossip_page.dart';
 import 'home_page.dart';
 import 'main.dart';
 import 'dm_page.dart';
+import 'network/network_page.dart';
 import 'nip49_page.dart';
 import 'nip77_page.dart';
 import 'profile_page.dart';
@@ -75,6 +78,26 @@ final appRouter = GoRouter(
       ),
     ),
     GoRoute(path: '/follows', builder: (context, state) => const FollowsPage()),
+    GoRoute(
+      path: '/gossip',
+      builder: (context, state) => GossipPage(
+        ndkFlutter: ndkFlutter,
+        createDemo: switch (gossip) {
+          final gossip? => () => GossipDemo(
+            ndk: ndk,
+            gossip: gossip,
+            useSuggestedRelays: networkSettings.useSuggestedRelays,
+          ),
+          null => null,
+        },
+        onSettings: () => context.push('/network'),
+      ),
+    ),
+    GoRoute(
+      path: '/network',
+      builder: (context, state) =>
+          NetworkPage(active: networkSettings, store: networkSettingsStore),
+    ),
     GoRoute(
       path: '/quantum',
       builder: (context, state) => const QuantumSecurePage(),

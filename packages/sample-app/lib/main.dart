@@ -1,4 +1,5 @@
-// ignore_for_file: avoid_print
+// The gossip API is experimental, and may still change.
+// ignore_for_file: avoid_print, experimental_member_use
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
@@ -16,12 +17,20 @@ import 'package:ndk_flutter/ndk_flutter.dart';
 
 import 'dm_live_state.dart';
 import 'l10n/generated/sample_app_localizations.dart';
+import 'network/network_settings.dart';
 import 'protocol_registration.dart';
 
 bool signerAppAvailable = false;
 
 late Ndk ndk;
 late NdkFlutter ndkFlutter;
+
+/// what [ndk] was created with
+late NetworkSettings networkSettings;
+late NetworkSettingsStore networkSettingsStore;
+
+/// how [ndk] routes on the pipelines, null while it uses the engine
+Gossip? gossip;
 late NAppUpdateController appUpdater;
 Future<void> Function(String url)? activeWalletProtocolHandler;
 final localeNotifier = ValueNotifier<Locale>(const Locale('en'));
@@ -57,10 +66,18 @@ Future<void> main() async {
   final cashuSeedPhrase = await const CashuSeedStore(storage: secureStorage)
       .loadOrCreate();
 
+  networkSettingsStore = const NetworkSettingsStore(secureStorage);
+  networkSettings = await networkSettingsStore.load();
+  final routing = gossip = networkSettings.createGossip();
+
   final eventVerifier = kIsWeb ? WebEventVerifier() : RustEventVerifier();
   ndk = Ndk(
     NdkConfig(
-      useRequestPipeline: false,
+      useRequestPipeline: routing != null,
+      useBroadcastPipeline: routing != null,
+      requestRoutingPolicy: routing?.requestRouting,
+      broadcastRoutingPolicy: routing?.broadcastRouting,
+      retryRoutedBroadcasts: routing != null,
       eventVerifier: eventVerifier,
       cache: cacheManager,
       walletsRepo: FlutterSecureStorageWalletsRepo(storage: secureStorage),

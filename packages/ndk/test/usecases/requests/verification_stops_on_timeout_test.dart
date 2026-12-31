@@ -5,6 +5,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_relay.dart';
 
 /// Verifier that takes [delay] per event without blocking the thread, like
@@ -62,7 +63,7 @@ Future<Ndk> _ndkWithRelay(EventVerifier verifier, int notes) async {
   addTearDown(relay.stopServer);
   relay.textNotes = _textNotes(notes);
 
-  final ndk = Ndk(
+  final ndk = createTestNdk(
     NdkConfig(
       eventVerifier: verifier,
       cache: MemCacheManager(),

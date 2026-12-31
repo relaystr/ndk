@@ -1,13 +1,11 @@
 import 'dart:async';
 
+import 'package:meta/meta.dart';
 import 'package:rxdart/rxdart.dart';
 
 import 'package:ndk_core/config/request_defaults.dart';
 
-import '../../../shared/helpers/bounded_lru_set.dart';
-
 import 'package:ndk_core/shared/logger/logger.dart';
-import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 import 'package:ndk_core/shared/nips/nip01/helpers.dart';
 import 'package:ndk_core/domain_layer/entities/account.dart';
 
@@ -35,9 +33,11 @@ import '../cache_read/cache_read.dart';
 
 import 'package:ndk_core/domain_layer/usecases/engines/network_engine.dart';
 import 'package:ndk_core/domain_layer/usecases/relay_manager.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.dart';
 
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
+import 'persist_event_stream.dart';
 import 'pipeline_request_runner.dart';
 import 'verify_event_stream.dart';
 
@@ -50,8 +50,6 @@ class _RelayPaginationState {
 
 /// A class that handles low-level Nostr network requests and subscriptions.
 class Requests {
-  static const int _persistedEventIdsMaxSize = 20000;
-
   /// NIP-01 caps subscription ids at 64 chars. [name] only reaches the relay
   /// in [_debugMode], so production ids do not fingerprint NDK (#716).
   String _requestId(String name) {
@@ -107,85 +105,6 @@ class Requests {
   /// Clears signature-verification reuse state owned by this NDK instance.
   void clearVerifiedEventCache() => _verifiedEventIds.clear();
 
-  Stream<Nip01Event> _prepareNetworkStream(
-    Stream<Nip01Event> verifiedNetworkStream, {
-    required bool writeToCache,
-  }) {
-    if (!writeToCache) {
-      return verifiedNetworkStream;
-    }
-
-    final persistedEventIds = BoundedLruSet<String>(
-      maxSize: _persistedEventIdsMaxSize,
-    );
-    final persistenceInFlight = <String, Future<void>>{};
-
-    return verifiedNetworkStream
-        .flatMap(
-          (event) => Stream.fromFuture(
-            _persistAndFilterVisibleNetworkEvent(
-              event,
-              persistedEventIds: persistedEventIds,
-              persistenceInFlight: persistenceInFlight,
-            ),
-          ),
-        )
-        .whereType<Nip01Event>()
-        .shareReplay(maxSize: 1);
-  }
-
-  Future<Nip01Event?> _persistAndFilterVisibleNetworkEvent(
-    Nip01Event event, {
-    required BoundedLruSet<String> persistedEventIds,
-    required Map<String, Future<void>> persistenceInFlight,
-  }) async {
-    // Ephemeral events (NIP-01 kinds 20000-29999) are non-persistent by
-    // definition. They must not be written to cache — relays don't store them
-    // either. Inbound events flow through to the subscriber but are not
-    // persisted, preventing unbounded cache growth. Locally-created ephemeral
-    // events (broadcast / pending-delivery) bypass this path and remain cached
-    // for local-first delivery and retry.
-    if (EventKindClassification.isEphemeralKind(event.kind)) {
-      return event;
-    }
-
-    final existingPersistence = persistenceInFlight[event.id];
-    if (existingPersistence != null) {
-      await existingPersistence;
-    } else if (persistedEventIds.add(event.id)) {
-      final persistence = Future<void>.sync(() async {
-        await _eventStore.saveEventIfAbsent(event);
-      });
-      persistenceInFlight[event.id] = persistence;
-      try {
-        await persistence;
-      } catch (_) {
-        persistedEventIds.remove(event.id);
-        rethrow;
-      } finally {
-        if (identical(persistenceInFlight[event.id], persistence)) {
-          persistenceInFlight.remove(event.id);
-        }
-      }
-    }
-    // ignore: deprecated_member_use
-    if (event.sources.isNotEmpty) {
-      await _eventStore.addEventSources(
-        eventId: event.id,
-        // ignore: deprecated_member_use
-        relayUrls: event.sources.toSet(),
-      );
-    }
-
-    if (event.kind == 5) {
-      return event;
-    }
-
-    final visible = await _eventStore.loadEvents(ids: [event.id], limit: 1);
-
-    return visible.any((candidate) => candidate.id == event.id) ? event : null;
-  }
-
   /// Injects the optional websocket-coordinator-backed request runner.
   set pipelineRunner(PipelineRequestRunner? runner) => _pipelineRunner = runner;
 
@@ -204,6 +123,8 @@ class Requests {
   /// [desiredCoverage] The number of relays per pubkey to query, default: 2 \
   /// [timeoutCallbackUserFacing] A user facing timeout callback, this callback should be given to the lib user \
   /// [timeoutCallback] An internal timeout callback, this callback should be used for internal error handling \
+  /// [routingPolicy] chooses the relays instead of [NdkConfig.requestRoutingPolicy]. Only used with
+  /// [NdkConfig.useRequestPipeline], and not when [explicitRelays] or [relaySet] is given \
   /// [auth] which identity this query may be attributed to on relays (NIP-42), see [AuthPolicy] \
   /// [authenticateAs] @deprecated use [auth] instead; [auth] wins when both are given \
   /// [paginate] If true, automatically paginates backwards through time to fetch all events in the range \
@@ -226,6 +147,7 @@ class Requests {
     Iterable<String>? explicitRelays,
     Iterable<String>? hintedRelays,
     int? desiredCoverage,
+    @experimental RequestRoutingPolicy? routingPolicy,
     AuthPolicy? auth,
     @Deprecated(
       'Use auth: AuthPolicy.allow(account) instead. authenticateAs will be removed in a future version.',
@@ -259,6 +181,7 @@ class Requests {
         explicitRelays: explicitRelays,
         hintedRelays: hintedRelays,
         desiredCoverage: desiredCoverage,
+        routingPolicy: routingPolicy,
         auth: effectiveAuth,
       );
     }
@@ -280,6 +203,7 @@ class Requests {
             desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
         auth: effectiveAuth,
       ),
+      routingPolicy: routingPolicy,
     );
   }
 
@@ -295,6 +219,8 @@ class Requests {
   /// [explicitRelays] A list of specific relays to use, bypassing inbox/outbox \
   /// [hintedRelays] Relays hinted to routing policy (preferences/seeds), distinct from explicitRelays \
   /// [desiredCoverage] The number of relays per pubkey to subscribe to, default: 2 \
+  /// [routingPolicy] chooses the relays instead of [NdkConfig.requestRoutingPolicy]. Only used with
+  /// [NdkConfig.useRequestPipeline], and not when [explicitRelays] or [relaySet] is given \
   /// [auth] which identity this subscription may be attributed to on relays (NIP-42), see [AuthPolicy] \
   /// [authenticateAs] @deprecated use [auth] instead; [auth] wins when both are given \
   ///
@@ -313,6 +239,7 @@ class Requests {
     Iterable<String>? explicitRelays,
     Iterable<String>? hintedRelays,
     int? desiredCoverage,
+    @experimental RequestRoutingPolicy? routingPolicy,
     AuthPolicy? auth,
     @Deprecated(
       'Use auth: AuthPolicy.allow(account) instead. authenticateAs will be removed in a future version.',
@@ -340,6 +267,7 @@ class Requests {
             desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
         auth: effectiveAuth,
       ),
+      routingPolicy: routingPolicy,
     );
   }
 
@@ -398,10 +326,14 @@ class Requests {
   /// This method should be used only if the prebuilt use cases and
   /// [query] or [subscription] methods do not meet your needs
   ///
-  /// [request] The [NdkRequest] object containing request parameters
+  /// [request] The [NdkRequest] object containing request parameters \
+  /// [routingPolicy] chooses its relays, see [query]
   ///
   /// Returns an [NdkResponse] containing the request results
-  NdkResponse requestNostrEvent(NdkRequest request) {
+  NdkResponse requestNostrEvent(
+    NdkRequest request, {
+    @experimental RequestRoutingPolicy? routingPolicy,
+  }) {
     // A required identity nobody can sign for has no connection to go out on;
     // the legacy path already short-circuits that case without opening sockets.
     final auth = request.auth;
@@ -409,7 +341,7 @@ class Requests {
         _pipelineRunner != null &&
         !(auth is AuthPolicyRequire && !auth.account.signer.canSign());
     if (canUsePipeline) {
-      return _pipelineRunner!.run(request);
+      return _pipelineRunner!.run(request, routingPolicy: routingPolicy);
     }
 
     final state = RequestState(request);
@@ -446,10 +378,12 @@ class Requests {
     );
     final verifiedNetworkStream = verifyEventStream();
 
-    final preparedNetworkStream = _prepareNetworkStream(
-      verifiedNetworkStream,
-      writeToCache: request.cacheWrite,
-    );
+    final preparedNetworkStream = request.cacheWrite
+        ? PersistEventStream(
+            verifiedStreamInput: verifiedNetworkStream,
+            eventStore: _eventStore,
+          )()
+        : verifiedNetworkStream;
 
     // register listener
     StreamResponseCleaner(
@@ -535,6 +469,7 @@ class Requests {
     Iterable<String>? explicitRelays,
     Iterable<String>? hintedRelays,
     int? desiredCoverage,
+    @experimental RequestRoutingPolicy? routingPolicy,
     AuthPolicy? auth,
   }) {
     final requestId = _requestId(name);
@@ -589,6 +524,7 @@ class Requests {
               desiredCoverage ?? RequestDefaults.DEFAULT_BEST_RELAYS_MIN_COUNT,
           auth: auth,
         ),
+        routingPolicy: routingPolicy,
       );
 
       final initialEvents = await awaitPage(initialResponse);

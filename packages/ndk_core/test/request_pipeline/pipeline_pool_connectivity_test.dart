@@ -72,6 +72,35 @@ void main() {
     expect(changes.last, isEmpty);
   });
 
+  test('remembers how connection attempts went', () async {
+    expect(pool.relayHealth, isEmpty);
+
+    await pool.connect(_key);
+    await settle();
+    var health = pool.relayHealth[_url]!;
+    expect((health.successes, health.failures), (1, 0));
+    expect(health.isConnected, isTrue);
+
+    factory.transports.single.drop();
+    await settle();
+    health = pool.relayHealth[_url]!;
+    expect((health.successes, health.failures), (1, 1));
+    expect(health.isConnected, isFalse);
+    expect(health.failureRate, 0.5);
+
+    for (var round = 0; round < 40; round++) {
+      factory.transports.single
+        ..restore()
+        ..drop();
+    }
+    health = pool.relayHealth[_url]!;
+    expect(health.successes + health.failures, lessThanOrEqualTo(17));
+    expect((health.successes, health.failures), (5, 5));
+
+    await pool.closeConnection(_key);
+    expect(pool.relayHealth[_url]?.isConnected, isFalse);
+  });
+
   test('says why a connection did not open, to everybody waiting', () async {
     factory.opensOnCreation = false;
 
@@ -83,6 +112,8 @@ void main() {
 
     expect(await Future.wait(waiting), everyElement('Bad state: refused'));
     expect(factory.transports, hasLength(1));
+    final health = pool.relayHealth[_url];
+    expect((health?.successes, health?.failures), (0, 1));
 
     expect(
       await pool.tryConnect(

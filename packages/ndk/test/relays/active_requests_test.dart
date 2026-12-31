@@ -2,6 +2,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_relay.dart';
 
 Future<void> _waitUntil(
@@ -19,17 +20,24 @@ Future<void> _waitUntil(
   fail(reason);
 }
 
-Map<RelayConnectionKey, int> _activeRequests(Ndk ndk) => {
-  for (final entry in ndk.relays.globalState.relays.entries)
-    entry.key: entry.value.stats.activeRequests,
-};
+Map<RelayConnectionKey, int> _activeRequests(Ndk ndk) {
+  final active = <RelayConnectionKey, int>{};
+  for (final connection in ndk.connectivity.connections) {
+    active.update(
+      connection.key,
+      (count) => count + connection.stats.activeRequests,
+      ifAbsent: () => connection.stats.activeRequests,
+    );
+  }
+  return active;
+}
 
 void main() {
   test('a query leaves no active request behind', () async {
     final relay = MockRelay(name: "relay");
     await relay.startServer();
 
-    final ndk = Ndk(
+    final ndk = createTestNdk(
       NdkConfig(
         eventVerifier: Bip340EventVerifier(),
         cache: MemCacheManager(),
@@ -61,7 +69,7 @@ void main() {
       );
       await relay.startServer();
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           authHandler: (_, _) async => true,
           eventVerifier: Bip340EventVerifier(),

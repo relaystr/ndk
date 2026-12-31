@@ -17,12 +17,19 @@ jobs:
 
 
   tests:
-    name: ndk tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    name: ndk ${{ matrix.path }} tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        # engine runs the suite as configured, pipeline runs the same tests on
+        # the request and broadcast pipelines.
+        path: [engine, pipeline]
         shard: [0, 1, 2, 3]
+    env:
+      SHARDS: 4
+      NDK_TEST_PIPELINE: ${{ matrix.path == 'pipeline' && '1' || '0' }}
+      COVERAGE: ${{ matrix.path == 'engine' && '--coverage=coverage' || '' }}
     defaults:
       run:
         working-directory: ./packages/ndk
@@ -46,12 +53,15 @@ jobs:
       - run: dart pub get
       - name: Run test shard
         run: |
-          mapfile -t files < <(bash ../../.github/scripts/tests/shard-tests.sh test ${{ strategy.job-total }} ${{ matrix.shard }})
+          mapfile -t files < <(bash ../../.github/scripts/tests/shard-tests.sh test "$SHARDS" ${{ matrix.shard }})
           echo "Shard ${{ matrix.shard }}: running ${#files[@]} test files"
-          dart test --coverage="coverage" -j 2 "${files[@]}"
-      - run: dart pub global activate coverage
-      - run: $HOME/.pub-cache/bin/format_coverage --ignore-files **/*.g.dart --lcov --check-ignore --in=coverage --out=coverage.lcov --report-on=lib --report-on=../ndk_core/lib
+          dart test $COVERAGE -j 2 "${files[@]}"
+      - if: matrix.path == 'engine'
+        run: dart pub global activate coverage
+      - if: matrix.path == 'engine'
+        run: $HOME/.pub-cache/bin/format_coverage --ignore-files **/*.g.dart --lcov --check-ignore --in=coverage --out=coverage.lcov --report-on=lib --report-on=../ndk_core/lib
       - name: Upload coverage reports to Codecov
+        if: matrix.path == 'engine'
         uses: codecov/codecov-action@v7
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

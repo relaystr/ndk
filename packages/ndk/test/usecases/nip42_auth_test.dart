@@ -2,6 +2,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -36,7 +37,7 @@ void authTests(NdkEngine engine) {
 
         await relay.startServer(textNotes: {key: testEvent});
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             authHandler: (_, _) async => true,
             eventVerifier: MockEventVerifier(),
@@ -74,7 +75,7 @@ void authTests(NdkEngine engine) {
 
         await relay.startServer();
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             authHandler: (_, _) async => true,
             eventVerifier: MockEventVerifier(),
@@ -120,7 +121,7 @@ void authTests(NdkEngine engine) {
 
         await relay.startServer();
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             authHandler: (_, _) async => true,
             eventVerifier: MockEventVerifier(),
@@ -173,7 +174,7 @@ void authTests(NdkEngine engine) {
         );
         await relay.startServer();
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             authHandler: (_, _) async => true,
             eventVerifier: MockEventVerifier(),
@@ -246,7 +247,7 @@ void authTests(NdkEngine engine) {
 
         await relay.startServer();
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: MemCacheManager(),
@@ -284,7 +285,7 @@ void authTests(NdkEngine engine) {
 
         await relay.startServer();
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             authHandler: (_, _) async => true,
             eventVerifier: MockEventVerifier(),
@@ -310,9 +311,8 @@ void authTests(NdkEngine engine) {
 
         expect(result, isEmpty);
         expect(
-          ndk.relays.globalState.relays.keys.where(
-            (connectionKey) => connectionKey.pubkey == key.publicKey,
-          ),
+          connectionKeysOf(ndk)
+              .where((connectionKey) => connectionKey.pubkey == key.publicKey),
           isNotEmpty,
           reason: 'the request must still have reached a bound connection',
         );

@@ -13,6 +13,7 @@ class _GateTransport implements NostrTransport {
   final List<List<dynamic>> received = [];
   final _incoming = StreamController<dynamic>.broadcast();
   final Completer<void> _opened = Completer<void>();
+  bool dropped = false;
 
   _GateTransport({this.autoOpen = false, this.onReq}) {
     if (autoOpen) _opened.complete();
@@ -22,7 +23,7 @@ class _GateTransport implements NostrTransport {
   late Future<void> ready = _opened.future;
 
   @override
-  bool isOpen() => _opened.isCompleted;
+  bool isOpen() => _opened.isCompleted && !dropped;
 
   @override
   bool isConnecting() => false;
@@ -102,11 +103,14 @@ void main() {
   late PipelineCoordinator coordinator;
   late List<CoordinatorResult> results;
 
-  void start(Map<String, List<NostrTransport>> byUrl) {
+  void start(
+    Map<String, List<NostrTransport>> byUrl, {
+    Duration connectTimeout = const Duration(seconds: 5),
+  }) {
     results = [];
     pool = PipelineRelayPool(
       transportFactory: _Factory(byUrl),
-      connectTimeout: const Duration(seconds: 5),
+      connectTimeout: connectTimeout,
     );
     auth = PipelineAuth(
       openConnection: (key, {source = ConnectionSource.explicit}) =>
@@ -148,6 +152,37 @@ void main() {
 
   Future<void> flush() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
+
+  test('a request closed while its relay connects is never sent', () async {
+    final slow = _GateTransport();
+    final fast = _GateTransport(autoOpen: true);
+    start({
+      _a: [slow],
+      _b: [fast],
+    });
+
+    final handle = RequestPipeline(
+      routingPolicy: SimpleRoutingPolicy(defaultRelays: const []),
+      coordinatorFactory: (sinks, request) => coordinator = PipelineCoordinator(
+        pool: pool,
+        auth: auth,
+        sinks: sinks,
+      ),
+    ).start(descriptor(id: 'req-closed-early'));
+
+    await _waitUntil(() => fast.received.isNotEmpty);
+    await handle.cancel();
+    await flush();
+    expect(fast.received.map((m) => m[0]), [
+      'REQ',
+      'CLOSE',
+    ], reason: 'a slow relay must not hold back the CLOSE of the others');
+
+    slow.open();
+    await pool.connect(RelayConnectionKey.anonymous(_a));
+    await flush();
+    expect(slow.received, isEmpty);
+  });
 
   test('dispatches subrequests concurrently instead of serially', () async {
     final slow = _GateTransport();
@@ -252,4 +287,121 @@ void main() {
       expect(pool.forRequest('req-cancel'), isEmpty);
     },
   );
+
+  group('auth-required', () {
+    ExecutionPlan planFor(String id) => ExecutionPlan(
+      planVersion: '$id:initial',
+      requestId: id,
+      subrequests: [
+        PlannedSubrequest(
+          index: 1,
+          total: 1,
+          targetRelay: _a,
+          filters: [
+            Filter(kinds: const [1]),
+          ],
+        ),
+      ],
+      completionContract: CompletionContract.queryDefault(),
+    );
+
+    _GateTransport refusing({bool login = false, int refusals = 1}) =>
+        _GateTransport(
+          autoOpen: true,
+          onReq: (transport, msg) {
+            if (msg[0] == 'REQ') {
+              for (var i = 0; i < refusals; i++) {
+                transport.emit(
+                  jsonEncode(['CLOSED', msg[1], 'auth-required: please']),
+                );
+              }
+              if (login) transport.emit(jsonEncode(['AUTH', 'challenge']));
+            }
+            if (msg[0] == 'AUTH') {
+              transport.emit(jsonEncode(['OK', msg[1]['id'], true, '']));
+            }
+          },
+        );
+
+    int reqs(_GateTransport transport) =>
+        transport.received.where((m) => m[0] == 'REQ').length;
+
+    test('from an authenticated connection ends the request', () async {
+      final bound = refusing(login: true);
+      start({
+        _a: [refusing(), bound],
+      });
+      coordinator.registerRequest(
+        descriptor(id: 'refused', authPolicy: AuthPolicy.allow(account)),
+      );
+
+      await coordinator.execute(planFor('refused'));
+      await _waitUntil(
+        () => results.any((r) => r.kind == CoordinatorResultKind.closed),
+      );
+      await flush();
+
+      expect(reqs(bound), 2, reason: 'once before and once after the AUTH');
+      expect(
+        results.where((r) => r.kind == CoordinatorResultKind.closed),
+        hasLength(1),
+      );
+    });
+
+    test('is retried once a connection lost after the login is back', () async {
+      late final _GateTransport bound;
+      bound = _GateTransport(
+        autoOpen: true,
+        onReq: (transport, msg) {
+          if (msg[0] == 'REQ') {
+            transport.emit(
+              jsonEncode(['CLOSED', msg[1], 'auth-required: please']),
+            );
+            transport.emit(jsonEncode(['AUTH', 'challenge']));
+          }
+          if (msg[0] == 'AUTH') {
+            transport.emit(jsonEncode(['OK', msg[1]['id'], true, '']));
+            transport.dropped = true;
+          }
+        },
+      );
+      final replacement = _GateTransport();
+      start({
+        _a: [refusing(), bound, replacement],
+      }, connectTimeout: const Duration(milliseconds: 100));
+      coordinator.registerRequest(
+        descriptor(id: 'lost', authPolicy: AuthPolicy.allow(account)),
+      );
+
+      await coordinator.execute(planFor('lost'));
+      await _waitUntil(() => bound.dropped);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(
+        results.map((r) => r.kind),
+        isNot(contains(CoordinatorResultKind.notSent)),
+      );
+
+      replacement.open();
+      await _waitUntil(() => reqs(replacement) == 1);
+    });
+
+    test('repeated for one REQ is answered once', () async {
+      final bound = refusing(login: true, refusals: 20);
+      start({
+        _a: [refusing(refusals: 20), bound],
+      });
+      coordinator.registerRequest(
+        descriptor(id: 'spam', authPolicy: AuthPolicy.allow(account)),
+      );
+
+      await coordinator.execute(planFor('spam'));
+      await _waitUntil(
+        () => results.any((r) => r.kind == CoordinatorResultKind.closed),
+      );
+      await flush();
+
+      expect(reqs(bound), 2);
+      expect(bound.received.where((m) => m[0] == 'AUTH'), hasLength(1));
+    });
+  });
 }

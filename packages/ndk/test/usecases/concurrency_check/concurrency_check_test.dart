@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 
@@ -60,7 +61,7 @@ void main() async {
       'test if events get replayed on concurrency requests',
       timeout: const Timeout(Duration(seconds: 10)),
       () async {
-        final ndkJit = Ndk(
+        final ndkJit = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: MemCacheManager(),
@@ -126,7 +127,7 @@ void main() async {
       'a request that never authenticates is not served by an authenticated one',
       timeout: const Timeout(Duration(seconds: 10)),
       () async {
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             authHandler: (_, _) async => true,
             eventVerifier: MockEventVerifier(),

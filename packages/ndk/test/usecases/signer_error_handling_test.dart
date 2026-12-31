@@ -2,6 +2,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_failing_signer.dart';
 import '../mocks/mock_relay.dart';
@@ -19,7 +20,7 @@ void main() {
       relay0 = MockRelay(name: "relay 0", explicitPort: 5110);
       await relay0.startServer();
 
-      ndk = Ndk(
+      ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),

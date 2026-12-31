@@ -37,7 +37,7 @@ class PipelineCoordinator implements RequestCoordinator {
   final Map<String, Map<int, PipelineRelayRequest>> _active = {};
   final Map<String, Set<String>> _plansByRequest = {};
   final Set<String> _cancelledRequests = {};
-  final Map<String, int> _retriesInFlight = {};
+  final Map<String, int> _workInFlight = {};
   final Map<String, RequestDescriptor> _requests = {};
 
   late final void Function(String relayUrl, String message) _noticeListener;
@@ -62,8 +62,25 @@ class PipelineCoordinator implements RequestCoordinator {
 
   void _forgetRequest(String requestId) {
     _requests.remove(requestId);
-    if ((_retriesInFlight[requestId] ?? 0) == 0) {
+    if (!_workInFlight.containsKey(requestId)) {
       _cancelledRequests.remove(requestId);
+    }
+  }
+
+  Future<void> _track(String requestId, Future<void> Function() work) async {
+    _workInFlight.update(requestId, (count) => count + 1, ifAbsent: () => 1);
+    try {
+      await work();
+    } finally {
+      final remaining = (_workInFlight[requestId] ?? 1) - 1;
+      if (remaining > 0) {
+        _workInFlight[requestId] = remaining;
+      } else {
+        _workInFlight.remove(requestId);
+        if (!_requests.containsKey(requestId)) {
+          _cancelledRequests.remove(requestId);
+        }
+      }
     }
   }
 
@@ -82,9 +99,13 @@ class PipelineCoordinator implements RequestCoordinator {
       () => <int, PipelineRelayRequest>{},
     );
 
-    await Future.wait([
-      for (final sub in plan.subrequests) _executeSubrequest(plan, sub, slots),
-    ]);
+    await _track(
+      plan.requestId,
+      () => Future.wait([
+        for (final sub in plan.subrequests)
+          _executeSubrequest(plan, sub, slots),
+      ]),
+    );
   }
 
   Future<void> _executeSubrequest(
@@ -101,6 +122,7 @@ class PipelineCoordinator implements RequestCoordinator {
       }
 
       final binding = await _bindingFor(plan, sub);
+      if (_cancelledRequests.contains(plan.requestId)) return;
       if (binding == null) {
         final url = cleanRelayUrl(sub.targetRelay) ?? sub.targetRelay;
         _reportOutcomeFor(
@@ -127,13 +149,13 @@ class PipelineCoordinator implements RequestCoordinator {
         );
         return;
       }
-      if (_cancelledRequests.contains(plan.requestId)) return;
 
       slots[sub.index] = binding;
       pool.register(binding);
       _reportOutcome(binding, RelayRequestStatus.pending);
 
       final failure = await pool.sendReq(binding);
+      if (_cancelledRequests.contains(plan.requestId)) return;
       if (failure != null) {
         // Outcomes are published before the collector can tear the plan down.
         _reportOutcome(binding, RelayRequestStatus.notSent, message: failure);
@@ -190,7 +212,11 @@ class PipelineCoordinator implements RequestCoordinator {
   ) async {
     final authPolicy = _authForPlan(plan);
     final url = cleanRelayUrl(sub.targetRelay) ?? sub.targetRelay.trim();
-    final key = await auth.initialKeyFor(url, authPolicy);
+    final key = await auth.initialKeyFor(
+      url,
+      authPolicy,
+      pausing: sinks.timeout,
+    );
     if (key == null) return null;
 
     final wireId = _wireId(
@@ -236,15 +262,15 @@ class PipelineCoordinator implements RequestCoordinator {
       onEvent: (event, relayUrl) =>
           emit(CoordinatorResultKind.event, event: event),
       onEose: (relayUrl) {
-        _reportStatus(plan.requestId, sub.index, RelayRequestStatus.eose);
+        _reportStatus(plan, sub, RelayRequestStatus.eose);
         emit(CoordinatorResultKind.eose);
       },
       onClosed: (message, relayUrl) =>
           _onClosed(plan, sub, wireId, url, message),
       onError: (error, relayUrl) {
         _reportStatus(
-          plan.requestId,
-          sub.index,
+          plan,
+          sub,
           RelayRequestStatus.disconnected,
           message: '$error',
         );
@@ -265,40 +291,21 @@ class PipelineCoordinator implements RequestCoordinator {
 
     if (message != null &&
         message.startsWith('auth-required') &&
-        binding.authRetries < 2) {
+        !binding.sentAuthenticated) {
       final account = auth.accountForAuth(binding.auth);
       if (account != null && account.signer.canSign()) {
         _emit(binding, CoordinatorResultKind.auth, message: message);
-        _retriesInFlight.update(
-          plan.requestId,
-          (inFlight) => inFlight + 1,
-          ifAbsent: () => 1,
-        );
         unawaited(
-          _retryAuthenticated(plan, sub, binding, url, account).whenComplete(
-            () {
-              final remaining = (_retriesInFlight[plan.requestId] ?? 1) - 1;
-              if (remaining <= 0) {
-                _retriesInFlight.remove(plan.requestId);
-                if (!_requests.containsKey(plan.requestId)) {
-                  _cancelledRequests.remove(plan.requestId);
-                }
-              } else {
-                _retriesInFlight[plan.requestId] = remaining;
-              }
-            },
+          _track(
+            plan.requestId,
+            () => _retryAuthenticated(plan, sub, binding, url, account),
           ),
         );
         return;
       }
     }
 
-    _reportStatus(
-      plan.requestId,
-      sub.index,
-      RelayRequestStatus.closed,
-      message: message,
-    );
+    _reportStatus(plan, sub, RelayRequestStatus.closed, message: message);
     _emitResult(
       requestId: plan.requestId,
       planVersion: plan.planVersion,
@@ -319,7 +326,7 @@ class PipelineCoordinator implements RequestCoordinator {
     Account account,
   ) async {
     final target = binding.key.isAnonymous
-        ? await auth.openBound(url, account)
+        ? await auth.openBound(url, account, pausing: sinks.timeout)
         : binding.key;
     if (target == null) {
       _emitResult(
@@ -346,7 +353,6 @@ class PipelineCoordinator implements RequestCoordinator {
       filters: binding.filters,
       auth: binding.auth,
       closeOnEose: binding.closeOnEose,
-      authRetries: binding.authRetries + 1,
       onEvent: binding.onEvent,
       onEose: binding.onEose,
       onClosed: binding.onClosed,
@@ -355,10 +361,31 @@ class PipelineCoordinator implements RequestCoordinator {
     pool.register(retry);
     _active[plan.planVersion]?[sub.index] = retry;
 
-    final generation = auth.generationOf(target);
-    // Send first: some relays only issue the AUTH challenge after seeing REQ.
+    if (!binding.key.isAnonymous) {
+      final generation = auth.generationOf(target);
+      final accepted = await _authenticate(target);
+      if (_cancelledRequests.contains(plan.requestId)) return;
+      if (!accepted) {
+        if (auth.isCurrentGeneration(target, generation)) {
+          _emitResult(
+            requestId: plan.requestId,
+            planVersion: plan.planVersion,
+            index: sub.index,
+            total: sub.total,
+            wireId: binding.wireId,
+            relayUrl: url,
+            kind: CoordinatorResultKind.closed,
+            message: 'auth-required: authentication failed',
+          );
+        }
+        return;
+      }
+    }
+
     final failure = await pool.sendReq(retry);
+    if (_cancelledRequests.contains(plan.requestId)) return;
     if (failure != null) {
+      if (retry.sent || pool.isReconnecting(target)) return;
       _emitResult(
         requestId: plan.requestId,
         planVersion: plan.planVersion,
@@ -369,28 +396,11 @@ class PipelineCoordinator implements RequestCoordinator {
         kind: CoordinatorResultKind.notSent,
         message: failure,
       );
-      return;
-    }
-    if (_cancelledRequests.contains(plan.requestId)) return;
-
-    if (!target.isAnonymous && !auth.isAuthenticated(target)) {
-      final accepted = await auth.authenticateConnection(target);
-      if (!accepted &&
-          _cancelledRequests.contains(plan.requestId) == false &&
-          auth.isCurrentGeneration(target, generation)) {
-        _emitResult(
-          requestId: plan.requestId,
-          planVersion: plan.planVersion,
-          index: sub.index,
-          total: sub.total,
-          wireId: binding.wireId,
-          relayUrl: url,
-          kind: CoordinatorResultKind.closed,
-          message: 'auth-required: authentication failed',
-        );
-      }
     }
   }
+
+  Future<bool> _authenticate(RelayConnectionKey key) =>
+      auth.authenticateConnection(key, pausing: sinks.timeout);
 
   void _emit(
     PipelineRelayRequest binding,
@@ -462,18 +472,13 @@ class PipelineCoordinator implements RequestCoordinator {
   }
 
   void _reportStatus(
-    String requestId,
-    int index,
+    ExecutionPlan plan,
+    PlannedSubrequest sub,
     RelayRequestStatus status, {
     String? message,
   }) {
-    for (final slots in _active.values) {
-      final binding = slots[index];
-      if (binding != null && binding.requestId == requestId) {
-        _reportOutcome(binding, status, message: message);
-        return;
-      }
-    }
+    final binding = _active[plan.planVersion]?[sub.index];
+    if (binding != null) _reportOutcome(binding, status, message: message);
   }
 
   /// Keeps the NIP-01 id stable for the common one-relay case, and adds the

@@ -4,6 +4,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import 'helpers/test_ndk.dart';
 import 'mocks/mock_relay.dart';
 
 Future<void> _waitUntil(
@@ -19,7 +20,7 @@ Future<void> _waitUntil(
   fail(reason);
 }
 
-Ndk _createNdk({List<String> bootstrapRelays = const []}) => Ndk(
+Ndk _createNdk({List<String> bootstrapRelays = const []}) => createTestNdk(
   NdkConfig(
     cache: MemCacheManager(),
     eventVerifier: Bip340EventVerifier(),
@@ -90,12 +91,15 @@ void main() {
             reason: 'both NDK subscriptions were not registered',
           );
 
+          final connectionsOfFirst = first.connectivity.connections
+              .where((connection) => connection.isConnected)
+              .length;
           secondDestroyed = true;
           await second.destroy();
 
           await _waitUntil(
             () =>
-                relay.connectedClientCount == 1 &&
+                relay.connectedClientCount == connectionsOfFirst &&
                 relay.activeSubscriptionCount == 1,
             reason: 'destroying the second NDK affected the first NDK runtime',
           );
@@ -114,7 +118,7 @@ void main() {
           );
           await _waitUntil(
             () =>
-                relay.connectedClientCount == 1 &&
+                relay.connectedClientCount == connectionsOfFirst &&
                 relay.activeSubscriptionCount == 1,
             reason: 'the destroyed NDK reconnected or the live NDK did not',
           );
@@ -268,8 +272,8 @@ void main() {
         expect(relay.connectionsAuthenticatedAs(firstKey.publicKey), 1);
         expect(relay.connectionsAuthenticatedAs(secondKey.publicKey), 1);
 
-        final firstConnectionKeys = first.relays.globalState.relays.keys;
-        final secondConnectionKeys = second.relays.globalState.relays.keys;
+        final firstConnectionKeys = connectionKeysOf(first);
+        final secondConnectionKeys = connectionKeysOf(second);
         expect(
           firstConnectionKeys,
           contains(

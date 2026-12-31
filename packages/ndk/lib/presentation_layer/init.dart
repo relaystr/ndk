@@ -57,6 +57,10 @@ import '../domain_layer/usecases/lnurl/lnurl.dart';
 import '../domain_layer/usecases/metadatas/metadatas.dart';
 import '../domain_layer/usecases/nip05/nip_05.dart';
 import '../domain_layer/usecases/dms/dms.dart';
+import '../domain_layer/usecases/gossip/gossip_adapters.dart';
+import '../domain_layer/usecases/gossip/gossip_broadcast_routing_policy.dart';
+import '../domain_layer/usecases/gossip/gossip_context.dart';
+import '../domain_layer/usecases/gossip/gossip_request_routing_policy.dart';
 import '../domain_layer/usecases/nip77/nip77.dart';
 import '../domain_layer/usecases/nwc/nwc.dart';
 import '../domain_layer/usecases/proof_of_work/proof_of_work.dart';
@@ -74,6 +78,7 @@ import '../domain_layer/usecases/user_relay_lists/user_relay_lists.dart';
 import '../domain_layer/usecases/wallets/wallets.dart';
 import '../domain_layer/usecases/zaps/zaps.dart';
 
+import 'package:ndk_core/shared/helpers/relay_helper.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
 
 import 'ndk_config.dart';
@@ -99,6 +104,12 @@ class Initialization {
   PipelineRelayPool? _pipelineRelayPool;
   PipelineAuth? _pipelineAuth;
   BroadcastPipeline? _broadcastPipeline;
+
+  final Map<AttachableGossipContext, GossipServices> _attachedGossip = {};
+
+  late final Set<String> _ignoredRelays = cleanRelayUrls(
+    _ndkConfig.ignoreRelays,
+  ).toSet();
 
   /// state obj
 
@@ -260,8 +271,11 @@ class Initialization {
         eventOutFilters: _ndkConfig.eventOutFilters,
         verifiedEventIds: requests.verifiedEventIds,
         bootstrapRelays: _ndkConfig.bootstrapRelays,
+        routingPolicy: _ndkConfig.requestRoutingPolicy,
       );
     }
+
+    _attachGossip();
 
     if (_ndkConfig.useBroadcastPipeline) {
       _broadcastPipeline = BroadcastPipeline(
@@ -292,6 +306,7 @@ class Initialization {
       eventDeliveryStore: _ndkConfig.cache,
       broadcastSender: broadcastSender,
       accounts: accounts,
+      isRelayPermitted: _isRetryPermitted,
     );
     broadcast = Broadcast(
       broadcastSender: broadcastSender,
@@ -299,6 +314,7 @@ class Initialization {
       eventStore: _ndkConfig.cache,
       eventDeliveryStore: _ndkConfig.cache,
       pendingDelivery: pendingBroadcastDelivery,
+      retryRoutedBroadcasts: _ndkConfig.retryRoutedBroadcasts,
     );
     if (_ndkConfig.pendingDeliveryRetriesEnabled) {
       _startPendingDeliveryRetries();
@@ -506,6 +522,48 @@ class Initialization {
     await _pipelineAuth?.dispose();
     await _pipelineRelayPool?.closeAll();
     _httpRequestDS.abortPending();
+    for (final MapEntry(key: context, value: services)
+        in _attachedGossip.entries) {
+      context.detach(services);
+    }
+  }
+
+  bool _isRelayPermitted(String relayUrl) =>
+      !_globalState.blockedRelays.contains(relayUrl) &&
+      !_ignoredRelays.contains(relayUrl);
+
+  bool _isRetryPermitted(String relayUrl) =>
+      _isRelayPermitted(relayUrl) &&
+      switch (_ndkConfig.broadcastRoutingPolicy) {
+        GossipBroadcastRoutingPolicy(:final context) => context.isAllowed(
+          relayUrl,
+        ),
+        _ => true,
+      };
+
+  void _attachGossip() {
+    final contexts = {
+      if (_ndkConfig.requestRoutingPolicy case GossipRequestRoutingPolicy(
+        :final AttachableGossipContext context,
+      ))
+        context,
+      if (_ndkConfig.broadcastRoutingPolicy case GossipBroadcastRoutingPolicy(
+        :final AttachableGossipContext context,
+      ))
+        context,
+    };
+    for (final context in contexts) {
+      final services = GossipServices(
+        relayLists: EventStoreRelayLists(_ndkConfig.cache),
+        relayListQuery: RequestsRelayListQuery(requests),
+        knownEvents: EventStoreKnownEvents(_ndkConfig.cache),
+        fallbackRelays: _ndkConfig.bootstrapRelays,
+        isAllowed: _isRelayPermitted,
+        relayHealth: () => _pipelineRelayPool?.relayHealth ?? const {},
+      );
+      context.attach(services);
+      _attachedGossip[context] = services;
+    }
   }
 
   /// A relay is reachable when either transport stack is connected to it: the

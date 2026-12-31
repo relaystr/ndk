@@ -3,6 +3,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_refusing_signer.dart';
 import '../../mocks/mock_relay.dart';
 import '../../mocks/mock_slow_signer.dart';
@@ -22,7 +23,7 @@ void main() async {
       ),
     );
 
-    Ndk ndkFor(MockRelay relay, {AuthHandler? authHandler}) => Ndk(
+    Ndk ndkFor(MockRelay relay, {AuthHandler? authHandler}) => createTestNdk(
       NdkConfig(
         eventVerifier: Bip340EventVerifier(),
         cache: MemCacheManager(),

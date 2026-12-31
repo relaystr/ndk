@@ -2,6 +2,7 @@ import 'package:ndk/data_layer/repositories/signers/nip46_event_signer.dart';
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_relay.dart';
 
 void main() {
@@ -19,7 +20,7 @@ void main() {
     await relayA.startServer();
     await relayB.startServer();
 
-    ndk = Ndk(
+    ndk = createTestNdk(
       NdkConfig(
         cache: MemCacheManager(),
         eventVerifier: Bip340EventVerifier(),

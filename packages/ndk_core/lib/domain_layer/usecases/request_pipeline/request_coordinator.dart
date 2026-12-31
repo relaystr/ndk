@@ -7,6 +7,9 @@ abstract class RequestCoordinator {
   void registerRequest(RequestDescriptor request) {}
 
   Future<void> execute(ExecutionPlan plan);
+
+  /// Ends the request on every relay. It may be called while [execute] is still
+  /// running, which then must not send anything more.
   Future<void> teardown(String requestId, {String? reason});
 
   /// Releases request-lifetime resources (for example listeners registered with

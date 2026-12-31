@@ -1,6 +1,7 @@
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_relay.dart';
 
 void main() async {
@@ -31,7 +32,7 @@ void main() async {
       return relay;
     }
 
-    Ndk ndkFor(MockRelay relay) => Ndk(
+    Ndk ndkFor(MockRelay relay) => createTestNdk(
       NdkConfig(
         eventVerifier: Bip340EventVerifier(),
         cache: MemCacheManager(),

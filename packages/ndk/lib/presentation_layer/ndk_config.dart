@@ -21,6 +21,7 @@ import '../domain_layer/repositories/cache_manager.dart';
 import 'package:ndk_core/domain_layer/repositories/event_signer.dart';
 import 'package:ndk_core/domain_layer/repositories/event_verifier.dart';
 import 'package:ndk_core/domain_layer/usecases/broadcast_pipeline/broadcast_routing_policy.dart';
+import 'package:ndk_core/domain_layer/usecases/request_pipeline/routing_policy.dart';
 
 import '../domain_layer/repositories/wallets_repo.dart';
 
@@ -170,6 +171,15 @@ class NdkConfig {
   /// [Requests.closeSubscription].
   bool useRequestPipeline;
 
+  /// Chooses the relays of queries and subscriptions when [useRequestPipeline]
+  /// is on.
+  ///
+  /// It is not asked about requests that name their relays or a relay set, and a
+  /// single request can bring its own policy. Null sends the others to the
+  /// hinted relays, or to [bootstrapRelays] without hints.
+  @experimental
+  RequestRoutingPolicy? requestRoutingPolicy;
+
   /// Publishes events through the broadcast pipeline instead of the engine.
   ///
   /// Off by default. The pipeline has no inbox/outbox routing of its own: a
@@ -188,6 +198,16 @@ class NdkConfig {
   /// when none are named. A policy can never add to the relays a caller names.
   @experimental
   BroadcastRoutingPolicy? broadcastRoutingPolicy;
+
+  /// Persists broadcasts that name no relays once their relays are chosen, and
+  /// retries them until every relay has the event, as is always done for named
+  /// relays. For a while it also looks for the inboxes of recipients that had
+  /// none.
+  ///
+  /// Off by default. Requires [useBroadcastPipeline]. A single broadcast can opt
+  /// out with `retryDelivery: false`.
+  @experimental
+  bool retryRoutedBroadcasts;
 
   /// Development aid, off by default. Flutter apps can pass `kDebugMode`.
   ///
@@ -243,8 +263,10 @@ class NdkConfig {
     this.cacheEvictionInterval = const Duration(hours: 1),
     this.runCacheEvictionOnStartup = true,
     this.useRequestPipeline = false,
+    this.requestRoutingPolicy,
     this.useBroadcastPipeline = false,
     this.broadcastRoutingPolicy,
+    this.retryRoutedBroadcasts = false,
     this.debugMode = false,
   });
 }

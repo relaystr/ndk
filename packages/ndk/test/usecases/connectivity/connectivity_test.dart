@@ -7,6 +7,7 @@ import 'package:ndk_core/ndk_core.dart'
     show NostrTransport, NostrTransportFactory, PipelineRelayPool;
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 
@@ -50,7 +51,7 @@ void main() async {
         ignoreRelays: [],
       );
 
-      ndk = Ndk(config);
+      ndk = createTestNdk(config);
 
       await ndk.relays.seedRelaysConnected;
     });
@@ -65,6 +66,40 @@ void main() async {
       final pool = _CountingPool();
       await Connectivy(ndk.relays, pipelineRelayPool: pool).tryReconnect();
       expect(pool.reconnects, 1);
+    });
+
+    test('state updates include the pipeline connections', () async {
+      final pipelineNdk = Ndk(
+        NdkConfig(
+          eventVerifier: MockEventVerifier(),
+          cache: MemCacheManager(),
+          bootstrapRelays: [relay0.url],
+          useRequestPipeline: true,
+        ),
+      );
+      addTearDown(pipelineNdk.destroy);
+      final changes = pipelineNdk.connectivity.relayConnectivityChanges;
+
+      Future<void> reported({required bool connected}) => changes
+          .firstWhere(
+            (connections) => connections.any(
+              (connection) =>
+                  connection.url == relay1.url &&
+                  connection.isConnected == connected,
+            ),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final opened = reported(connected: true);
+      pipelineNdk.requests.subscription(
+        filter: Filter(kinds: [1]),
+        explicitRelays: [relay1.url],
+      );
+      await opened;
+
+      final dropped = reported(connected: false);
+      await relay1.stopServer();
+      await dropped;
     });
 
     test('state updates are received', () async {
@@ -105,93 +140,35 @@ void main() async {
     });
 
     test('try reconnect', () async {
-      ndk.requests.query(
-        filters: [
-          Filter(kinds: [1]),
-        ],
-        explicitRelays: [relay1.url],
-      );
+      await ndk.requests
+          .query(
+            filters: [
+              Filter(kinds: [1]),
+            ],
+            explicitRelays: [relay1.url],
+          )
+          .future;
+      expect(isConnectedTo(ndk, relay1.url), isTrue);
+      expect(isConnectedTo(ndk, relay0.url), isTrue);
 
-      await _waitForRelayConnectionState(ndk, relay1.url, true);
-      expect(
-        ndk
-            .relays
-            .globalState
-            .relays[RelayConnectionKey.anonymous(relay0.url)]
-            ?.isConnected,
-        true,
-      );
-      expect(
-        ndk
-            .relays
-            .globalState
-            .relays[RelayConnectionKey.anonymous(relay1.url)]
-            ?.isConnected,
-        true,
-      );
+      await relay1.stopServer();
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (isConnectedTo(ndk, relay1.url)) {
+        if (DateTime.now().isAfter(deadline)) fail('relay 1 never went away');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(isConnectedTo(ndk, relay0.url), isTrue);
 
-      await ndk.relays.resetTransport(relay1.url);
-
-      await _waitForRelayConnectionState(ndk, relay1.url, false);
-      expect(
-        ndk
-            .relays
-            .globalState
-            .relays[RelayConnectionKey.anonymous(relay0.url)]
-            ?.isConnected,
-        true,
-      );
-      expect(
-        ndk
-            .relays
-            .globalState
-            .relays[RelayConnectionKey.anonymous(relay1.url)]
-            ?.isConnected,
-        false,
-      );
-
+      await relay1.startServer();
       await ndk.connectivity.tryReconnect();
-      await _waitForRelayConnectionState(ndk, relay1.url, true);
-      expect(
-        ndk
-            .relays
-            .globalState
-            .relays[RelayConnectionKey.anonymous(relay0.url)]
-            ?.isConnected,
-        true,
-      );
-      expect(
-        ndk
-            .relays
-            .globalState
-            .relays[RelayConnectionKey.anonymous(relay1.url)]
-            ?.isConnected,
-        true,
-      );
+      expect(isConnectedTo(ndk, relay1.url), isTrue);
+      expect(isConnectedTo(ndk, relay0.url), isTrue);
+    });
+
+    test('connections lists what is there without waiting for a change', () {
+      expect(connectionKeysOf(ndk), {RelayConnectionKey.anonymous(relay0.url)});
+      expect(isConnectedTo(ndk, relay0.url), isTrue);
+      expect(isConnectedTo(ndk, relay1.url), isFalse);
     });
   });
-}
-
-Future<void> _waitForRelayConnectionState(
-  Ndk ndk,
-  String relayUrl,
-  bool expectedState,
-) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
-
-  while (DateTime.now().isBefore(deadline)) {
-    if (ndk
-            .relays
-            .globalState
-            .relays[RelayConnectionKey.anonymous(relayUrl)]
-            ?.isConnected ==
-        expectedState) {
-      return;
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-  }
-
-  throw TimeoutException(
-    'Relay $relayUrl did not reach expected connection state $expectedState',
-  );
 }

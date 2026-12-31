@@ -1,6 +1,7 @@
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 
 /// a request sent to zero relays has nothing to wait for and must not hang
@@ -37,7 +38,7 @@ void main() {
     });
 
     test('relay sets engine', () async {
-      ndk = Ndk(
+      ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -50,7 +51,7 @@ void main() {
     });
 
     test('jit engine', () async {
-      ndk = Ndk(
+      ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),

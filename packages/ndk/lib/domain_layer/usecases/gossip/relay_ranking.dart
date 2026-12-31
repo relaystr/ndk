@@ -1,31 +1,7 @@
 import 'package:collection/collection.dart';
+import 'package:ndk_core/domain_layer/entities/relay_health.dart';
 
 import 'relay_list_events.dart';
-
-/// What was recently observed about a relay.
-class RelayHealth {
-  /// whether a connection to it is open
-  final bool isConnected;
-
-  /// how many connection attempts succeeded
-  final int successes;
-
-  /// how many connection attempts failed
-  final int failures;
-
-  /// Creates an observation.
-  const RelayHealth({
-    this.isConnected = false,
-    this.successes = 0,
-    this.failures = 0,
-  });
-
-  /// Share of failed attempts, 0 while connected or never tried.
-  double get failureRate {
-    final attempts = successes + failures;
-    return isConnected || attempts <= 0 ? 0 : failures / attempts;
-  }
-}
 
 /// Which relays to read from to reach a set of pubkeys.
 class RelayCover {
@@ -53,15 +29,18 @@ class RelayCover {
 /// [health] is keyed by normalized url.
 ///
 /// To replace a failed relay, pass only the pubkeys it leaves uncovered and
-/// [exclude] what was already tried. At most [maxRelays] are picked.
+/// [exclude] what was already tried. At most [maxRelays] are picked, not
+/// counting those in [free], which are in use already.
 RelayCover coverPubkeys(
   Map<String, Iterable<String>> candidates, {
   required int coverage,
   Map<String, RelayHealth> health = const {},
   Set<String> exclude = const {},
   int? maxRelays,
+  Set<String> free = const {},
 }) {
   final ranking = _Ranking(health);
+  final inUse = _normalized(free);
   final pubkeysOf = _byRelay(candidates, _normalized(exclude));
   final missing = {for (final pubkey in candidates.keys) pubkey: coverage}
     ..removeWhere((_, count) => count <= 0);
@@ -85,18 +64,20 @@ RelayCover coverPubkeys(
       );
 
   final assignments = <String, Set<String>>{};
-  while (queue.isNotEmpty &&
-      missing.isNotEmpty &&
-      (maxRelays == null || assignments.length < maxRelays)) {
+  var counted = 0;
+  while (queue.isNotEmpty && missing.isNotEmpty) {
     final best = queue.removeFirst();
     final count = useful[best.url] ?? 0;
     if (count == 0) continue;
+    final isFree = inUse.contains(best.url);
+    if (!isFree && maxRelays != null && counted >= maxRelays) continue;
     if (count < best.count) {
       queue.add((url: best.url, count: count));
       continue;
     }
     final assigned = {...?pubkeysOf[best.url]?.where(missing.containsKey)};
     assignments[best.url] = assigned;
+    if (!isFree) counted++;
     for (final pubkey in assigned) {
       final left = (missing[pubkey] ?? 1) - 1;
       if (left > 0) {
@@ -137,6 +118,9 @@ class RelayDestinations {
 ///
 /// [health] is keyed by normalized url.
 ///
+/// The relays in [chosen] are targets whoever declared them. They count toward
+/// [maxTargets], and toward the choices of the pubkeys that did declare them.
+///
 /// With more than [maxTargets] relays to pick, every pubkey gets its first
 /// choice before anyone gets a second one. If that leaves pubkeys out, relays
 /// that serve the most pubkeys come first instead.
@@ -145,18 +129,20 @@ RelayDestinations selectDestinations(
   required int maxPerPubkey,
   required int maxTargets,
   Map<String, RelayHealth> health = const {},
+  Set<String> chosen = const {},
   Set<String> exclude = const {},
 }) {
   final excluded = _normalized(exclude);
+  final fixed = _normalized(chosen).difference(excluded);
   final pubkeysOf = _byRelay(declared, excluded);
   final relaysOf = {
     for (final MapEntry(key: pubkey, value: urls) in declared.entries)
       pubkey: _normalized(urls).difference(excluded),
   };
-  RelayDestinations pick(Set<String> initial) {
+  RelayDestinations pick(Set<String> preferred) {
     final targets = _pickTargets(
       relaysOf.values,
-      initial: initial,
+      initial: {...fixed, ...preferred},
       maxPerPubkey: maxPerPubkey,
       maxTargets: maxTargets,
       ranking: _Ranking(health),
@@ -173,10 +159,13 @@ RelayDestinations selectDestinations(
     return byChoice;
   }
   final cover = coverPubkeys(
-    relaysOf,
+    {
+      for (final MapEntry(key: pubkey, value: urls) in relaysOf.entries)
+        if (urls.intersection(fixed).isEmpty) pubkey: urls,
+    },
     coverage: 1,
     health: health,
-    maxRelays: maxTargets,
+    maxRelays: maxTargets - fixed.length,
   );
   final byReach = pick(cover.assignments.keys.toSet());
   return byReach.unreached.length < byChoice.unreached.length

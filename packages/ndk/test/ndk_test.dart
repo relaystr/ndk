@@ -5,6 +5,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import 'helpers/test_ndk.dart';
 import 'mocks/mock_event_verifier.dart';
 import 'mocks/mock_relay.dart';
 
@@ -51,7 +52,7 @@ void main() async {
         );
         await relay1.startServer(textNotes: key1TextNotes);
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: Bip340EventVerifier(),
             cache: MemCacheManager(),
@@ -110,7 +111,7 @@ void main() async {
 
         final cache = MemCacheManager();
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: Bip340EventVerifier(),
             cache: cache,
@@ -157,7 +158,7 @@ void main() async {
       );
       await relay1.startServer(textNotes: key1TextNotes);
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(result: false),
           cache: MemCacheManager(),
@@ -188,7 +189,7 @@ void main() async {
       );
       await explicitRelay.startServer();
 
-      final ndk = Ndk.emptyBootstrapRelaysConfig();
+      final ndk = createTestNdkWithoutBootstrapRelays();
 
       final query = ndk.requests.query(
         filters: [
@@ -213,7 +214,7 @@ void main() async {
         );
         await explicitRelay.startServer(textNotes: key1TextNotes);
 
-        final ndk = Ndk.emptyBootstrapRelaysConfig();
+        final ndk = createTestNdkWithoutBootstrapRelays();
 
         final query = ndk.requests.query(
           filters: [

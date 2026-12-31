@@ -5,6 +5,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -67,7 +68,7 @@ void authHandlerTests(NdkEngine engine) {
       return relay;
     }
 
-    Ndk ndkFor(List<MockRelay> relays, _Handler? handler) => Ndk(
+    Ndk ndkFor(List<MockRelay> relays, _Handler? handler) => createTestNdk(
       NdkConfig(
         eventVerifier: MockEventVerifier(),
         cache: MemCacheManager(),
@@ -77,12 +78,8 @@ void authHandlerTests(NdkEngine engine) {
       ),
     );
 
-    Iterable<RelayConnectionKey> boundKeys(Ndk ndk, String url) => ndk
-        .relays
-        .globalState
-        .relays
-        .keys
-        .where((k) => !k.isAnonymous && k.url == url);
+    Iterable<RelayConnectionKey> boundKeys(Ndk ndk, String url) =>
+        connectionKeysOf(ndk).where((k) => !k.isAnonymous && k.url == url);
 
     test('require goes out only where the handler agrees', () async {
       final relays = [await authRelay(), await authRelay(), await authRelay()];
@@ -376,7 +373,7 @@ void authHandlerTests(NdkEngine engine) {
       'waiting on the handler does not spend the broadcast timeout',
       () async {
         final relay = await authRelay(requireAuthForEvents: true);
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: MemCacheManager(),
@@ -419,7 +416,7 @@ void nip77AuthHandlerTests() {
         relay.negentropyItems['a' * 64] = 1000;
         await relay.startServer();
 
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: MemCacheManager(),

@@ -2,6 +2,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import 'mock_event_verifier.dart';
 import 'mock_relay.dart';
 
@@ -21,7 +22,7 @@ void main() {
     test('replaceable events (kind 10002) should be replaced by newer version from same author', () async {
       final keyPair = Bip340.generatePrivateKey();
 
-      final ndkWriter = Ndk(
+      final ndkWriter = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -68,7 +69,7 @@ void main() {
           .broadcastDoneFuture;
 
       // Query from a fresh client to bypass any local cache
-      final ndkReader = Ndk(
+      final ndkReader = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -104,7 +105,7 @@ void main() {
     test('addressable events (kind 30023) should be replaced by newer version with same d-tag', () async {
       final keyPair = Bip340.generatePrivateKey();
 
-      final ndkWriter = Ndk(
+      final ndkWriter = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),
@@ -151,7 +152,7 @@ void main() {
           .broadcast(nostrEvent: signedNew, specificRelays: [mockRelay.url])
           .broadcastDoneFuture;
 
-      final ndkReader = Ndk(
+      final ndkReader = createTestNdk(
         NdkConfig(
           cache: MemCacheManager(),
           eventVerifier: MockEventVerifier(),

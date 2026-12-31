@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ndk_core/data_layer/models/nip_01_event_model.dart';
+import 'package:ndk_core/domain_layer/entities/broadcast_pipeline/broadcast_pipeline_entities.dart';
+import 'package:ndk_core/domain_layer/entities/broadcast_response.dart';
 import 'package:ndk_core/domain_layer/entities/broadcast_state.dart';
+import 'package:ndk_core/domain_layer/entities/relay_publish_outcome.dart';
 
 import '../../entities/event_cache_records.dart';
 
@@ -26,6 +29,7 @@ import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 
 import 'broadcast_sender.dart';
 import 'delivery_policy.dart';
+import 'unresolved_broadcasts.dart';
 
 /// Background manager for persisted broadcast delivery.
 ///
@@ -40,11 +44,17 @@ import 'delivery_policy.dart';
 class PendingBroadcastDelivery {
   static const Duration defaultRetryInterval = Duration(seconds: 15);
   static const Duration defaultSignAttemptTimeout = Duration(seconds: 15);
+
+  /// how long [stop] waits for the routed broadcasts it follows to report the
+  /// relays they chose
+  static const Duration followerDrainTimeout = Duration(seconds: 2);
   final EventStore _eventStore;
   final EventDeliveryStore _eventDeliveryStore;
   final BroadcastSender _sender;
   final Accounts _accounts;
   final Duration _signAttemptTimeout;
+  final bool Function(String relayUrl)? _isRelayPermitted;
+  final UnresolvedBroadcasts _unresolved;
   final Set<String> _flushInProgress = {};
   final Map<String, int> _activeSignAttemptIds = {};
   final Map<String, int> _latestSignAttemptIds = {};
@@ -59,6 +69,7 @@ class PendingBroadcastDelivery {
   Timer? _retryTimer;
   bool _stopped = false;
   final Set<Future<void>> _inFlightOperations = {};
+  final Set<Future<void>> _followers = {};
 
   PendingBroadcastDelivery({
     required this._eventStore,
@@ -66,7 +77,10 @@ class PendingBroadcastDelivery {
     required BroadcastSender broadcastSender,
     required this._accounts,
     this._signAttemptTimeout = defaultSignAttemptTimeout,
-  }) : _sender = broadcastSender;
+    this._isRelayPermitted,
+    UnresolvedBroadcasts? unresolvedBroadcasts,
+  }) : _sender = broadcastSender,
+       _unresolved = unresolvedBroadcasts ?? UnresolvedBroadcasts();
 
   /// Starts periodic due-retry processing.
   ///
@@ -98,10 +112,16 @@ class PendingBroadcastDelivery {
   }
 
   Future<void> stop() async {
-    _stopped = true;
     _retryTimer?.cancel();
     _retryTimer = null;
+    final followers = _followers.toList(growable: false);
+    if (followers.isNotEmpty) {
+      await Future.wait(followers)
+          .timeout(followerDrainTimeout, onTimeout: () => const []);
+    }
+    _stopped = true;
     _authPolicies.clear();
+    _unresolved.clear();
     final operations = _inFlightOperations.toList(growable: false);
     if (operations.isNotEmpty) {
       await Future.wait(operations);
@@ -126,6 +146,7 @@ class PendingBroadcastDelivery {
       return;
     }
     await _retryDueSigning(reconnectRelay: reconnectRelay);
+    await _resolveMissingRecipients();
 
     if (_stopped) {
       return;
@@ -217,6 +238,224 @@ class PendingBroadcastDelivery {
     required Iterable<String> relayUrls,
     required bool requiresInteractiveSigning,
     AuthPolicy? auth,
+  }) => _enqueue(
+    event: event,
+    reasons: {
+      for (final relayUrl in relayUrls) relayUrl: RelayDeliveryReason.explicit,
+    },
+    requiresInteractiveSigning: requiresInteractiveSigning,
+    auth: auth,
+  );
+
+  /// Persists the relays that routing chooses for a broadcast, and what becomes
+  /// of the event there, so that the rest is retried.
+  ///
+  /// Nothing is persisted before the relays are chosen. Recipients without a
+  /// known inbox are looked up again later. It completes once the broadcast is
+  /// over and never fails. A report that cannot be stored is logged, and its
+  /// relays are stored with the next one. [stop] waits a while for what the
+  /// broadcast still reports.
+  Future<void> followRoutedBroadcast(
+    NdkBroadcastResponse response, {
+    AuthPolicy? auth,
+    List<Nip01Event> relatedEvents = const [],
+  }) {
+    if (_stopped ||
+        DeliveryPolicy.forEvent(response.publishEvent).kind ==
+            DeliveryPolicyKind.doNotRetry) {
+      return Future.value();
+    }
+    final following = _follow(
+      response,
+      auth: auth,
+      relatedEvents: relatedEvents,
+    );
+    _followers.add(following);
+    following.whenComplete(() => _followers.remove(following)).ignore();
+    return following;
+  }
+
+  Future<void> _follow(
+    NdkBroadcastResponse response, {
+    required AuthPolicy? auth,
+    required List<Nip01Event> relatedEvents,
+  }) async {
+    final enqueued = <String>{};
+    try {
+      await for (final delivery in response.deliveryUpdates) {
+        if (_stopped) return;
+        final event = delivery.event ?? response.publishEvent;
+        final write = _persistRouted(
+          delivery,
+          event: event,
+          enqueued: enqueued,
+          auth: auth,
+        );
+        _trackOperation(write.catchError((_) {}));
+        try {
+          await write;
+        } catch (error, stackTrace) {
+          Logger.log.w(
+            () => 'could not persist delivery of ${event.id}',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+        if (delivery.isFinal && !_stopped) {
+          _unresolved.add(
+            UnresolvedBroadcast(
+              event: event,
+              recipients: delivery.unresolvedRecipients,
+              auth: auth,
+              relatedEvents: relatedEvents,
+              isTracked: enqueued.isNotEmpty,
+            ),
+          );
+        }
+      }
+    } catch (error, stackTrace) {
+      Logger.log.w(
+        () => 'lost the delivery reports of ${response.publishEvent.id}',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  Future<void> _persistRouted(
+    BroadcastDelivery delivery, {
+    required Nip01Event event,
+    required Set<String> enqueued,
+    required AuthPolicy? auth,
+  }) async {
+    final added = <String, RelayDeliveryReason>{};
+    for (final BroadcastTargetDelivery(:target) in delivery.targets) {
+      if (enqueued.contains(target.relayUrl)) continue;
+      added.putIfAbsent(target.relayUrl, () => _reasonFor(target));
+    }
+    if (added.isNotEmpty) {
+      await _keepSignature(event);
+      await _enqueue(
+        event: event,
+        reasons: added,
+        requiresInteractiveSigning: false,
+        auth: auth,
+      );
+      enqueued.addAll(added.keys);
+    }
+    if (!delivery.isFinal) return;
+    await persistSpecificRelayBroadcastResult(event, [
+      for (final BroadcastTargetDelivery(:target, :outcome) in delivery.targets)
+        if (outcome != null)
+          RelayBroadcastResponse(
+            relayUrl: target.relayUrl,
+            okReceived:
+                outcome.isAccepted ||
+                outcome.status == RelayPublishStatus.rejected,
+            broadcastSuccessful: outcome.isAccepted,
+            msg:
+                outcome.message ??
+                (outcome.isAccepted ? '' : outcome.status.name),
+          ),
+    ]);
+  }
+
+  static RelayDeliveryReason _reasonFor(BroadcastTarget target) {
+    final roles = {for (final reason in target.reasons) reason.role};
+    if (roles.contains(BroadcastTargetRole.outbox) ||
+        roles.contains(BroadcastTargetRole.configured)) {
+      return RelayDeliveryReason.authorWrite;
+    }
+    return roles.contains(BroadcastTargetRole.inbox)
+        ? RelayDeliveryReason.mentionRead
+        : RelayDeliveryReason.hint;
+  }
+
+  Future<void> _keepSignature(Nip01Event event) async {
+    if (event.sig == null) return;
+    final cached = await _eventStore.loadEvent(event.id);
+    if (cached != null && cached.sig == null) {
+      await _eventStore.saveEvent(event);
+    }
+  }
+
+  Future<void> _resolveMissingRecipients() async {
+    for (final (broadcast, looks) in _unresolved.takeDue()) {
+      if (_stopped) return;
+      UnresolvedBroadcast left;
+      try {
+        left = await _addTargetsFor(broadcast);
+      } catch (error, stackTrace) {
+        Logger.log.w(
+          () => 'could not look for inboxes for ${broadcast.event.id}',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        left = broadcast;
+      }
+      if (_stopped) return;
+      _unresolved.add(left, looks: looks + 1);
+    }
+  }
+
+  Future<UnresolvedBroadcast> _addTargetsFor(
+    UnresolvedBroadcast broadcast,
+  ) async {
+    final UnresolvedBroadcast(:event, :recipients, :auth, :isTracked) =
+        broadcast;
+    final record = await _eventDeliveryStore.loadEventDeliveryRecord(event.id);
+    if ((record == null && isTracked) ||
+        _isExpiredEvent(event) ||
+        await _isObsoleteReplaceableOrAddressableEvent(event)) {
+      return broadcast.withRecipients(const {});
+    }
+    final plan = await _sender.plan(
+      event,
+      auth: auth,
+      relatedEvents: broadcast.relatedEvents,
+    );
+    final reached = <String>{};
+    final relayUrls = <String>{};
+    for (final target in plan?.targets.values ?? const <BroadcastTarget>[]) {
+      final served = {
+        for (final reason in target.reasons)
+          if (reason.role == BroadcastTargetRole.inbox) ?reason.pubkey,
+      }.intersection(recipients);
+      if (served.isEmpty) continue;
+      reached.addAll(served);
+      relayUrls.add(target.relayUrl);
+    }
+    final known = await _eventDeliveryStore.loadRelayDeliveryTargets(
+      eventId: event.id,
+    );
+    relayUrls.removeAll(known.map((target) => target.relayUrl));
+    final missing = recipients.difference(reached);
+    if (relayUrls.isEmpty || _stopped) return broadcast.withRecipients(missing);
+    if (record == null) await _keepSignature(event);
+    await _enqueue(
+      event: event,
+      reasons: {
+        for (final relayUrl in relayUrls)
+          relayUrl: RelayDeliveryReason.mentionRead,
+      },
+      requiresInteractiveSigning: false,
+      auth: auth,
+    );
+    final enrolled =
+        record ?? await _eventDeliveryStore.loadEventDeliveryRecord(event.id);
+    if (enrolled != null) await _saveSigningOutcome(enrolled);
+    return broadcast.withRecipients(missing, isTracked: enrolled != null);
+  }
+
+  bool _isHeldBack(RelayDeliveryTarget target) =>
+      target.reason != RelayDeliveryReason.explicit &&
+      _isRelayPermitted?.call(target.relayUrl) == false;
+
+  Future<void> _enqueue({
+    required Nip01Event event,
+    required Map<String, RelayDeliveryReason> reasons,
+    required bool requiresInteractiveSigning,
+    required AuthPolicy? auth,
   }) async {
     if (_stopped) {
       return;
@@ -224,7 +463,7 @@ class PendingBroadcastDelivery {
     // One durable aggregate record plus one durable target per relay gives NDK
     // enough state to recover delivery after restart without mutating a shared
     // in-memory list.
-    final relayUrlList = relayUrls.toSet().toList()..sort();
+    final relayUrlList = reasons.keys.toList()..sort();
     Logger.log.d(() => 'enqueue pending delivery ${event.id} -> $relayUrlList');
     final existing = await _eventDeliveryStore.loadEventDeliveryRecord(
       event.id,
@@ -262,8 +501,13 @@ class PendingBroadcastDelivery {
     };
 
     final targets = relayUrlList.map((relayUrl) {
-      final existingTarget = existingByRelay[relayUrl];
-      if (existingTarget != null) {
+      final known = existingByRelay[relayUrl];
+      if (known != null) {
+        final existingTarget =
+            reasons[relayUrl] == RelayDeliveryReason.explicit &&
+                known.reason != RelayDeliveryReason.explicit
+            ? known.copyWith(reason: RelayDeliveryReason.explicit)
+            : known;
         // only the relays of this call are re-attributed; the same event may
         // be on its way to another relay as somebody else
         if (auth == null) {
@@ -284,7 +528,7 @@ class PendingBroadcastDelivery {
       return RelayDeliveryTarget(
         eventId: event.id,
         relayUrl: relayUrl,
-        reason: RelayDeliveryReason.explicit,
+        reason: reasons[relayUrl] ?? RelayDeliveryReason.explicit,
         authCanonical: auth?.canonical,
       );
     }).toList();
@@ -437,7 +681,8 @@ class PendingBroadcastDelivery {
           .loadRelayDeliveryTargets(relayUrl: relayUrl, excludeAcked: true);
       final now = Nip01Event.secondsSinceEpoch();
       final targets = persistedTargets.where((target) {
-        if (target.state == RelayDeliveryState.permanentFailure) {
+        if (target.state == RelayDeliveryState.permanentFailure ||
+            _isHeldBack(target)) {
           return false;
         }
 
@@ -780,7 +1025,7 @@ class PendingBroadcastDelivery {
       if (target.state == RelayDeliveryState.permanentFailure) {
         continue;
       }
-      if (_isParkedForIdentity(target)) {
+      if (_isParkedForIdentity(target) || _isHeldBack(target)) {
         continue;
       }
       if (target.nextRetryAt != null && target.nextRetryAt! > now) {

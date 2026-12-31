@@ -5,6 +5,8 @@ import 'package:ndk_core/data_layer/repositories/nostr_transport/websocket_clien
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
+
 class _CompressionRelay {
   late final HttpServer _server;
   final Map<String, List<String?>> extensionOffers = {};
@@ -50,7 +52,7 @@ Ndk _createNdk(
   required NdkEngine engine,
   required bool compressionEnabled,
 }) {
-  return Ndk(
+  return createTestNdk(
     NdkConfig(
       cache: MemCacheManager(),
       eventVerifier: Bip340EventVerifier(),

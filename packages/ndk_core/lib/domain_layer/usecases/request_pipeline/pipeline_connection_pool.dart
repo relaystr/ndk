@@ -10,6 +10,8 @@ import '../../entities/connection_source.dart';
 import '../../entities/nip_01_event.dart';
 import '../../entities/nostr_message_raw.dart';
 import '../../entities/relay_connection_key.dart';
+import '../../entities/relay_connectivity.dart';
+import '../../entities/relay_health.dart';
 import '../../entities/relay_publish_outcome.dart';
 import '../../repositories/nostr_transport.dart';
 import '../../repositories/request_pipeline/pipeline_frame_sink.dart';
@@ -55,8 +57,8 @@ class PipelineRelayPool {
   final Map<String, PipelineRelayRequest> _requests = {};
   final Map<String, Set<Completer<void>>> _requestSentWaiters = {};
 
-  /// Wire ids whose REQ went out. Unlike `openRequestIds` (cleared on EOSE), a
-  /// live subscription stays here until it is unregistered or the relay ends it.
+  /// Wire ids whose REQ went out, kept until the request is unregistered.
+  /// Unlike `openRequestIds`, they outlive a connection that drops.
   final Set<String> _sentWireIds = {};
   final Map<String, bool> _retiredWireIds = {};
   static const int _maxRetiredWireIds = 1024;
@@ -76,8 +78,57 @@ class PipelineRelayPool {
       if (connection.isConnected) connection.key.url,
   };
 
+  /// Every connection of this pool, open or not. A relay can hold several, one
+  /// per identity.
+  List<RelayConnectivity> get connections => [
+    for (final connection in _connections.values)
+      RelayConnectivity(
+        key: connection.key,
+        relay: connection.relay,
+        relayTransport: connection.transport,
+      )..stats = connection.stats,
+  ];
+
   /// Emits [connectedRelayUrls] whenever a connection opens or goes away.
   Stream<Set<String>> get connectedRelayUrlChanges => _connectedRelays.stream;
+
+  final Map<String, RelayHealth> _health = {};
+  static const int _maxHealthEntries = 1000;
+  static const int _maxHealthAttempts = 16;
+
+  /// What the last connection attempts to each relay came to, by relay url.
+  /// Relays not tried for the longest are forgotten first.
+  Map<String, RelayHealth> get relayHealth {
+    final connected = connectedRelayUrls;
+    return {
+      for (final MapEntry(key: url, value: health) in _health.entries)
+        url: RelayHealth(
+          isConnected: connected.contains(url),
+          successes: health.successes,
+          failures: health.failures,
+        ),
+    };
+  }
+
+  void _recordAttempt(PipelineRelayConnection connection, {required bool ok}) {
+    if (ok) {
+      connection.relay.succeededToConnect();
+      connection.stats.connections++;
+    } else {
+      connection.relay.failedToConnect();
+      connection.stats.connectionErrors++;
+    }
+
+    final url = connection.key.url;
+    final known = _health.remove(url) ?? const RelayHealth();
+    final attempts = known.successes + known.failures;
+    final divisor = attempts < _maxHealthAttempts ? 1 : 2;
+    _health[url] = RelayHealth(
+      successes: known.successes ~/ divisor + (ok ? 1 : 0),
+      failures: known.failures ~/ divisor + (ok ? 0 : 1),
+    );
+    if (_health.length > _maxHealthEntries) _health.remove(_health.keys.first);
+  }
 
   void _reportConnectivity() => _connectedRelays.add(connectedRelayUrls);
 
@@ -263,15 +314,15 @@ class PipelineRelayPool {
     if (!identical(_connections[key], connection)) return _connectionClosed;
 
     if (opened) {
-      connection.relay.succeededToConnect();
-      connection.stats.connections++;
+      _recordAttempt(connection, ok: true);
       _reportConnectivity();
       if (previous != null) _replay(key, unsentToo: false);
       return null;
     }
 
-    connection.relay.failedToConnect();
-    connection.stats.connectionErrors++;
+    if (connection.stats.connectionErrors == 0) {
+      _recordAttempt(connection, ok: false);
+    }
     final reason =
         connection.lastTransportError?.toString() ??
         'no connection within ${timeout.inMilliseconds} ms';
@@ -311,8 +362,7 @@ class PipelineRelayPool {
       failRequestsLeftBehind(key);
       return;
     }
-    connection.relay.succeededToConnect();
-    connection.stats.connections++;
+    _recordAttempt(connection, ok: true);
     _reportConnectivity();
     _replay(key, unsentToo: false);
   }
@@ -348,6 +398,7 @@ class PipelineRelayPool {
       if (failFast && connection.transportErrors > knownErrors) return false;
       try {
         await transport.ready.timeout(const Duration(milliseconds: 250));
+        if (transport.isOpen()) continue;
       } catch (_) {
         // ready is recreated on reconnect; the loop re-reads it each time.
       }
@@ -356,7 +407,8 @@ class PipelineRelayPool {
     return connection.transport?.isOpen() ?? false;
   }
 
-  /// Sends a REQ. Returns a failure reason, or null on success.
+  /// Sends the REQ of a request passed to [register]. Returns a failure reason,
+  /// or null on success. It is not sent once the request is unregistered.
   Future<String?> sendReq(PipelineRelayRequest request) async {
     if (blockedRelays.contains(request.relayUrl)) return 'relay is blocked';
 
@@ -367,35 +419,49 @@ class PipelineRelayPool {
     if (connection == null) return 'connection closed before sending';
 
     try {
-      await _send(
-        connection,
-        ClientMsg(
-          ClientMsgType.kReq,
-          id: request.wireId,
-          filters: request.filters,
-        ),
-      );
-      connection.stats.openRequestIds.add(request.wireId);
-      _markSent(request);
-      return null;
+      final sent = await _sendRegistered(connection, request);
+      return sent ? null : 'request ended before it was sent';
     } catch (e) {
       return '$e';
     }
   }
 
-  /// Sends CLOSE unless the relay already ended the subscription.
+  Future<bool> _sendRegistered(
+    PipelineRelayConnection connection,
+    PipelineRelayRequest request,
+  ) async {
+    final transport = await _readyTransport(connection);
+    if (!identical(_requests[request.wireId], request)) return false;
+    _checkOpen(connection, transport);
+    transport.send(
+      jsonEncode(
+        ClientMsg(
+          ClientMsgType.kReq,
+          id: request.wireId,
+          filters: request.filters,
+        ).toJson(),
+      ),
+    );
+    connection.stats.openRequestIds.add(request.wireId);
+    request.sent = true;
+    request.sentAuthenticated = _auth?.isAuthenticated(request.key) ?? false;
+    _markSent(request);
+    return true;
+  }
+
+  /// Sends CLOSE unless the REQ never went out or the relay already ended it.
   void sendClose(PipelineRelayRequest request) {
-    if (request.endedByRelay) return;
+    if (request.endedByRelay || !_sentWireIds.contains(request.wireId)) return;
     final connection = _connections[request.key];
     if (connection == null) return;
 
-    _send(connection, ClientMsg(ClientMsgType.kClose, id: request.wireId))
-        .then((_) {
-          connection.stats.openRequestIds.remove(request.wireId);
-        })
-        .catchError((Object _) {
-          connection.stats.openRequestIds.remove(request.wireId);
-        });
+    connection.stats.openRequestIds.remove(request.wireId);
+    unawaited(
+      _send(
+        connection,
+        ClientMsg(ClientMsgType.kClose, id: request.wireId),
+      ).catchError((Object _) {}),
+    );
   }
 
   /// Sends a signed [event] on the connection for [key] and completes with what
@@ -593,7 +659,7 @@ class PipelineRelayPool {
     if (msg.type == NostrMessageRawType.event) {
       final wireId = msg.requestId;
       if (wireId == null) return;
-      final request = _requests[wireId];
+      final request = _requestOn(key, wireId);
       if (request == null) return;
 
       final event = msg.nip01Event;
@@ -611,19 +677,29 @@ class PipelineRelayPool {
       final data = msg.otherData;
       if (data is! List || data.length < 2 || data[1] is! String) return;
       final wireId = data[1] as String;
-      final request = _requests[wireId];
-      if (request == null) return;
+      final request = _requestOn(key, wireId);
+      if (request == null || !request.sent) return;
 
-      connection.stats.openRequestIds.remove(wireId);
       if (msg.type == NostrMessageRawType.eose) {
-        if (request.closeOnEose) request.endedByRelay = true;
+        if (request.closeOnEose) {
+          sendClose(request);
+          request.endedByRelay = true;
+        }
         request.onEose(key.url);
       } else {
+        connection.stats.openRequestIds.remove(wireId);
         request.endedByRelay = true;
         final message = data.length > 2 ? data[2] : null;
         request.onClosed(message is String ? message : null, key.url);
       }
     }
+  }
+
+  /// The request [wireId] if it belongs to the connection for [key]. Wire ids
+  /// are guessable by other relays, which must not answer in its place.
+  PipelineRelayRequest? _requestOn(RelayConnectionKey key, String wireId) {
+    final request = _requests[wireId];
+    return request?.key == key ? request : null;
   }
 
   int _bumpGeneration(RelayConnectionKey key) {
@@ -641,8 +717,7 @@ class PipelineRelayPool {
     _reconnectTimers.remove(key)?.cancel();
     final generation = _bumpGeneration(key);
     _auth?.onTransportChanged(key);
-    connection.relay.succeededToConnect();
-    connection.stats.connections++;
+    _recordAttempt(connection, ok: true);
     _reportConnectivity();
     replayOpenRequests(key);
     Logger.log.d(
@@ -658,8 +733,7 @@ class PipelineRelayPool {
     Object? error,
   ) {
     if (!identical(_connections[key], connection)) return;
-    connection.relay.failedToConnect();
-    connection.stats.connectionErrors++;
+    _recordAttempt(connection, ok: false);
     if (error != null) {
       connection.transportErrors++;
       connection.lastTransportError = error;
@@ -681,6 +755,13 @@ class PipelineRelayPool {
     });
   }
 
+  /// Whether the connection for [key] is down and may still come back. Its
+  /// requests are then replayed, or fail once it is given up on.
+  bool isReconnecting(RelayConnectionKey key) {
+    final connection = _connections[key];
+    return connection != null && !connection.isConnected;
+  }
+
   /// Replays subscriptions that survived a transport replacement.
   void replayOpenRequests(RelayConnectionKey key) =>
       _replay(key, unsentToo: true);
@@ -693,19 +774,7 @@ class PipelineRelayPool {
       if (request.key != key || request.endedByRelay) continue;
       if (!unsentToo && !_sentWireIds.contains(request.wireId)) continue;
       unawaited(
-        _send(
-              connection,
-              ClientMsg(
-                ClientMsgType.kReq,
-                id: request.wireId,
-                filters: request.filters,
-              ),
-            )
-            .then((_) {
-              connection.stats.openRequestIds.add(request.wireId);
-              _markSent(request);
-            })
-            .catchError((Object _) {}),
+        _sendRegistered(connection, request).catchError((Object _) => false),
       );
     }
   }

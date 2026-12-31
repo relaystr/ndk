@@ -1,6 +1,8 @@
 import 'package:ndk/ndk.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
+
 void main() {
   group('Custom Logger', () {
     test('Logger levels should work correctly', () {
@@ -104,7 +106,7 @@ void main() {
         Logger.setLogLevel(LogLevel.warning);
 
         // no cashu seed phrase, which Cashu warns about as it is built
-        final ndk = Ndk(
+        final ndk = createTestNdk(
           NdkConfig(
             eventVerifier: Bip340EventVerifier(),
             cache: MemCacheManager(),

@@ -7,6 +7,7 @@ import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:ndk_core/shared/nips/nip04/nip04.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_relay.dart';
 
 /// Tests for the NIP-17 [Dms] usecase.
@@ -39,7 +40,7 @@ void main() async {
         bootstrapRelays: [relay.url],
         ignoreRelays: [],
       );
-      ndk = Ndk(config);
+      ndk = createTestNdk(config);
       await ndk.relays.seedRelaysConnected;
 
       // Alice logs in

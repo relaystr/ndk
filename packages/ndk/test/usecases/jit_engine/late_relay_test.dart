@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../../helpers/test_ndk.dart';
 import '../../mocks/mock_event_verifier.dart';
 import '../../mocks/mock_relay.dart';
 
@@ -28,15 +31,16 @@ void main() {
       });
 
       await fast.startServer(nip65s: {key1: nip65}, textNotes: {key1: note});
+      final handshake = Completer<void>();
       await slow.startServer(
         nip65s: {key1: nip65},
         textNotes: {key1: note},
         // the pubkey strategy connects to this one without holding the request
-        // open, so it is long over by the time the connection is up
-        delayConnection: Duration(seconds: 2),
+        // open, so it is over by the time the connection is up
+        holdConnections: handshake.future,
       );
 
-      final ndk = Ndk(
+      final ndk = createTestNdk(
         NdkConfig(
           eventVerifier: MockEventVerifier(),
           cache: MemCacheManager(),
@@ -54,8 +58,17 @@ void main() {
         ),
       );
       expect(await response.future, isNotEmpty);
+      expect(slow.heldConnections, greaterThan(0));
+      expect(slow.connectedClientCount, 0);
+      final requestedInTime = slow.connectionsThatRequested(response.requestId);
 
-      await Future.delayed(Duration(seconds: 3));
+      handshake.complete();
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (slow.releasedConnections < slow.heldConnections &&
+          DateTime.now().isBefore(deadline)) {
+        await Future.delayed(const Duration(milliseconds: 20));
+      }
+      await Future.delayed(const Duration(milliseconds: 200));
 
       expect(
         ndk.relays.globalState.inFlightRequests.keys,
@@ -64,7 +77,7 @@ void main() {
       );
       expect(
         slow.connectionsThatRequested(response.requestId),
-        0,
+        requestedInTime,
         reason: 'a REQ sent after the request ended is one nobody would CLOSE',
       );
 

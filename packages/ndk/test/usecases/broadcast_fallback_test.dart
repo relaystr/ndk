@@ -3,6 +3,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import '../mocks/mock_event_verifier.dart';
 import '../mocks/mock_relay.dart';
 
@@ -58,17 +59,11 @@ void main() {
         ]);
 
         final cache = MemCacheManager();
-        await cache.saveUserRelayList(
-          UserRelayList.fromNip65(
-            Nip65(
-              pubKey: bob.publicKey,
-              relays: {otherRelay.url: ReadWriteMarker.readOnly},
-              createdAt: Nip01Event.secondsSinceEpoch(),
-            ),
-          ),
-        );
+        await cacheRelayList(cache, bob.publicKey, {
+          otherRelay.url: ReadWriteMarker.readOnly,
+        });
 
-        ndk = Ndk(
+        ndk = createTestNdk(
           NdkConfig(
             eventVerifier: MockEventVerifier(),
             cache: cache,
@@ -96,9 +91,7 @@ void main() {
         test('stays on the bootstrap relays after ${contact.key}', () async {
           await contact.value(ndk, otherRelay);
           final deadline = DateTime.now().add(const Duration(seconds: 5));
-          while (!ndk.relays.connectedRelays.any(
-            (relay) => relay.url == otherRelay.url,
-          )) {
+          while (!isConnectedTo(ndk, otherRelay.url)) {
             if (DateTime.now().isAfter(deadline)) {
               fail('never connected to ${otherRelay.name}');
             }

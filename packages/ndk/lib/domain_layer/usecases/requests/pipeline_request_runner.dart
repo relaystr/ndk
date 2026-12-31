@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:rxdart/rxdart.dart';
 
 import 'package:ndk_core/shared/logger/logger.dart';
-import 'package:ndk_core/shared/nips/nip01/event_kind_classification.dart';
 
 import 'package:ndk_core/domain_layer/entities/global_state.dart';
 import 'package:ndk_core/domain_layer/entities/ndk_request.dart';
@@ -25,6 +24,7 @@ import '../../repositories/stores/event_store.dart';
 import '../stream_response_cleaner/stream_response_cleaner.dart';
 import 'concurrency_check.dart';
 import 'event_store_cache_reader.dart';
+import 'persist_event_stream.dart';
 import 'verified_event_cache.dart';
 import 'verify_event_stream.dart';
 
@@ -92,11 +92,18 @@ class PipelineRequestRunner {
   final List<EventFilter> _eventOutFilters;
   final VerifiedEventMemCache _verifiedEventIds;
 
+  final RequestRoutingPolicy _directPolicy;
+  final RequestRoutingPolicy? _routingPolicy;
+
   late final RequestPipeline _pipeline;
 
-  final Map<String, PipelineHandle> _handles = {};
+  final Map<String, ({PipelineHandle handle, void Function() abort})> _running =
+      {};
   final Map<String, _PipelineOutcomes> _outcomes = {};
 
+  /// Creates a runner that lets [routingPolicy] choose the relays of requests
+  /// that name neither relays nor a relay set. Without one these go to the
+  /// hinted relays, or to [bootstrapRelays].
   PipelineRequestRunner({
     required this._globalState,
     required this._pool,
@@ -106,10 +113,12 @@ class PipelineRequestRunner {
     required this._eventOutFilters,
     required this._verifiedEventIds,
     required List<String> bootstrapRelays,
-  }) : _eventStore = eventStore {
+    this._routingPolicy,
+  }) : _eventStore = eventStore,
+       _directPolicy = SimpleRoutingPolicy(defaultRelays: bootstrapRelays) {
     _pipeline = RequestPipeline(
       cacheStage: CacheStage(reader: EventStoreCacheReader(eventStore)),
-      routingPolicy: SimpleRoutingPolicy(defaultRelays: bootstrapRelays),
+      routingPolicy: _directPolicy,
       coordinatorFactory: (sinks, request) => PipelineCoordinator(
         pool: _pool,
         auth: _auth,
@@ -124,16 +133,31 @@ class PipelineRequestRunner {
     );
   }
 
-  bool get hasActiveRequests => _handles.isNotEmpty;
+  bool get hasActiveRequests => _running.isNotEmpty;
 
-  NdkResponse run(NdkRequest request) {
+  RequestRoutingPolicy _policyFor(
+    NdkRequest request,
+    RequestRoutingPolicy? ofRequest,
+  ) => request.explicitRelays != null || request.relaySet != null
+      ? _directPolicy
+      : ofRequest ?? _routingPolicy ?? _directPolicy;
+
+  /// Runs [request]. [routingPolicy] takes precedence over the policy of this
+  /// runner, but never over relays or a relay set the request names.
+  NdkResponse run(NdkRequest request, {RequestRoutingPolicy? routingPolicy}) {
+    final policy = _policyFor(request, routingPolicy);
     final state = RequestState(request);
     // The pipeline's collector owns timeout/terminal state. RequestState's own
     // timer would otherwise close the user stream without tearing down the
     // relay REQs or firing the request's timeout callbacks.
     state.cancelTimeout();
-    final outcomes = _PipelineOutcomes();
-    _outcomes[request.id] = outcomes;
+
+    final replaced =
+        request.cacheRead &&
+        ConcurrencyCheck(_globalState).check(state, routingPolicy: policy);
+    final outcomes =
+        (replaced ? _outcomes[state.servedBy?.id] : null) ??
+        _PipelineOutcomes();
 
     PipelineHandle? handle;
     // RxDart's doOnCancel observes cancellation of the user subscription even
@@ -141,7 +165,7 @@ class PipelineRequestRunner {
     final publicStream = state.stream.doOnCancel(() {
       final current = handle;
       if (current != null && !current.isTerminal()) {
-        unawaited(current.cancel());
+        unawaited(current.cancel().catchError(_logCancelError));
       }
     });
 
@@ -153,18 +177,22 @@ class PipelineRequestRunner {
       relayOutcomesDone: state.controller.done.then((_) => outcomes.snapshot),
     );
 
-    // Match the legacy path: duplicate suppression applies to cache-backed
-    // requests only. The public in-flight map is also used for closeSubscription,
-    // even though the pipeline tracks the actual wire work.
-    final replaced =
-        request.cacheRead && ConcurrencyCheck(_globalState).check(state);
-    if (replaced) {
-      _outcomes.remove(request.id);
-      outcomes.close();
-      state.cancelTimeout();
-      return response;
-    }
+    if (replaced) return response;
+    _outcomes[request.id] = outcomes;
     _globalState.inFlightRequests[state.id] = state;
+
+    final aborted = Completer<void>();
+    void abort() {
+      if (!aborted.isCompleted) aborted.complete();
+      unawaited(state.controller.close());
+    }
+
+    void timeOut() {
+      outcomes.markTimedOut();
+      abort();
+      request.timeoutCallback?.call();
+      request.timeoutCallbackUserFacing?.call();
+    }
 
     final networkInput = StreamController<Nip01Event>.broadcast();
     final cacheInput = StreamController<Nip01Event>.broadcast();
@@ -173,12 +201,15 @@ class PipelineRequestRunner {
       unverifiedStreamInput: networkInput.stream,
       eventVerifier: _eventVerifier,
       verifiedEventCache: _verifiedEventIds,
+      cancelSignal: aborted.future,
     )();
 
-    final preparedNetworkStream = _prepareNetworkStream(
-      verifiedNetworkStream,
-      writeToCache: request.cacheWrite,
-    );
+    final preparedNetworkStream = request.cacheWrite
+        ? PersistEventStream(
+            verifiedStreamInput: verifiedNetworkStream,
+            eventStore: _eventStore,
+          )()
+        : verifiedNetworkStream;
 
     StreamResponseCleaner(
       inputStreams: [preparedNetworkStream, cacheInput.stream],
@@ -205,7 +236,7 @@ class PipelineRequestRunner {
 
     state.controller.done.then((_) {
       _globalState.inFlightRequests.remove(state.id);
-      _handles.remove(request.id);
+      _running.remove(request.id);
       _outcomes.remove(request.id);
       outcomes.close();
       unawaited(state.networkController.close());
@@ -215,18 +246,17 @@ class PipelineRequestRunner {
 
     handle = _pipeline.start(
       descriptor,
-      onTerminal: (terminal) {
-        if (terminal.kind == TerminalKind.timedOut ||
-            terminal.kind == TerminalKind.failed) {
-          outcomes.markTimedOut();
-        }
-        if (terminal.kind == TerminalKind.timedOut) {
-          request.timeoutCallback?.call();
-          request.timeoutCallbackUserFacing?.call();
-        }
+      routingPolicy: policy,
+      onTerminal: (terminal) => switch (terminal.kind) {
+        TerminalKind.timedOut => timeOut(),
+        TerminalKind.failed => outcomes.markTimedOut(),
+        TerminalKind.cancelled => abort(),
+        TerminalKind.completed => null,
       },
+      delivered: state.controller.done,
+      onDeliveryTimeout: timeOut,
     );
-    _handles[request.id] = handle;
+    _running[request.id] = (handle: handle, abort: abort);
 
     handle.stream.listen(
       (deliverable) {
@@ -251,49 +281,31 @@ class PipelineRequestRunner {
 
   /// Closes a pipeline-owned request. Returns true when this runner handled it.
   Future<bool> close(String subId, {String? reason}) async {
-    final handle = _handles.remove(subId);
-    if (handle == null) return false;
-    await handle.cancel();
+    final running = _running[subId];
+    if (running == null) return false;
+    try {
+      await running.handle.cancel();
+    } finally {
+      running.abort();
+    }
     return true;
   }
 
   Future<void> closeAll() async {
-    final ids = _handles.keys.toList();
+    final ids = _running.keys.toList();
     for (final id in ids) {
-      await close(id, reason: 'closeAll');
+      try {
+        await close(id, reason: 'closeAll');
+      } catch (error, stackTrace) {
+        _logCancelError(error, stackTrace);
+      }
     }
   }
 
-  Stream<Nip01Event> _prepareNetworkStream(
-    Stream<Nip01Event> verifiedNetworkStream, {
-    required bool writeToCache,
-  }) {
-    if (!writeToCache) return verifiedNetworkStream;
-
-    return verifiedNetworkStream
-        .asyncMap((event) => _persistAndFilterVisibleNetworkEvent(event))
-        .whereType<Nip01Event>();
-  }
-
-  Future<Nip01Event?> _persistAndFilterVisibleNetworkEvent(
-    Nip01Event event,
-  ) async {
-    if (EventKindClassification.isEphemeralKind(event.kind)) return event;
-
-    await _eventStore.saveEventIfAbsent(event);
-
-    // ignore: deprecated_member_use
-    if (event.sources.isNotEmpty) {
-      await _eventStore.addEventSources(
-        eventId: event.id,
-        // ignore: deprecated_member_use
-        relayUrls: event.sources.toSet(),
+  static void _logCancelError(Object error, StackTrace stackTrace) =>
+      Logger.log.w(
+        () => 'could not close a pipeline request',
+        error: error,
+        stackTrace: stackTrace,
       );
-    }
-
-    if (event.kind == 5) return event;
-
-    final visible = await _eventStore.loadEvents(ids: [event.id], limit: 1);
-    return visible.any((candidate) => candidate.id == event.id) ? event : null;
-  }
 }

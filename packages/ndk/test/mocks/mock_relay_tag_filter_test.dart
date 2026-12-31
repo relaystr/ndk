@@ -3,6 +3,7 @@ import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:test/test.dart';
 
+import '../helpers/test_ndk.dart';
 import 'mock_event_verifier.dart';
 import 'mock_relay.dart';
 
@@ -175,7 +176,7 @@ Future<List<Nip01Event>> _queryRelay({
   await relay.startServer();
   addTearDown(relay.stopServer);
 
-  final writer = Ndk(
+  final writer = createTestNdk(
     NdkConfig(
       cache: MemCacheManager(),
       eventVerifier: MockEventVerifier(),
@@ -190,7 +191,7 @@ Future<List<Nip01Event>> _queryRelay({
         .broadcastDoneFuture;
   }
 
-  final reader = Ndk(
+  final reader = createTestNdk(
     NdkConfig(
       cache: MemCacheManager(),
       eventVerifier: MockEventVerifier(),

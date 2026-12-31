@@ -11,7 +11,7 @@ import '../../entities/request_pipeline/request_pipeline_entities.dart';
 /// Routing is stream-first: one request owns one [route] stream which receives
 /// the initial planning trigger plus every collector replan trigger. A policy
 /// may answer asynchronously and may emit zero, one, or many plans per trigger.
-abstract class RoutingPolicy {
+abstract class RequestRoutingPolicy {
   Stream<PlanningOutput> route(Stream<PlanningInput> inputs);
 
   /// Convenience wrapper for callers that only need the initial plan.
@@ -28,7 +28,7 @@ abstract class RoutingPolicy {
     await for (final event in output) {
       if (event is PlanProduced) return event.plan;
     }
-    throw StateError('RoutingPolicy produced no initial plan');
+    throw StateError('RequestRoutingPolicy produced no initial plan');
   }
 
   /// Convenience wrapper for a single follow-up trigger.
@@ -53,12 +53,16 @@ abstract class RoutingPolicy {
   }
 }
 
+/// Former name of [RequestRoutingPolicy].
+@Deprecated('Use RequestRoutingPolicy instead')
+typedef RoutingPolicy = RequestRoutingPolicy;
+
 /// Baseline routing policy:
 /// - explicitRelays win, then a precomputed relaySet, then hintedRelays, then defaults.
 /// - relaySet routing keeps the author/p-tag splitting from RelaySetsEngine.
 /// - creates one indexed subrequest per target relay (1..N).
 /// - attaches default completion contract based on request kind.
-class SimpleRoutingPolicy extends RoutingPolicy {
+class SimpleRoutingPolicy extends RequestRoutingPolicy {
   final List<String> defaultRelays;
   int _versionSeq = 0;
 

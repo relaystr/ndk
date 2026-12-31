@@ -21,6 +21,7 @@ class Broadcast {
   final EventStore _eventStore;
   final EventDeliveryStore _eventDeliveryStore;
   final PendingBroadcastDelivery? _pendingDelivery;
+  final bool _retryRoutedBroadcasts;
 
   /// creates a new [Broadcast] facade instance
   ///
@@ -30,6 +31,7 @@ class Broadcast {
     required this._eventStore,
     required this._eventDeliveryStore,
     required PendingBroadcastDelivery this._pendingDelivery,
+    this._retryRoutedBroadcasts = false,
   }) : _sender = broadcastSender;
 
   /// [throws] if the default signer and the custom signer are null \
@@ -54,8 +56,8 @@ class Broadcast {
   /// an identity that cannot sign \
   /// [retryDelivery] whether this broadcast is persisted and retried until every relay acked it.
   /// `false` sends once and forgets: nothing is enrolled in pending delivery, so no delivery
-  /// record is written and no retry happens, whatever the relays answer. Only specific-relay
-  /// broadcasts are ever enrolled, so this has no effect on a gossip broadcast. \
+  /// record is written and no retry happens, whatever the relays answer. Without
+  /// [specificRelays] a broadcast is only enrolled when [NdkConfig.retryRoutedBroadcasts] is set. \
   /// [returns] a [NdkBroadcastResponse] object containing the result => success per relay
   NdkBroadcastResponse broadcast({
     required Nip01Event nostrEvent,
@@ -66,6 +68,27 @@ class Broadcast {
     bool? saveToCache,
     AuthPolicy? auth,
     bool retryDelivery = true,
+  }) => _broadcast(
+    nostrEvent: nostrEvent,
+    specificRelays: specificRelays,
+    customSigner: customSigner,
+    considerDonePercent: considerDonePercent,
+    timeout: timeout,
+    saveToCache: saveToCache,
+    auth: auth,
+    retryDelivery: retryDelivery,
+  );
+
+  NdkBroadcastResponse _broadcast({
+    required Nip01Event nostrEvent,
+    required Iterable<String>? specificRelays,
+    required EventSigner? customSigner,
+    double? considerDonePercent,
+    Duration? timeout,
+    bool? saveToCache,
+    required AuthPolicy? auth,
+    required bool retryDelivery,
+    Iterable<Nip01Event> relatedEvents = const [],
   }) {
     // prep for pending delivery enrollment
     final cleanedSpecificRelays = specificRelays != null
@@ -84,11 +107,23 @@ class Broadcast {
       timeout: timeout,
       saveToCache: saveToCache,
       auth: auth,
+      relatedEvents: relatedEvents,
     );
     final responseDoneFuture = response.broadcastDoneFuture;
 
     // enroll in pending delivery for specific-relay broadcasts
     final pendingDelivery = _pendingDelivery;
+    if (retryDelivery &&
+        _retryRoutedBroadcasts &&
+        pendingDelivery != null &&
+        specificRelays == null) {
+      return _followRouted(
+        response,
+        pendingDelivery,
+        auth: auth,
+        relatedEvents: relatedEvents,
+      );
+    }
     Future<void>? pendingEnrollment;
     if (retryDelivery &&
         pendingDelivery != null &&
@@ -121,6 +156,34 @@ class Broadcast {
       publishEvent: response.publishEvent,
       broadcastDoneStream: response.broadcastDone,
       broadcastDoneFuture: broadcastDoneFuture,
+      deliveryUpdates: response.deliveryUpdates,
+      deliveryDone: response.deliveryDone,
+    );
+  }
+
+  NdkBroadcastResponse _followRouted(
+    NdkBroadcastResponse response,
+    PendingBroadcastDelivery pendingDelivery, {
+    required AuthPolicy? auth,
+    required Iterable<Nip01Event> relatedEvents,
+  }) {
+    var isOver = false;
+    response.deliveryDone.then((_) => isOver = true).ignore();
+    final persisted = pendingDelivery.followRoutedBroadcast(
+      response,
+      auth: auth,
+      relatedEvents: relatedEvents.toList(),
+    );
+    final done = response.broadcastDoneFuture.then((responses) async {
+      if (isOver) await persisted;
+      return responses;
+    })..ignore();
+    return NdkBroadcastResponse(
+      publishEvent: response.publishEvent,
+      broadcastDoneStream: response.broadcastDone,
+      broadcastDoneFuture: done,
+      deliveryUpdates: response.deliveryUpdates,
+      deliveryDone: response.deliveryDone,
     );
   }
 
@@ -492,12 +555,13 @@ class Broadcast {
       );
     }
 
-    return broadcast(
+    return _broadcast(
       nostrEvent: deletionEvent,
       specificRelays: customRelays,
       customSigner: mySigner,
       auth: auth,
       retryDelivery: retryDelivery,
+      relatedEvents: [...allEvents, ...allEventsAndAllVersions],
     );
   }
 }
