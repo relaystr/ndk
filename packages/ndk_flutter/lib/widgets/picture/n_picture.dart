@@ -123,9 +123,13 @@ class NPicture extends StatelessWidget {
     String pictureUrl,
     Metadata? metadata,
   ) {
+    final radius = circleAvatarRadius;
     return Image.network(
       pictureUrl,
       fit: BoxFit.cover,
+      cacheWidth: radius == null || radius <= 0
+          ? null
+          : (radius * 4 * MediaQuery.devicePixelRatioOf(context)).ceil(),
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;
 
