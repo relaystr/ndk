@@ -3,8 +3,6 @@ import 'dart:io';
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 
-/// Whether this test run sends requests and broadcasts through the pipelines
-/// instead of the engines, chosen with `NDK_TEST_PIPELINE=1`.
 final bool _runsOnPipelines = Platform.environment['NDK_TEST_PIPELINE'] == '1';
 
 /// Builds the [Ndk] of a test, without [config] like [Ndk.defaultConfig].

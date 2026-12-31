@@ -58,14 +58,15 @@ void main() {
       );
 
       await _waitUntil(
-        () => relay.totalRequestedSubscriptionCount > 0,
+        () => relay.receivedRequestIds.isNotEmpty,
         reason: 'the query never reached the relay',
       );
-      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(relay.totalRequestedSubscriptionCount, 0);
 
       await relay.closeClientSockets();
 
       final events = await response.future;
+      expect(relay.receivedRequestIds.length, greaterThan(1));
 
       expect(
         events.map((e) => e.content),

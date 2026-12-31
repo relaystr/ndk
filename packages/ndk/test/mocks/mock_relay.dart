@@ -107,6 +107,24 @@ class MockRelay {
       )
       .length;
 
+  /// how many handshakes arrived while connections are held or delayed
+  int heldConnections = 0;
+
+  /// how many of the [heldConnections] were let through, opened or not
+  int releasedConnections = 0;
+
+  /// ids of every REQ received, in order, recorded before [delayResponse]
+  final List<String> receivedRequestIds = [];
+
+  /// whether a connection holds a live subscription for [subscriptionId], or
+  /// for an id the request pipeline derived from it
+  bool hasActiveSubscription(String subscriptionId) =>
+      _clientSubscriptions.values.any(
+        (subscriptions) => subscriptions.keys.any(
+          (id) => id == subscriptionId || id.startsWith('$subscriptionId:'),
+        ),
+      );
+
   int get activeSubscriptionCount => _clientSubscriptions.values.fold<int>(
     0,
     (count, subscriptions) => count + subscriptions.length,
@@ -283,6 +301,7 @@ class MockRelay {
     Map<String, Nip01Event>? nip85Assertions,
     Duration? delayResponse,
     Duration? delayConnection,
+    Future<void>? holdConnections,
   }) async {
     final myPromise = Completer<void>();
 
@@ -337,15 +356,23 @@ class MockRelay {
 
     this.server = server;
     final Stream<WebSocket> stream;
-    if (delayConnection == null) {
+    if (delayConnection == null && holdConnections == null) {
       stream = server.transform(WebSocketTransformer());
     } else {
       // holds the handshake, not the answers: it is how a client is left with a
       // connection that is still opening
       final upgrades = StreamController<WebSocket>();
       server.listen((request) async {
-        await Future.delayed(delayConnection);
-        upgrades.add(await WebSocketTransformer.upgrade(request));
+        heldConnections++;
+        if (delayConnection != null) await Future.delayed(delayConnection);
+        if (holdConnections != null) await holdConnections;
+        try {
+          upgrades.add(await WebSocketTransformer.upgrade(request));
+        } catch (error) {
+          log('MockRelay: a held client left before its handshake: $error');
+        } finally {
+          releasedConnections++;
+        }
       }, onDone: upgrades.close);
       stream = upgrades.stream;
     }
@@ -377,6 +404,9 @@ class MockRelay {
             if (allwaysSendBadJson) {
               _send(webSocket, '{"bad_json":,}');
               return;
+            }
+            if (_requestIdOf(message) case final requestId?) {
+              receivedRequestIds.add(requestId);
             }
             if (delayResponse != null) {
               await Future.delayed(delayResponse);
@@ -1326,6 +1356,18 @@ class MockRelay {
       }
     } catch (e) {
       return {'error': 'Error processing method $method: $e'};
+    }
+  }
+
+  static String? _requestIdOf(dynamic message) {
+    if (message is! String || !message.startsWith('["REQ"')) return null;
+    try {
+      final decoded = json.decode(message);
+      return decoded is List && decoded.length > 1 && decoded[1] is String
+          ? decoded[1] as String
+          : null;
+    } catch (_) {
+      return null;
     }
   }
 }
