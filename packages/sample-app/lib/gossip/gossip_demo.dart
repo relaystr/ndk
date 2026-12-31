@@ -6,10 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip10/reply.dart';
+import 'package:ndk/shared/nips/nip18/repost.dart';
 import 'package:ndk/shared/nips/nip25/reactions.dart';
 
 import '../network/network_settings.dart';
 import 'reply_audience.dart';
+import 'reposted.dart';
 
 /// How the relays of a request are chosen.
 enum GossipDemoRouting {
@@ -23,7 +25,7 @@ enum GossipDemoRouting {
 /// What is read.
 enum GossipDemoRead { follows, posts, mentions }
 
-/// Which of the loaded posts are shown.
+/// Which of the loaded posts are shown. Reposts count as root posts.
 enum GossipDemoFilter { all, roots, replies }
 
 /// What is published.
@@ -113,6 +115,8 @@ class GossipDemo extends ChangeNotifier {
   /// how many posts are shown
   static const maxPosts = 50;
 
+  static const _feedKinds = [Nip01Event.kTextNodeKind, Repost.kKind];
+
   /// how many people tagged in a listed post have their profiles loaded
   static const _maxTaggedProfiles = 9;
 
@@ -139,6 +143,11 @@ class GossipDemo extends ChangeNotifier {
   final Set<String> _requestedProfiles = {};
   Timer? _profileTimer;
 
+  final Map<String, Nip01Event?> _originals = {};
+  final Set<String> _requestedOriginals = {};
+  final List<Nip01Event> _wantedOriginals = [];
+  Timer? _originalsTimer;
+
   final Map<String, ReplyAudience> _audiences = {};
   final Map<String, List<String>> _inboxes = {};
 
@@ -161,7 +170,7 @@ class GossipDemo extends ChangeNotifier {
     relayList = earlier.relayList;
     _filter = earlier.filter;
     _listId = earlier.id;
-    _nameShownPosts();
+    _completeShownPosts();
     _notify();
   }
 
@@ -170,7 +179,7 @@ class GossipDemo extends ChangeNotifier {
   set filter(GossipDemoFilter value) {
     if (value == _filter) return;
     _filter = value;
-    _nameShownPosts();
+    _completeShownPosts();
     _notify();
   }
 
@@ -232,12 +241,112 @@ class GossipDemo extends ChangeNotifier {
   /// The inboxes [pubkey] declared, null while they are not known.
   List<String>? inboxesOf(String pubkey) => _inboxes[pubkey];
 
-  void _nameShownPosts() => _wantProfiles({
-    for (final post in shownPosts) ...[
-      post.pubKey,
-      ...taggedIn(post).take(_maxTaggedProfiles),
-    ],
-  });
+  /// The note that [repost] passes on, null while or as long as it is not found.
+  Nip01Event? originalOf(Nip01Event repost) => _originals[repost.id];
+
+  /// Whether the note that [repost] passes on was looked for in vain.
+  bool isOriginalMissing(Nip01Event repost) =>
+      _originals.containsKey(repost.id) && _originals[repost.id] == null;
+
+  /// Loads the names, and the reposted notes, that the shown posts need.
+  void _completeShownPosts() {
+    final posts = shownPosts;
+    _wantProfiles({
+      for (final post in posts) ...[
+        ..._peopleOf(post),
+        if (originalOf(post) case final original?) ..._peopleOf(original),
+      ],
+    });
+    for (final post in posts) {
+      if (isRepost(post) && _requestedOriginals.add(post.id)) {
+        unawaited(_loadOriginal(post));
+      }
+    }
+  }
+
+  static Iterable<String> _peopleOf(Nip01Event post) => [
+    post.pubKey,
+    ...taggedIn(post).take(_maxTaggedProfiles),
+  ];
+
+  /// Takes the note embedded in [repost], or asks relays for it together with
+  /// others that are missing.
+  Future<void> _loadOriginal(Nip01Event repost) async {
+    final embedded = embeddedIn(repost);
+    if (embedded != null && await _isAuthentic(embedded)) {
+      _showOriginals({repost.id: embedded});
+      return;
+    }
+    if (_disposed) return;
+    _wantedOriginals.add(repost);
+    _originalsTimer ??= Timer(
+      const Duration(milliseconds: 200),
+      _fetchOriginals,
+    );
+  }
+
+  Future<bool> _isAuthentic(Nip01Event event) async {
+    try {
+      return await _ndk.config.eventVerifier.verify(event);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _fetchOriginals() async {
+    _originalsTimer = null;
+    final reposts = _wantedOriginals.toList();
+    _wantedOriginals.clear();
+    final authors = <String>{};
+    final ids = <String>{};
+    final idsWithoutAuthor = <String>{};
+    for (final repost in reposts) {
+      final id = repostedId(repost);
+      final author = repostedAuthor(repost);
+      if (id == null) continue;
+      if (author != null) authors.add(author);
+      (author == null ? idsWithoutAuthor : ids).add(id);
+    }
+    final found = await Future.wait([
+      if (ids.isNotEmpty) _loadNotes(ids, authors: authors),
+      if (idsWithoutAuthor.isNotEmpty) _loadNotes(idsWithoutAuthor),
+    ]);
+    final notes = {
+      for (final events in found)
+        for (final event in events) event.id: event,
+    };
+    _showOriginals({
+      for (final repost in reposts) repost.id: notes[repostedId(repost)],
+    });
+  }
+
+  Future<List<Nip01Event>> _loadNotes(
+    Set<String> ids, {
+    Iterable<String>? authors,
+  }) async {
+    try {
+      return await _ndk.requests
+          .query(
+            filter: Filter(
+              kinds: const [Nip01Event.kTextNodeKind],
+              ids: ids.toList(),
+              authors: authors?.toList(),
+            ),
+            timeout: timeout,
+          )
+          .future;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  void _showOriginals(Map<String, Nip01Event?> originals) {
+    _originals.addAll(originals);
+    _wantProfiles({
+      for (final original in originals.values.nonNulls) ..._peopleOf(original),
+    });
+    _notify();
+  }
 
   /// Looks in the cache for who started the thread of [post], as NDK does.
   Future<void> _findRootAuthor(Nip01Event post) async {
@@ -339,7 +448,9 @@ class GossipDemo extends ChangeNotifier {
       _wantProfiles([pubkey]);
       if (what != GossipDemoRead.follows) {
         return Filter(
-          kinds: const [Nip01Event.kTextNodeKind],
+          kinds: what == GossipDemoRead.posts
+              ? _feedKinds
+              : const [Nip01Event.kTextNodeKind],
           authors: what == GossipDemoRead.posts ? [pubkey] : null,
           pTags: what == GossipDemoRead.mentions ? [pubkey] : null,
           limit: 30,
@@ -348,11 +459,7 @@ class GossipDemo extends ChangeNotifier {
       final contacts = await _ndk.follows.getContactList(pubkey);
       final follows = contacts?.contacts.toList() ?? const [];
       if (follows.isEmpty) throw 'No follow list found.';
-      return Filter(
-        kinds: const [Nip01Event.kTextNodeKind],
-        authors: follows,
-        limit: 50,
-      );
+      return Filter(kinds: _feedKinds, authors: follows, limit: 50);
     });
   }
 
@@ -384,6 +491,11 @@ class GossipDemo extends ChangeNotifier {
     final run = result = GossipReadResult(title);
     relayList = null;
     _requestedProfiles.removeWhere((pubkey) => !_profiles.containsKey(pubkey));
+    _originals.removeWhere((repostId, original) {
+      final isMissing = original == null;
+      if (isMissing) _requestedOriginals.remove(repostId);
+      return isMissing;
+    });
     _notify();
     return run;
   }
@@ -424,10 +536,12 @@ class GossipDemo extends ChangeNotifier {
       await for (final event in response.stream) {
         run.events = [...run.events, event]
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        if (run.events.length <= maxPosts && _isCurrent(run)) _nameShownPosts();
+        if (run.events.length <= maxPosts && _isCurrent(run)) {
+          _completeShownPosts();
+        }
         _changed(run);
       }
-      if (_isCurrent(run)) _nameShownPosts();
+      if (_isCurrent(run)) _completeShownPosts();
       run.outcomes = await response.relayOutcomesDone;
       final unlisted = <String>{};
       for (final pubkey in run.people) {
@@ -588,6 +702,7 @@ class GossipDemo extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _profileTimer?.cancel();
+    _originalsTimer?.cancel();
     unawaited(_accountChanges.cancel());
     super.dispose();
   }

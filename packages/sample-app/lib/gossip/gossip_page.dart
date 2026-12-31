@@ -8,6 +8,7 @@ import '../login_popup.dart';
 import 'gossip_demo.dart';
 import 'gossip_widgets.dart';
 import 'reply_audience.dart';
+import 'reposted.dart';
 
 /// Shows how gossip routing reads from outboxes and delivers to inboxes.
 class GossipPage extends StatelessWidget {
@@ -366,25 +367,36 @@ class _GossipViewState extends State<_GossipView>
           _explanation(
             'Showing ${shown.length} of ${result.events.length} loaded posts.',
           ),
-        for (final event in shown)
-          GossipNote(
-            key: ValueKey(event.id),
-            event: event,
-            nameOf: _demo.nameOf,
-            details: switch (taggedIn(event)) {
-              final tagged when tagged.isNotEmpty => TaggedPeople(
-                tagged,
-                nameOf: _demo.nameOf,
-              ),
-              _ => null,
-            },
-            onReplies: () => _demo.readReplies(event),
-            onRespond: () => _respondTo(event),
-          ),
+        for (final post in shown) _post(post),
         if (result.isDone && result.error == null && result.events.isEmpty)
           const Text('No posts found on these relays.'),
       ],
     ];
+  }
+
+  Widget _post(Nip01Event post) {
+    final key = ValueKey(post.id);
+    final repostedBy = isRepost(post) ? _demo.nameOf(post.pubKey) : null;
+    final event = repostedBy == null ? post : _demo.originalOf(post);
+    if (event == null) {
+      return MissingRepost(
+        key: key,
+        repostedBy: repostedBy ?? '',
+        isLoading: !_demo.isOriginalMissing(post),
+      );
+    }
+    final tagged = taggedIn(event);
+    return GossipNote(
+      key: key,
+      event: event,
+      repostedBy: repostedBy,
+      nameOf: _demo.nameOf,
+      details: tagged.isEmpty
+          ? null
+          : TaggedPeople(tagged, nameOf: _demo.nameOf),
+      onReplies: () => _demo.readReplies(event),
+      onRespond: () => _respondTo(event),
+    );
   }
 
   List<Widget> _publishTab(BuildContext context) {

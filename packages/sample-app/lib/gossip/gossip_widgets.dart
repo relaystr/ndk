@@ -523,6 +523,7 @@ class GossipNote extends StatelessWidget {
     super.key,
     required this.event,
     required this.nameOf,
+    this.repostedBy,
     this.details,
     this.onReplies,
     this.onRespond,
@@ -530,6 +531,9 @@ class GossipNote extends StatelessWidget {
 
   final Nip01Event event;
   final String Function(String pubkey) nameOf;
+
+  /// the name of who passed it on
+  final String? repostedBy;
 
   /// what else to say about it
   final Widget? details;
@@ -544,6 +548,10 @@ class GossipNote extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (repostedBy case final name?) ...[
+            _RepostedBy(name),
+            const SizedBox(height: 8),
+          ],
           PersonName(nameOf(event.pubKey), bold: true),
           const SizedBox(height: 4),
           Text(event.content, maxLines: 5, overflow: TextOverflow.ellipsis),
@@ -573,6 +581,60 @@ class GossipNote extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Stands in for a reposted note that is not loaded.
+class MissingRepost extends StatelessWidget {
+  const MissingRepost({
+    super.key,
+    required this.repostedBy,
+    required this.isLoading,
+  });
+
+  final String repostedBy;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.symmetric(vertical: 4),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _RepostedBy(repostedBy),
+          const SizedBox(height: 8),
+          Text(isLoading ? 'Loading the post' : 'The post was not found'),
+        ],
+      ),
+    ),
+  );
+}
+
+class _RepostedBy extends StatelessWidget {
+  const _RepostedBy(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      children: [
+        Icon(Icons.repeat, size: 16, color: color),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            '$name reposted',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: color),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Names the people a post tags.

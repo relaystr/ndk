@@ -33,6 +33,28 @@ class MockNetwork {
     ],
   );
 
+  /// A repost by Alice of [bobsNote], with [embedded] as its content.
+  Nip01Event repost({
+    String embedded = '',
+    String? id,
+    int createdAt = 1700000300,
+  }) => _signed(
+    alice,
+    embedded,
+    createdAt,
+    kind: 6,
+    tags: [
+      ['e', id ?? bobsNote.id, ''],
+      ['p', bob.publicKey],
+    ],
+  );
+
+  /// Makes Alice's outbox serve [events] too.
+  void addToAlicesOutbox(List<Nip01Event> events) => alicesOutbox.textNotes = {
+    ...?alicesOutbox.textNotes,
+    for (final event in events) Bip340.generatePrivateKey(): event,
+  };
+
   Nip01Event _signed(
     KeyPair key,
     String content,

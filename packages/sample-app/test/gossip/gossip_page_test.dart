@@ -65,6 +65,11 @@ void main() {
     await tester.runAsync(() async {
       final network = MockNetwork();
       await network.start();
+      network.addToAlicesOutbox([
+        network.repost(
+          embedded: Nip01EventModel.fromEntity(network.bobsNote).toJsonString(),
+        ),
+      ]);
       final (appNdk, gossip) = network.app(account: network.alicesAccount);
 
       Future<void> until(Finder finder) async {
@@ -114,7 +119,9 @@ void main() {
 
       await tap(find.text('Root posts'));
       expect(find.text('hello bob'), findsNothing);
-      expect(find.text('Showing 0 of 1 loaded posts.'), findsOneWidget);
+      expect(find.text('Showing 1 of 2 loaded posts.'), findsOneWidget);
+      await until(find.text('Alice reposted'));
+      await until(find.text('hello from bob'));
       await tap(find.text('All'));
       expect(find.text('hello bob'), findsOneWidget);
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ndk/ndk.dart';
@@ -150,6 +151,39 @@ void main() {
       demo.filter = GossipDemoFilter.replies;
       await demo.readReplies(network.bobsNote);
       expect(demo.filter, GossipDemoFilter.all);
+    });
+
+    test('shows reposts as root posts with the note they pass on', () async {
+      final note = Nip01EventModel.fromEntity(network.bobsNote);
+      final forged = {...note.toJson(), 'content': 'never said'};
+      final embedding = network.repost(embedded: note.toJsonString());
+      final forging = network.repost(
+        embedded: jsonEncode(forged),
+        createdAt: 1700000301,
+      );
+      final naming = network.repost(createdAt: 1700000302);
+      final broken = network.repost(
+        embedded: '{"id":3}',
+        id: 'f' * 64,
+        createdAt: 1700000303,
+      );
+      final reposts = [broken, naming, forging, embedding];
+      network.addToAlicesOutbox(reposts);
+      final demo = demoOf()..filter = GossipDemoFilter.roots;
+
+      await demo.read(GossipDemoRead.posts, network.alice.publicKey);
+      expect(demo.result!.events, hasLength(5));
+      expect(demo.shownPosts, reposts);
+      for (var i = 0; i < 100 && !demo.isOriginalMissing(broken); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+
+      expect(demo.isOriginalMissing(broken), isTrue);
+      for (final repost in [naming, forging, embedding]) {
+        expect(demo.originalOf(repost)?.content, network.bobsNote.content);
+      }
+      demo.filter = GossipDemoFilter.replies;
+      expect(demo.shownPosts.map((post) => post.id), [network.mention.id]);
     });
 
     test('returns to the lists that replies were opened from', () async {
