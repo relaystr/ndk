@@ -126,7 +126,7 @@ class _NetworkPageState extends State<NetworkPage> {
             value: false,
             child: Text('Chosen for each request'),
           ),
-          DropdownMenuItem(value: true, child: Text('Kept between requests')),
+          DropdownMenuItem(value: true, child: Text('Kept for a day')),
         ],
         onChanged: canChangeGossip
             ? (value) => _save(saved.copyWith(keepRelays: value))
