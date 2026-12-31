@@ -12,9 +12,9 @@ final _bob = 'b' * 64;
 final _carol = 'c' * 64;
 
 void main() {
-  late MemCacheManager cache;
+  late _FlakyCache cache;
 
-  setUp(() => cache = MemCacheManager());
+  setUp(() => cache = _FlakyCache());
 
   Nip01Event note({int kind = 1, List<String> to = const []}) => Nip01Event(
     pubKey: _alice.publicKey,
@@ -228,32 +228,42 @@ void main() {
       reconnectRelay: (_) async => false,
     );
 
-    Future<void> publish(Nip01Event event) => pending.followRoutedBroadcast(
-      NdkBroadcastResponse(
-        publishEvent: event,
-        broadcastDoneStream: const Stream.empty(),
-        broadcastDoneFuture: Future.value(const []),
-        deliveryUpdates: Stream.value(
-          BroadcastDelivery(
-            event: event,
-            origin: BroadcastPlanOrigin.gossip,
-            targets: [
-              BroadcastTargetDelivery(
-                BroadcastTarget(
-                  relayUrl: 'wss://outbox.test',
-                  reasons: const [
-                    BroadcastTargetReason(BroadcastTargetRole.outbox),
-                  ],
-                ),
-                const RelayPublishOutcome(RelayPublishStatus.accepted),
-              ),
-            ],
-            unresolvedRecipients: [_bob, _carol],
-            isFinal: true,
+    BroadcastDelivery report(
+      Nip01Event event, {
+      Map<String, BroadcastTargetReason> targets = const {
+        'wss://outbox.test': _outbox,
+      },
+      List<String> unresolved = const [],
+      bool isFinal = true,
+    }) => BroadcastDelivery(
+      event: event,
+      origin: BroadcastPlanOrigin.gossip,
+      targets: [
+        for (final MapEntry(key: url, value: reason) in targets.entries)
+          BroadcastTargetDelivery(
+            BroadcastTarget(relayUrl: url, reasons: [reason]),
+            isFinal
+                ? const RelayPublishOutcome(RelayPublishStatus.accepted)
+                : null,
           ),
-        ),
-      ),
+      ],
+      unresolvedRecipients: unresolved,
+      isFinal: isFinal,
     );
+
+    Future<void> follow(Nip01Event event, List<BroadcastDelivery> reports) =>
+        pending.followRoutedBroadcast(
+          NdkBroadcastResponse(
+            publishEvent: event,
+            broadcastDoneStream: const Stream.empty(),
+            broadcastDoneFuture: Future.value(const []),
+            deliveryUpdates: Stream.fromIterable(reports),
+          ),
+        );
+
+    Future<void> publish(Nip01Event event) => follow(event, [
+      report(event, unresolved: [_bob, _carol]),
+    ]);
 
     test('are looked up again, and only their inboxes are added', () async {
       final event = note(to: [_bob, _carol]).copyWith(sig: 'sig');
@@ -296,6 +306,89 @@ void main() {
       expect(sender.planned, hasLength(2));
     });
 
+    test('are looked up even when nothing could be sent', () async {
+      final event = note(to: [_bob]).copyWith(sig: 'sig');
+      await follow(event, [
+        report(event, targets: const {}, unresolved: [_bob]),
+      ]);
+      expect(await cache.loadEventDeliveryRecord(event.id), isNull);
+
+      sender.targets = {
+        'wss://bob.test': [_inbox(_bob)],
+      };
+      now = now.add(const Duration(minutes: 1));
+      await pass();
+      expect((await targetsOf(event)).keys, ['wss://bob.test']);
+      expect(await cache.loadEventDeliveryRecord(event.id), isNotNull);
+    });
+
+    test('a look that failed is made again', () async {
+      final event = note(to: [_bob]).copyWith(sig: 'sig');
+      await publish(event);
+      sender.failures = 1;
+      now = now.add(const Duration(minutes: 1));
+      await pass();
+      expect(sender.planned, [event.id]);
+
+      sender.targets = {
+        'wss://bob.test': [_inbox(_bob)],
+      };
+      now = now.add(const Duration(minutes: 5));
+      await pass();
+      expect((await targetsOf(event)).keys, contains('wss://bob.test'));
+    });
+
+    test('relays a report could not store are stored with the next', () async {
+      final event = note().copyWith(sig: 'sig');
+      cache.targetWriteFailures = 1;
+      await follow(event, [report(event, isFinal: false), report(event)]);
+      expect(
+        (await targetsOf(event))['wss://outbox.test']?.state,
+        RelayDeliveryState.acked,
+      );
+    });
+
+    test('stopping keeps the relays reported until then', () async {
+      final event = note().copyWith(sig: 'sig');
+      final following = follow(event, [
+        report(event, isFinal: false),
+        report(
+          event,
+          targets: const {
+            'wss://outbox.test': _outbox,
+            'wss://replacement.test': _outbox,
+          },
+        ),
+      ]);
+      await pending.stop();
+      await following;
+      expect((await targetsOf(event)).keys.toSet(), {
+        'wss://outbox.test',
+        'wss://replacement.test',
+      });
+    });
+
+    test('a relay named by the caller stays named', () async {
+      final event = note(to: [_bob]).copyWith(sig: 'sig');
+      final bobs = {'wss://bob.test': _inbox(_bob)};
+      await follow(event, [report(event, targets: bobs, isFinal: false)]);
+      expect(
+        (await targetsOf(event))['wss://bob.test']?.reason,
+        RelayDeliveryReason.mentionRead,
+      );
+
+      await pending.enqueueSpecificRelayBroadcast(
+        event: event,
+        relayUrls: ['wss://bob.test'],
+        requiresInteractiveSigning: false,
+      );
+      await follow(event, [report(event, targets: bobs, isFinal: false)]);
+      expect(
+        (await targetsOf(event))['wss://bob.test']?.reason,
+        RelayDeliveryReason.explicit,
+      );
+    });
+
     test('are forgotten with the delivery', () async {
       final event = note(to: [_bob]).copyWith(sig: 'sig');
       await publish(event);
@@ -311,9 +404,23 @@ const _outbox = BroadcastTargetReason(BroadcastTargetRole.outbox);
 BroadcastTargetReason _inbox(String pubkey) =>
     BroadcastTargetReason(BroadcastTargetRole.inbox, pubkey: pubkey);
 
+class _FlakyCache extends MemCacheManager {
+  int targetWriteFailures = 0;
+
+  @override
+  Future<void> saveRelayDeliveryTargets(List<RelayDeliveryTarget> targets) {
+    if (targetWriteFailures > 0) {
+      targetWriteFailures--;
+      throw StateError('storage is unavailable');
+    }
+    return super.saveRelayDeliveryTargets(targets);
+  }
+}
+
 class _PlanningSender implements BroadcastSender {
   Map<String, List<BroadcastTargetReason>> targets = {};
   final List<String> planned = [];
+  int failures = 0;
 
   @override
   bool isEventInFlight(String eventId) => false;
@@ -325,6 +432,10 @@ class _PlanningSender implements BroadcastSender {
     Iterable<Nip01Event> relatedEvents = const [],
   }) async {
     planned.add(event.id);
+    if (failures > 0) {
+      failures--;
+      throw StateError('no relay lists');
+    }
     return BroadcastPlan(
       broadcastId: 'b',
       planVersion: 'v',

@@ -44,6 +44,10 @@ import 'unresolved_broadcasts.dart';
 class PendingBroadcastDelivery {
   static const Duration defaultRetryInterval = Duration(seconds: 15);
   static const Duration defaultSignAttemptTimeout = Duration(seconds: 15);
+
+  /// how long [stop] waits for the routed broadcasts it follows to report the
+  /// relays they chose
+  static const Duration followerDrainTimeout = Duration(seconds: 2);
   final EventStore _eventStore;
   final EventDeliveryStore _eventDeliveryStore;
   final BroadcastSender _sender;
@@ -65,6 +69,7 @@ class PendingBroadcastDelivery {
   Timer? _retryTimer;
   bool _stopped = false;
   final Set<Future<void>> _inFlightOperations = {};
+  final Set<Future<void>> _followers = {};
 
   PendingBroadcastDelivery({
     required this._eventStore,
@@ -107,9 +112,14 @@ class PendingBroadcastDelivery {
   }
 
   Future<void> stop() async {
-    _stopped = true;
     _retryTimer?.cancel();
     _retryTimer = null;
+    final followers = _followers.toList(growable: false);
+    if (followers.isNotEmpty) {
+      await Future.wait(followers)
+          .timeout(followerDrainTimeout, onTimeout: () => const []);
+    }
+    _stopped = true;
     _authPolicies.clear();
     _unresolved.clear();
     final operations = _inFlightOperations.toList(growable: false);
@@ -242,42 +252,70 @@ class PendingBroadcastDelivery {
   ///
   /// Nothing is persisted before the relays are chosen. Recipients without a
   /// known inbox are looked up again later. It completes once the broadcast is
-  /// over and never fails.
+  /// over and never fails. A report that cannot be stored is logged, and its
+  /// relays are stored with the next one. [stop] waits a while for what the
+  /// broadcast still reports.
   Future<void> followRoutedBroadcast(
     NdkBroadcastResponse response, {
     AuthPolicy? auth,
     List<Nip01Event> relatedEvents = const [],
-  }) async {
-    if (DeliveryPolicy.forEvent(response.publishEvent).kind ==
-        DeliveryPolicyKind.doNotRetry) {
-      return;
+  }) {
+    if (_stopped ||
+        DeliveryPolicy.forEvent(response.publishEvent).kind ==
+            DeliveryPolicyKind.doNotRetry) {
+      return Future.value();
     }
+    final following = _follow(
+      response,
+      auth: auth,
+      relatedEvents: relatedEvents,
+    );
+    _followers.add(following);
+    following.whenComplete(() => _followers.remove(following)).ignore();
+    return following;
+  }
+
+  Future<void> _follow(
+    NdkBroadcastResponse response, {
+    required AuthPolicy? auth,
+    required List<Nip01Event> relatedEvents,
+  }) async {
     final enqueued = <String>{};
     try {
       await for (final delivery in response.deliveryUpdates) {
         if (_stopped) return;
+        final event = delivery.event ?? response.publishEvent;
         final write = _persistRouted(
           delivery,
-          event: delivery.event ?? response.publishEvent,
+          event: event,
           enqueued: enqueued,
           auth: auth,
         );
         _trackOperation(write.catchError((_) {}));
-        await write;
-        if (delivery.isFinal && enqueued.isNotEmpty && !_stopped) {
+        try {
+          await write;
+        } catch (error, stackTrace) {
+          Logger.log.w(
+            () => 'could not persist delivery of ${event.id}',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+        if (delivery.isFinal && !_stopped) {
           _unresolved.add(
             UnresolvedBroadcast(
-              event: delivery.event ?? response.publishEvent,
+              event: event,
               recipients: delivery.unresolvedRecipients,
               auth: auth,
               relatedEvents: relatedEvents,
+              isTracked: enqueued.isNotEmpty,
             ),
           );
         }
       }
     } catch (error, stackTrace) {
       Logger.log.w(
-        () => 'could not persist delivery of ${response.publishEvent.id}',
+        () => 'lost the delivery reports of ${response.publishEvent.id}',
         error: error,
         stackTrace: stackTrace,
       );
@@ -290,10 +328,11 @@ class PendingBroadcastDelivery {
     required Set<String> enqueued,
     required AuthPolicy? auth,
   }) async {
-    final added = {
-      for (final BroadcastTargetDelivery(:target) in delivery.targets)
-        if (enqueued.add(target.relayUrl)) target.relayUrl: _reasonFor(target),
-    };
+    final added = <String, RelayDeliveryReason>{};
+    for (final BroadcastTargetDelivery(:target) in delivery.targets) {
+      if (enqueued.contains(target.relayUrl)) continue;
+      added.putIfAbsent(target.relayUrl, () => _reasonFor(target));
+    }
     if (added.isNotEmpty) {
       await _keepSignature(event);
       await _enqueue(
@@ -302,6 +341,7 @@ class PendingBroadcastDelivery {
         requiresInteractiveSigning: false,
         auth: auth,
       );
+      enqueued.addAll(added.keys);
     }
     if (!delivery.isFinal) return;
     await persistSpecificRelayBroadcastResult(event, [
@@ -331,8 +371,6 @@ class PendingBroadcastDelivery {
         : RelayDeliveryReason.hint;
   }
 
-  /// The cache may hold [event] as it was before signing. A retry reads it from
-  /// there and must not ask for another signature.
   Future<void> _keepSignature(Nip01Event event) async {
     if (event.sig == null) return;
     final cached = await _eventStore.loadEvent(event.id);
@@ -344,28 +382,32 @@ class PendingBroadcastDelivery {
   Future<void> _resolveMissingRecipients() async {
     for (final (broadcast, looks) in _unresolved.takeDue()) {
       if (_stopped) return;
+      UnresolvedBroadcast left;
       try {
-        final missing = await _addTargetsFor(broadcast);
-        if (_stopped) return;
-        _unresolved.add(broadcast.withRecipients(missing), looks: looks + 1);
+        left = await _addTargetsFor(broadcast);
       } catch (error, stackTrace) {
         Logger.log.w(
           () => 'could not look for inboxes for ${broadcast.event.id}',
           error: error,
           stackTrace: stackTrace,
         );
+        left = broadcast;
       }
+      if (_stopped) return;
+      _unresolved.add(left, looks: looks + 1);
     }
   }
 
-  /// Adds the inboxes that became known, and returns whose are still missing.
-  Future<Set<String>> _addTargetsFor(UnresolvedBroadcast broadcast) async {
-    final UnresolvedBroadcast(:event, :recipients, :auth) = broadcast;
+  Future<UnresolvedBroadcast> _addTargetsFor(
+    UnresolvedBroadcast broadcast,
+  ) async {
+    final UnresolvedBroadcast(:event, :recipients, :auth, :isTracked) =
+        broadcast;
     final record = await _eventDeliveryStore.loadEventDeliveryRecord(event.id);
-    if (record == null ||
+    if ((record == null && isTracked) ||
         _isExpiredEvent(event) ||
         await _isObsoleteReplaceableOrAddressableEvent(event)) {
-      return const {};
+      return broadcast.withRecipients(const {});
     }
     final plan = await _sender.plan(
       event,
@@ -387,23 +429,24 @@ class PendingBroadcastDelivery {
       eventId: event.id,
     );
     relayUrls.removeAll(known.map((target) => target.relayUrl));
-    if (relayUrls.isNotEmpty && !_stopped) {
-      await _enqueue(
-        event: event,
-        reasons: {
-          for (final relayUrl in relayUrls)
-            relayUrl: RelayDeliveryReason.mentionRead,
-        },
-        requiresInteractiveSigning: false,
-        auth: auth,
-      );
-      await _saveSigningOutcome(record);
-    }
-    return recipients.difference(reached);
+    final missing = recipients.difference(reached);
+    if (relayUrls.isEmpty || _stopped) return broadcast.withRecipients(missing);
+    if (record == null) await _keepSignature(event);
+    await _enqueue(
+      event: event,
+      reasons: {
+        for (final relayUrl in relayUrls)
+          relayUrl: RelayDeliveryReason.mentionRead,
+      },
+      requiresInteractiveSigning: false,
+      auth: auth,
+    );
+    final enrolled =
+        record ?? await _eventDeliveryStore.loadEventDeliveryRecord(event.id);
+    if (enrolled != null) await _saveSigningOutcome(enrolled);
+    return broadcast.withRecipients(missing, isTracked: enrolled != null);
   }
 
-  /// Relays the caller named are used as they are, others only as long as they
-  /// are permitted.
   bool _isHeldBack(RelayDeliveryTarget target) =>
       target.reason != RelayDeliveryReason.explicit &&
       _isRelayPermitted?.call(target.relayUrl) == false;
@@ -458,8 +501,13 @@ class PendingBroadcastDelivery {
     };
 
     final targets = relayUrlList.map((relayUrl) {
-      final existingTarget = existingByRelay[relayUrl];
-      if (existingTarget != null) {
+      final known = existingByRelay[relayUrl];
+      if (known != null) {
+        final existingTarget =
+            reasons[relayUrl] == RelayDeliveryReason.explicit &&
+                known.reason != RelayDeliveryReason.explicit
+            ? known.copyWith(reason: RelayDeliveryReason.explicit)
+            : known;
         // only the relays of this call are re-attributed; the same event may
         // be on its way to another relay as somebody else
         if (auth == null) {
