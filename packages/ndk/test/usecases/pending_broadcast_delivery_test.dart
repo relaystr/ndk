@@ -513,6 +513,50 @@ void main() {
       expect(broadcast.broadcastedEvents.map((e) => e.id), [event.id]);
     });
 
+    test(
+      'retries an unanswered replaceable event only once it is due',
+      () async {
+        const relayUrl = 'wss://relay.example';
+        final article = Nip01Event(
+          id: 'article-1',
+          pubKey: 'pubkey',
+          createdAt: 1700000000,
+          kind: 30023,
+          tags: const [
+            ['d', 'article'],
+          ],
+          content: 'article',
+          sig: 'sig',
+        );
+        await cacheManager.saveEvent(article);
+        await pendingDelivery.enqueueSpecificRelayBroadcast(
+          event: article,
+          relayUrls: const [relayUrl],
+          requiresInteractiveSigning: false,
+        );
+        Future<void> unansweredUntil(int nextRetryAt) =>
+            cacheManager.saveRelayDeliveryTarget(
+              RelayDeliveryTarget(
+                eventId: article.id,
+                relayUrl: relayUrl,
+                reason: RelayDeliveryReason.explicit,
+                state: RelayDeliveryState.attempting,
+                attemptCount: 1,
+                nextRetryAt: nextRetryAt,
+              ),
+            );
+        final now = Nip01Event.secondsSinceEpoch();
+
+        await unansweredUntil(now + 3600);
+        await pendingDelivery.flushForRelay(relayUrl);
+        expect(broadcast.broadcastedEvents, isEmpty);
+
+        await unansweredUntil(now - 1);
+        await pendingDelivery.flushForRelay(relayUrl);
+        expect(broadcast.broadcastedEvents.map((e) => e.id), [article.id]);
+      },
+    );
+
     test('drops expired pending delivery instead of rebroadcasting', () async {
       final now = Nip01Event.secondsSinceEpoch();
       final expiredEvent = Nip01Event(

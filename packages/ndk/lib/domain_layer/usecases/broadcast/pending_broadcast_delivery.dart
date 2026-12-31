@@ -679,7 +679,6 @@ class PendingBroadcastDelivery {
       }
       final persistedTargets = await _eventDeliveryStore
           .loadRelayDeliveryTargets(relayUrl: relayUrl, excludeAcked: true);
-      final now = Nip01Event.secondsSinceEpoch();
       final targets = persistedTargets.where((target) {
         if (target.state == RelayDeliveryState.permanentFailure ||
             _isHeldBack(target)) {
@@ -694,7 +693,7 @@ class PendingBroadcastDelivery {
           return false;
         }
 
-        return target.nextRetryAt == null || target.nextRetryAt! <= now;
+        return _isDue(target);
       }).toList();
       Logger.log.d(
         () =>
@@ -782,10 +781,11 @@ class PendingBroadcastDelivery {
         }
 
         if (current.state == RelayDeliveryState.attempting &&
-            policy.retainsOnlyLatest) {
+            policy.retainsOnlyLatest &&
+            !_isDue(current)) {
           Logger.log.d(
             () =>
-                'skip retry for in-flight replaceable delivery ${event.id} on $relayUrl',
+                'skip early retry of unanswered replaceable delivery ${event.id} on $relayUrl',
           );
           continue;
         }
@@ -979,6 +979,11 @@ class PendingBroadcastDelivery {
       await _discardEventDelivery(event.id);
     }
     return true;
+  }
+
+  bool _isDue(RelayDeliveryTarget target) {
+    final nextRetryAt = target.nextRetryAt;
+    return nextRetryAt == null || nextRetryAt <= Nip01Event.secondsSinceEpoch();
   }
 
   /// A target waiting for an identity the app has to name again. Nothing about
