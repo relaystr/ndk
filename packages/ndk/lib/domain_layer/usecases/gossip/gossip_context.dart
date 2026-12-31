@@ -5,6 +5,7 @@ import 'package:ndk_core/domain_layer/entities/relay_health.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
 
 import '../../../shared/helpers/event_reference.dart';
+import '../../repositories/stores/relay_set_store.dart';
 import 'gossip_relay_directory.dart';
 import 'local_relay.dart';
 import 'relay_associations.dart';
@@ -70,6 +71,12 @@ abstract interface class GossipContext {
 
   /// What was recently observed about relays, by normalized url.
   Map<String, RelayHealth> get relayHealth;
+
+  /// Where relays that were picked are kept, null if they cannot be.
+  RelaySetStore? get relaySets;
+
+  /// whether the application names the relays of [pubkey] itself
+  bool isConfigured(String pubkey);
 }
 
 /// What an NDK instance provides so that gossip can route for it.
@@ -82,6 +89,9 @@ class GossipServices {
 
   /// events other events refer to
   final KnownEvents knownEvents;
+
+  /// where relays that were picked are kept
+  final RelaySetStore relaySets;
 
   /// where to go when nobody declared a relay
   final Iterable<String> fallbackRelays;
@@ -97,6 +107,7 @@ class GossipServices {
     required this.relayLists,
     required this.relayListQuery,
     required this.knownEvents,
+    required this.relaySets,
     required this.fallbackRelays,
     required this.isAllowed,
     required this.relayHealth,
@@ -110,25 +121,31 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   final Set<String> _discoveryRelays;
   final Map<String, Map<String, ReadWriteMarker>> _configuredRelays;
   final bool _useContactLists;
-  final Duration _lookupTimeout;
+  final Duration _discoveryTimeout;
   final bool Function(String relayUrl)? _isAllowed;
   final bool _allowLocalRelays;
   final Set<String> _configuredUrls;
   Set<String> _fallbackRelays = const {};
   GossipServices? _services;
+  RelayDiscovery? _discovery;
 
   @override
   RelayDirectory directory = const _EmptyDirectory();
 
   /// Creates a context without an NDK instance.
+  ///
+  /// [discoveryTimeout] bounds the queries for relay lists, which may go on
+  /// after a lookup stopped waiting for them.
   AttachableGossipContext({
     required Iterable<String> discoveryRelays,
     required this._configuredRelays,
     required this._useContactLists,
-    required this._lookupTimeout,
+    required Duration lookupTimeout,
     required this._isAllowed,
     this._allowLocalRelays = false,
-  }) : _discoveryRelays = _normalized(discoveryRelays),
+    Duration? discoveryTimeout,
+  }) : _discoveryTimeout = discoveryTimeout ?? lookupTimeout,
+       _discoveryRelays = _normalized(discoveryRelays),
        _configuredUrls = _normalized(
          _configuredRelays.values.expand((relays) => relays.keys),
        );
@@ -146,24 +163,33 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
     }
     _services = services;
     _fallbackRelays = _normalized(services.fallbackRelays);
+    final discovery = _discovery = RelayDiscovery(
+      query: services.relayListQuery,
+      store: services.relayLists,
+      discoveryRelays: _discoveryRelays,
+      isAllowed: isAllowed,
+      timeout: _discoveryTimeout,
+    );
     directory = GossipRelayDirectory(
       store: services.relayLists,
-      discovery: RelayDiscovery(
-        query: services.relayListQuery,
-        store: services.relayLists,
-        discoveryRelays: _discoveryRelays,
-        isAllowed: isAllowed,
-        timeout: _lookupTimeout,
-      ),
+      discovery: discovery,
       configured: _configuredRelays,
       isAllowed: isAllowed,
       useContactLists: _useContactLists,
     );
   }
 
+  /// Stops asking relays for lists if [services] are the ones attached. The
+  /// known lists stay in use.
+  void stopDiscovery(GossipServices services) {
+    if (identical(_services, services)) _discovery?.dispose();
+  }
+
   /// Forgets [services] if they are the ones attached.
   void detach(GossipServices services) {
     if (!identical(_services, services)) return;
+    _discovery?.dispose();
+    _discovery = null;
     _services = null;
     _fallbackRelays = const {};
     directory = const _EmptyDirectory();
@@ -199,6 +225,12 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   Map<String, RelayHealth> get relayHealth =>
       _services?.relayHealth() ?? const {};
 
+  @override
+  RelaySetStore? get relaySets => _services?.relaySets;
+
+  @override
+  bool isConfigured(String pubkey) => _configuredRelays.containsKey(pubkey);
+
   static Set<String> _normalized(Iterable<String> urls) =>
       urls.map(usableRelayUrl).nonNulls.toSet();
 }
@@ -212,6 +244,7 @@ class _EmptyDirectory implements RelayDirectory {
     required RelayDirection direction,
     Iterable<RelayHint> hints = const [],
     Future<void>? cancelled,
+    bool acceptsOutdated = false,
   }) async {
     Logger.log.w(
       () =>

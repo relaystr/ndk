@@ -10,11 +10,14 @@ abstract interface class RelayDirectory {
   /// The result has an entry for every pubkey, also when nothing was found, and
   /// the lookup never fails. [hints] only suggest relays for pubkeys without a
   /// list. Completing [cancelled] ends the lookup with what is known by then.
+  /// With [acceptsOutdated] it does not wait for newer lists of pubkeys that have
+  /// one. These are looked up in the background, for later.
   Future<RelayLookupResult> resolve(
     Set<String> pubkeys, {
     required RelayDirection direction,
     Iterable<RelayHint> hints,
     Future<void>? cancelled,
+    bool acceptsOutdated,
   });
 }
 

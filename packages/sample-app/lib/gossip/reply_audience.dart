@@ -9,6 +9,34 @@ Set<String> taggedIn(Nip01Event post) => {
     if (tag.length > 1 && tag[0] == 'p' && _hexKey.hasMatch(tag[1])) tag[1],
 };
 
+/// The post that [post] answers and who wrote it, as far as its tags say. Null
+/// if it answers none.
+({String id, String? author})? parentIn(Nip01Event post) {
+  if (post.kind != Nip01Event.kTextNodeKind) return null;
+  String markerOf(List<String> tag) {
+    final value = tag.elementAtOrNull(3) ?? '';
+    return _hexKey.hasMatch(value) ? '' : value;
+  }
+
+  final references = [
+    for (final tag in post.tags)
+      if (tag.length > 1 &&
+          tag[0] == 'e' &&
+          tag[1] != post.id &&
+          _hexKey.hasMatch(tag[1]))
+        tag,
+  ];
+  List<String>? lastMarked(String marker) =>
+      references.where((tag) => markerOf(tag) == marker).lastOrNull;
+  final parent = lastMarked('reply') ?? lastMarked('root') ?? lastMarked('');
+  return parent == null
+      ? null
+      : (
+          id: parent[1],
+          author: parent.skip(3).take(2).where(_hexKey.hasMatch).firstOrNull,
+        );
+}
+
 /// What a post says about whom a reply to it is meant for.
 ///
 /// The reply goes to the inboxes of these people, next to the outboxes of who

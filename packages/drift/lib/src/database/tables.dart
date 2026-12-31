@@ -89,6 +89,7 @@ class RelaySets extends Table {
   BoolColumn get fallbackToBootstrapRelays => boolean()();
   TextColumn get notCoveredPubkeysJson =>
       text()(); // JSON encoded not covered pubkeys
+  IntColumn get createdAt => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

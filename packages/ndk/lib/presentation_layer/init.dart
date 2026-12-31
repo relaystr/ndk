@@ -510,6 +510,10 @@ class Initialization {
   }
 
   Future<void> dispose() async {
+    for (final MapEntry(key: context, value: services)
+        in _attachedGossip.entries) {
+      context.stopDiscovery(services);
+    }
     _broadcastPipeline?.dispose();
     await Future.wait([
       pendingBroadcastDelivery.stop(),
@@ -557,6 +561,7 @@ class Initialization {
         relayLists: EventStoreRelayLists(_ndkConfig.cache),
         relayListQuery: RequestsRelayListQuery(requests),
         knownEvents: EventStoreKnownEvents(_ndkConfig.cache),
+        relaySets: _ndkConfig.cache,
         fallbackRelays: _ndkConfig.bootstrapRelays,
         isAllowed: _isRelayPermitted,
         relayHealth: () => _pipelineRelayPool?.relayHealth ?? const {},

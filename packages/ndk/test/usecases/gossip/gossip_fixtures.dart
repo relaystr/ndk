@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ndk/domain_layer/repositories/stores/relay_set_store.dart';
 import 'package:ndk/domain_layer/usecases/gossip/gossip_context.dart';
 import 'package:ndk/domain_layer/usecases/gossip/gossip_relay_directory.dart';
 import 'package:ndk/domain_layer/usecases/gossip/relay_directory.dart';
@@ -53,7 +54,7 @@ class MemoryGossip implements GossipContext, KnownEvents {
   Map<String, RelayHealth> relayHealth = const {};
 
   @override
-  late final RelayDirectory directory = GossipRelayDirectory(
+  late RelayDirectory directory = GossipRelayDirectory(
     store: lists,
     isAllowed: isAllowed,
   );
@@ -78,6 +79,14 @@ class MemoryGossip implements GossipContext, KnownEvents {
 
   @override
   bool isAllowed(String relayUrl) => !refused.contains(relayUrl);
+
+  @override
+  RelaySetStore? relaySets;
+
+  final Set<String> configured = {};
+
+  @override
+  bool isConfigured(String pubkey) => configured.contains(pubkey);
 }
 
 class MemoryRelayLists implements RelayListStore {

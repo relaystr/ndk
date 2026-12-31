@@ -131,13 +131,23 @@ To the outboxes of the author and the inboxes of everybody the event is meant fo
 See [who receives what](/usecases/broadcast.md#who-receives-what), which also shows
 how to check whether an inbox was reached and how to retry the ones that were not.
 
+### Outdated relay lists
+
+Relay lists are kept in the cache and looked up again after six hours, and after a
+restart. A request does not wait for that: it uses the cached lists, while newer
+ones are looked up in the background for the next request. It only waits, for
+`lookupTimeout` at most, for users without a cached list. `PrecomputedStrategy` also
+remembers who has none, and does not wait for them either.
+
+Broadcasts do wait for newer lists, as an event is only sent once.
+
 ### Choosing a strategy
 
 `DynamicStrategy` is the default. It picks relays anew for each request, which
 suits profiles, threads and single lookups.
 
-`PrecomputedStrategy` keeps to its picks for an hour, or until a relay fails. It
-suits feeds that are requested again and again:
+`PrecomputedStrategy` keeps to its picks for a day. It suits feeds that are
+requested again and again:
 
 ```dart
 final gossip = Gossip(
@@ -145,6 +155,24 @@ final gossip = Gossip(
   strategy: PrecomputedStrategy(),
 );
 ```
+
+The picks are saved in the cache of the `Ndk`, so that a persistent one brings them
+back after a restart. Pass `isPersistent: false` to keep them in memory only, and
+`maxAge` to change how long they are kept.
+
+There is no point at which all picks are made anew. Each user gets another one when:
+
+| What happened | What is picked anew |
+| --- | --- |
+| nobody asked for the user before | that user |
+| the pick is older than `maxAge` | that user. Picks loaded from the cache count as old as the oldest of them |
+| a relay fails during a request | the users it served, without that relay |
+| a relay is blocked or refused by `isAllowed` | its users |
+| a request wants a higher `desiredCoverage` | its users |
+| the pick came from an outdated relay list | that user, once the lookup in the background is done |
+
+A new relay list of a user therefore counts after a day at the latest, or when the
+next pick is made.
 
 If you already have a [relay set](/usecases/relay-sets.md), use it for single
 requests. Users it does not cover are looked up, and relays that fail are replaced:

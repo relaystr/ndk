@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ndk/data_layer/repositories/cache_manager/mem_cache_manager.dart';
 import 'package:ndk/domain_layer/usecases/gossip/gossip_context.dart';
 import 'package:ndk/domain_layer/usecases/gossip/relay_discovery.dart';
 import 'package:ndk/entities.dart';
@@ -64,6 +65,7 @@ void main() {
     ]),
     relayListQuery: _NoQuery(),
     knownEvents: _BrokenEvents(),
+    relaySets: MemCacheManager(),
     fallbackRelays: fallbackRelays,
     isAllowed: (url) => url != 'wss://blocked.test',
     relayHealth: () => const {

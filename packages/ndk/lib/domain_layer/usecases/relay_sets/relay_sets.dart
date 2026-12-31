@@ -58,8 +58,11 @@ class RelaySets {
       direction: direction,
       relaysMap: _allConnectedRelays(pubKeys),
       notCoveredPubkeys: [],
+      createdAt: _now(),
     );
   }
+
+  static int _now() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
   Map<String, List<PubkeyMapping>> _allConnectedRelays(List<String> pubKeys) {
     Map<String, List<PubkeyMapping>> map = {};
@@ -176,6 +179,7 @@ class RelaySets {
       notCoveredPubkeys: notCoveredPubkeys.entries
           .map((entry) => NotCoveredPubKey(entry.key, entry.value))
           .toList(),
+      createdAt: _now(),
     );
   }
 

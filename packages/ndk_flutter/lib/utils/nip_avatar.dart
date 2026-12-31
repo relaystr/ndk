@@ -42,27 +42,30 @@ class NipAvatar {
     return palette[index];
   }
 
+  /// The first character of [text], whole even if it is an emoji.
+  static String _first(String text) => text.characters.first.toUpperCase();
+
   static String getInitial(String pubkey, Metadata? metadata) {
     final displayName = metadata?.displayName;
     if (displayName != null && displayName.trim().isNotEmpty) {
-      return displayName.trim()[0].toUpperCase();
+      return _first(displayName.trim());
     }
 
     final name = metadata?.name;
     if (name != null && name.trim().isNotEmpty) {
-      return name.trim()[0].toUpperCase();
+      return _first(name.trim());
     }
 
     final nip05 = metadata?.nip05;
     if (nip05 != null && nip05.trim().isNotEmpty) {
       final cleanNip05 = nip05.trim();
       if (cleanNip05.startsWith('_@') && cleanNip05.length > 2) {
-        return cleanNip05[2].toUpperCase();
+        return _first(cleanNip05.substring(2));
       }
       if (cleanNip05.startsWith('@') && cleanNip05.length > 1) {
-        return cleanNip05[1].toUpperCase();
+        return _first(cleanNip05.substring(1));
       }
-      return cleanNip05[0].toUpperCase();
+      return _first(cleanNip05);
     }
 
     if (pubkey.length >= 64) {

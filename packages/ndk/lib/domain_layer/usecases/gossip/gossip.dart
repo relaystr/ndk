@@ -80,6 +80,8 @@ class Gossip {
   /// [maxRequestRelays] limits the relays of users one request reads from. \
   /// [lookupTimeout] is how long relay lists may be looked for before going
   /// ahead with the known ones. \
+  /// [discoveryTimeout] is how long the discovery relays may answer: lists that
+  /// arrive after [lookupTimeout] are kept for later requests. \
   /// [useInferredRelays] also publishes to relays that only tags suggest, for
   /// recipients without a relay list.
   factory Gossip({
@@ -95,6 +97,7 @@ class Gossip {
     int maxBroadcastRelays = 50,
     int maxRequestRelays = 200,
     Duration lookupTimeout = const Duration(seconds: 4),
+    Duration discoveryTimeout = const Duration(seconds: 10),
     bool useInferredRelays = false,
   }) {
     final context = AttachableGossipContext(
@@ -102,6 +105,7 @@ class Gossip {
       configuredRelays: configuredRelays,
       useContactLists: useContactLists,
       lookupTimeout: lookupTimeout,
+      discoveryTimeout: discoveryTimeout,
       isAllowed: isAllowed,
       allowLocalRelays: allowLocalRelays,
     );

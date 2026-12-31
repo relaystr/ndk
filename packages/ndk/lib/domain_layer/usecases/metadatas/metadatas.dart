@@ -106,8 +106,10 @@ class Metadatas {
   }) async {
     List<String> missingPubKeys = [];
     Map<String, Metadata> metadatas = {};
-    for (var pubKey in pubKeys) {
-      Metadata? userMetadata = await _metadataStore.loadMetadata(pubKey);
+    final cached = await _metadataStore.loadMetadatas(pubKeys);
+    for (var i = 0; i < pubKeys.length; i++) {
+      final pubKey = pubKeys[i];
+      Metadata? userMetadata = cached[i];
       if (userMetadata == null) {
         // TODO check if not too old (time passed since last refreshed timestamp)
         missingPubKeys.add(pubKey);

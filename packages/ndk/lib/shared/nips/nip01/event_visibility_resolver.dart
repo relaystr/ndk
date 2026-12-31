@@ -204,6 +204,19 @@ class EventVisibilityResolver {
       }
     }
 
+    void addContext(List<Nip01Event> context) {
+      for (final event in context) {
+        // The tag index can match a later d-tag. NIP-01 coordinates use the
+        // exact first d-tag instead.
+        if (conflictKeys.contains(
+          EventCacheStateRecord.conflictKeyFor(event),
+        )) {
+          byId[event.id] = event;
+        }
+      }
+    }
+
+    final authorsByKind = <int, List<String>>{};
     for (final entry in replacementGroups.entries) {
       final (author, kind) = entry.key;
       final dTags = entry.value;
@@ -214,24 +227,37 @@ class EventVisibilityResolver {
       final useTagFilter =
           EventKindClassification.isParameterizedReplaceableKind(kind) &&
           dTags.every((value) => value.isNotEmpty);
-      final values = dTags.toSet().toList();
-      final batchSize = useTagFilter ? _tagBatchSize : values.length;
-      for (var start = 0; start < values.length; start += batchSize) {
-        final end = (start + batchSize).clamp(0, values.length);
-        final context = await _loadRawEvents(
-          pubKeys: [author],
-          kinds: [kind],
-          tags: useTagFilter ? {'d': values.sublist(start, end)} : null,
+      if (!useTagFilter) {
+        authorsByKind.putIfAbsent(kind, () => <String>[]).add(author);
+        continue;
+      }
+      final values = dTags.toList();
+      for (var start = 0; start < values.length; start += _tagBatchSize) {
+        final end = (start + _tagBatchSize).clamp(0, values.length);
+        addContext(
+          await _loadRawEvents(
+            pubKeys: [author],
+            kinds: [kind],
+            tags: {'d': values.sublist(start, end)},
+          ),
         );
-        for (final event in context) {
-          // The tag index can match a later d-tag. NIP-01 coordinates use the
-          // exact first d-tag instead.
-          if (conflictKeys.contains(
-            EventCacheStateRecord.conflictKeyFor(event),
-          )) {
-            byId[event.id] = event;
-          }
-        }
+      }
+    }
+
+    for (final MapEntry(key: kind, value: kindAuthors)
+        in authorsByKind.entries) {
+      for (
+        var start = 0;
+        start < kindAuthors.length;
+        start += _authorBatchSize
+      ) {
+        final end = (start + _authorBatchSize).clamp(0, kindAuthors.length);
+        addContext(
+          await _loadRawEvents(
+            pubKeys: kindAuthors.sublist(start, end),
+            kinds: [kind],
+          ),
+        );
       }
     }
 

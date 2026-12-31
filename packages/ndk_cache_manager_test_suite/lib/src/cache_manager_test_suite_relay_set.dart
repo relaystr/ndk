@@ -17,8 +17,9 @@ void _runRelaySetTests(CacheManager Function() getCacheManager) {
           PubkeyMapping(pubKey: 'user3', rwMarker: ReadWriteMarker.writeOnly),
         ],
       },
-      notCoveredPubkeys: [],
+      notCoveredPubkeys: [NotCoveredPubKey('user4', 2)],
       fallbackToBootstrapRelays: true,
+      createdAt: 1700000000,
     );
 
     await cacheManager.saveRelaySet(relaySet);
@@ -34,6 +35,19 @@ void _runRelaySetTests(CacheManager Function() getCacheManager) {
     expect(loaded.direction, equals(RelayDirection.outbox));
     expect(loaded.relaysMap.length, equals(2));
     expect(loaded.relaysMap['wss://relay1.com']?.length, equals(2));
+    expect(loaded.createdAt, 1700000000);
+    expect(loaded.notCoveredPubkeys.single.pubKey, 'user4');
+    expect(loaded.notCoveredPubkeys.single.coverage, 2);
+
+    relaySet.createdAt = null;
+    await cacheManager.saveRelaySet(relaySet);
+    expect(
+      (await cacheManager.loadRelaySet(
+        'test_set',
+        'relay_set_pubkey_1',
+      ))!.createdAt,
+      isNull,
+    );
   });
 
   test('removeRelaySet', () async {

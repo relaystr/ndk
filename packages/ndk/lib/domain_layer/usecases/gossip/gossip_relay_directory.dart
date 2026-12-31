@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ndk_core/domain_layer/entities/nip_01_event.dart';
 import 'package:ndk_core/domain_layer/entities/read_write.dart';
 import 'package:ndk_core/domain_layer/entities/read_write_marker.dart';
@@ -12,8 +14,8 @@ import 'relay_list_events.dart';
 ///
 /// Relays configured by the application replace whatever the user declared. A
 /// NIP-65 list comes next, then kind-3 content if [useContactLists] is set.
-/// Lists that are missing or no longer current are looked up first when there is
-/// a [RelayDiscovery].
+/// Lists that are missing or no longer current are looked up when there is a
+/// [RelayDiscovery].
 class GossipRelayDirectory implements RelayDirectory {
   final RelayListStore _store;
   final RelayDiscovery? _discovery;
@@ -50,6 +52,7 @@ class GossipRelayDirectory implements RelayDirectory {
     required RelayDirection direction,
     Iterable<RelayHint> hints = const [],
     Future<void>? cancelled,
+    bool acceptsOutdated = false,
   }) async {
     final toLookUp = {
       for (final pubkey in pubkeys)
@@ -63,7 +66,14 @@ class GossipRelayDirectory implements RelayDirectory {
             cancelled.then((_) => null, onError: (_, _) => null),
           ]);
     final lists = loaded ?? {};
-    if (loaded != null) await _refresh(lists, toLookUp, cancelled);
+    if (loaded != null) {
+      await _refresh(
+        lists,
+        toLookUp,
+        cancelled,
+        acceptsOutdated: acceptsOutdated,
+      );
+    }
     final inferred = _inferredRelays(hints);
 
     return RelayLookupResult(
@@ -99,22 +109,29 @@ class GossipRelayDirectory implements RelayDirectory {
   Future<void> _refresh(
     Map<String, RelayListEvents> lists,
     Set<String> pubkeys,
-    Future<void>? cancelled,
-  ) async {
+    Future<void>? cancelled, {
+    required bool acceptsOutdated,
+  }) async {
     final discovery = _discovery;
     if (discovery == null) return;
-    final outdated = {
-      for (final pubkey in pubkeys)
-        if (!_isCurrent(pubkey, _listOf(lists[pubkey]))) pubkey,
-    };
-    if (outdated.isEmpty) return;
-
-    final found = await discovery.refresh(
-      outdated,
-      contactLists: useContactLists,
-      cancelled: cancelled,
-    );
-    for (final event in found) {
+    final awaited = <String>{};
+    final inBackground = <String>{};
+    for (final pubkey in pubkeys) {
+      final list = _listOf(lists[pubkey]);
+      if (_isCurrent(pubkey, list)) continue;
+      (acceptsOutdated && list != null ? inBackground : awaited).add(pubkey);
+    }
+    final finding = awaited.isEmpty
+        ? null
+        : discovery.refresh(
+            awaited,
+            contactLists: useContactLists,
+            cancelled: cancelled,
+          );
+    if (inBackground.isNotEmpty) {
+      unawaited(discovery.refresh(inBackground, contactLists: useContactLists));
+    }
+    for (final event in await finding ?? const <Nip01Event>[]) {
       lists.putIfAbsent(event.pubKey, RelayListEvents.new).add(event);
     }
   }

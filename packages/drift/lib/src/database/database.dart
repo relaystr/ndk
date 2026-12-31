@@ -44,7 +44,7 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
   NdkCacheDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration {
@@ -133,6 +133,15 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
             await customStatement('DELETE FROM event_tags');
             await _backfillEventTags();
           });
+        }
+        if (from < 13) {
+          // The column is there already if an older version opened the
+          // database in between.
+          if (!await _legacyTableExists('relay_sets')) {
+            await m.createTable(relaySets);
+          } else if (!await _columnExists('relay_sets', 'created_at')) {
+            await m.addColumn(relaySets, relaySets.createdAt);
+          }
         }
       },
       // event_tags and deletion_targets follow their event through ON DELETE
@@ -293,6 +302,14 @@ class NdkCacheDatabase extends _$NdkCacheDatabase {
     final rows = await customSelect(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
       variables: [Variable.withString(name)],
+    ).get();
+    return rows.isNotEmpty;
+  }
+
+  Future<bool> _columnExists(String table, String column) async {
+    final rows = await customSelect(
+      'SELECT name FROM pragma_table_info(?) WHERE name = ?',
+      variables: [Variable.withString(table), Variable.withString(column)],
     ).get();
     return rows.isNotEmpty;
   }

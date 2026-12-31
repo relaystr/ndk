@@ -1728,6 +1728,17 @@ class $RelaySetsTable extends RelaySets
         type: DriftSqlType.string,
         requiredDuringInsert: true,
       );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1738,6 +1749,7 @@ class $RelaySetsTable extends RelaySets
     relaysMapJson,
     fallbackToBootstrapRelays,
     notCoveredPubkeysJson,
+    createdAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1824,6 +1836,12 @@ class $RelaySetsTable extends RelaySets
     } else if (isInserting) {
       context.missing(_notCoveredPubkeysJsonMeta);
     }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
     return context;
   }
 
@@ -1865,6 +1883,10 @@ class $RelaySetsTable extends RelaySets
         DriftSqlType.string,
         data['${effectivePrefix}not_covered_pubkeys_json'],
       )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      ),
     );
   }
 
@@ -1883,6 +1905,7 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
   final String relaysMapJson;
   final bool fallbackToBootstrapRelays;
   final String notCoveredPubkeysJson;
+  final int? createdAt;
   const DbRelaySet({
     required this.id,
     required this.name,
@@ -1892,6 +1915,7 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
     required this.relaysMapJson,
     required this.fallbackToBootstrapRelays,
     required this.notCoveredPubkeysJson,
+    this.createdAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1906,6 +1930,9 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
       fallbackToBootstrapRelays,
     );
     map['not_covered_pubkeys_json'] = Variable<String>(notCoveredPubkeysJson);
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<int>(createdAt);
+    }
     return map;
   }
 
@@ -1919,6 +1946,9 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
       relaysMapJson: Value(relaysMapJson),
       fallbackToBootstrapRelays: Value(fallbackToBootstrapRelays),
       notCoveredPubkeysJson: Value(notCoveredPubkeysJson),
+      createdAt: createdAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdAt),
     );
   }
 
@@ -1942,6 +1972,7 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
       notCoveredPubkeysJson: serializer.fromJson<String>(
         json['notCoveredPubkeysJson'],
       ),
+      createdAt: serializer.fromJson<int?>(json['createdAt']),
     );
   }
   @override
@@ -1958,6 +1989,7 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
         fallbackToBootstrapRelays,
       ),
       'notCoveredPubkeysJson': serializer.toJson<String>(notCoveredPubkeysJson),
+      'createdAt': serializer.toJson<int?>(createdAt),
     };
   }
 
@@ -1970,6 +2002,7 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
     String? relaysMapJson,
     bool? fallbackToBootstrapRelays,
     String? notCoveredPubkeysJson,
+    Value<int?> createdAt = const Value.absent(),
   }) => DbRelaySet(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -1981,6 +2014,7 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
     fallbackToBootstrapRelays:
         fallbackToBootstrapRelays ?? this.fallbackToBootstrapRelays,
     notCoveredPubkeysJson: notCoveredPubkeysJson ?? this.notCoveredPubkeysJson,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
   );
   DbRelaySet copyWithCompanion(RelaySetsCompanion data) {
     return DbRelaySet(
@@ -2000,6 +2034,7 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
       notCoveredPubkeysJson: data.notCoveredPubkeysJson.present
           ? data.notCoveredPubkeysJson.value
           : this.notCoveredPubkeysJson,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
 
@@ -2013,7 +2048,8 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
           ..write('direction: $direction, ')
           ..write('relaysMapJson: $relaysMapJson, ')
           ..write('fallbackToBootstrapRelays: $fallbackToBootstrapRelays, ')
-          ..write('notCoveredPubkeysJson: $notCoveredPubkeysJson')
+          ..write('notCoveredPubkeysJson: $notCoveredPubkeysJson, ')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
@@ -2028,6 +2064,7 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
     relaysMapJson,
     fallbackToBootstrapRelays,
     notCoveredPubkeysJson,
+    createdAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -2040,7 +2077,8 @@ class DbRelaySet extends DataClass implements Insertable<DbRelaySet> {
           other.direction == this.direction &&
           other.relaysMapJson == this.relaysMapJson &&
           other.fallbackToBootstrapRelays == this.fallbackToBootstrapRelays &&
-          other.notCoveredPubkeysJson == this.notCoveredPubkeysJson);
+          other.notCoveredPubkeysJson == this.notCoveredPubkeysJson &&
+          other.createdAt == this.createdAt);
 }
 
 class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
@@ -2052,6 +2090,7 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
   final Value<String> relaysMapJson;
   final Value<bool> fallbackToBootstrapRelays;
   final Value<String> notCoveredPubkeysJson;
+  final Value<int?> createdAt;
   final Value<int> rowid;
   const RelaySetsCompanion({
     this.id = const Value.absent(),
@@ -2062,6 +2101,7 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
     this.relaysMapJson = const Value.absent(),
     this.fallbackToBootstrapRelays = const Value.absent(),
     this.notCoveredPubkeysJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RelaySetsCompanion.insert({
@@ -2073,6 +2113,7 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
     required String relaysMapJson,
     required bool fallbackToBootstrapRelays,
     required String notCoveredPubkeysJson,
+    this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -2091,6 +2132,7 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
     Expression<String>? relaysMapJson,
     Expression<bool>? fallbackToBootstrapRelays,
     Expression<String>? notCoveredPubkeysJson,
+    Expression<int>? createdAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2105,6 +2147,7 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
         'fallback_to_bootstrap_relays': fallbackToBootstrapRelays,
       if (notCoveredPubkeysJson != null)
         'not_covered_pubkeys_json': notCoveredPubkeysJson,
+      if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2118,6 +2161,7 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
     Value<String>? relaysMapJson,
     Value<bool>? fallbackToBootstrapRelays,
     Value<String>? notCoveredPubkeysJson,
+    Value<int?>? createdAt,
     Value<int>? rowid,
   }) {
     return RelaySetsCompanion(
@@ -2132,6 +2176,7 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
           fallbackToBootstrapRelays ?? this.fallbackToBootstrapRelays,
       notCoveredPubkeysJson:
           notCoveredPubkeysJson ?? this.notCoveredPubkeysJson,
+      createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2169,6 +2214,9 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
         notCoveredPubkeysJson.value,
       );
     }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2186,6 +2234,7 @@ class RelaySetsCompanion extends UpdateCompanion<DbRelaySet> {
           ..write('relaysMapJson: $relaysMapJson, ')
           ..write('fallbackToBootstrapRelays: $fallbackToBootstrapRelays, ')
           ..write('notCoveredPubkeysJson: $notCoveredPubkeysJson, ')
+          ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8609,6 +8658,7 @@ typedef $$RelaySetsTableCreateCompanionBuilder =
       required String relaysMapJson,
       required bool fallbackToBootstrapRelays,
       required String notCoveredPubkeysJson,
+      Value<int?> createdAt,
       Value<int> rowid,
     });
 typedef $$RelaySetsTableUpdateCompanionBuilder =
@@ -8621,6 +8671,7 @@ typedef $$RelaySetsTableUpdateCompanionBuilder =
       Value<String> relaysMapJson,
       Value<bool> fallbackToBootstrapRelays,
       Value<String> notCoveredPubkeysJson,
+      Value<int?> createdAt,
       Value<int> rowid,
     });
 
@@ -8670,6 +8721,11 @@ class $$RelaySetsTableFilterComposer
 
   ColumnFilters<String> get notCoveredPubkeysJson => $composableBuilder(
     column: $table.notCoveredPubkeysJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -8722,6 +8778,11 @@ class $$RelaySetsTableOrderingComposer
     column: $table.notCoveredPubkeysJson,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RelaySetsTableAnnotationComposer
@@ -8764,6 +8825,9 @@ class $$RelaySetsTableAnnotationComposer
     column: $table.notCoveredPubkeysJson,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
 }
 
 class $$RelaySetsTableTableManager
@@ -8805,6 +8869,7 @@ class $$RelaySetsTableTableManager
                 Value<String> relaysMapJson = const Value.absent(),
                 Value<bool> fallbackToBootstrapRelays = const Value.absent(),
                 Value<String> notCoveredPubkeysJson = const Value.absent(),
+                Value<int?> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RelaySetsCompanion(
                 id: id,
@@ -8815,6 +8880,7 @@ class $$RelaySetsTableTableManager
                 relaysMapJson: relaysMapJson,
                 fallbackToBootstrapRelays: fallbackToBootstrapRelays,
                 notCoveredPubkeysJson: notCoveredPubkeysJson,
+                createdAt: createdAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8827,6 +8893,7 @@ class $$RelaySetsTableTableManager
                 required String relaysMapJson,
                 required bool fallbackToBootstrapRelays,
                 required String notCoveredPubkeysJson,
+                Value<int?> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RelaySetsCompanion.insert(
                 id: id,
@@ -8837,6 +8904,7 @@ class $$RelaySetsTableTableManager
                 relaysMapJson: relaysMapJson,
                 fallbackToBootstrapRelays: fallbackToBootstrapRelays,
                 notCoveredPubkeysJson: notCoveredPubkeysJson,
+                createdAt: createdAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

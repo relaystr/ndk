@@ -271,7 +271,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(8, 9157414066321907593),
     name: 'DbRelaySet',
-    lastPropertyId: const obx_int.IdUid(8, 5396286107477679313),
+    lastPropertyId: const obx_int.IdUid(10, 4407872352560104718),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(
@@ -321,6 +321,18 @@ final _entities = <obx_int.ModelEntity>[
         id: const obx_int.IdUid(8, 5396286107477679313),
         name: 'fallbackToBootstrapRelays',
         type: 1,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(9, 3953049647977668950),
+        name: 'notCoveredPubkeysJson',
+        type: 9,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(10, 4407872352560104718),
+        name: 'createdAt',
+        type: 6,
         flags: 0,
       ),
     ],
@@ -1046,7 +1058,10 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final pubKeyOffset = fbb.writeString(object.pubKey);
         final directionOffset = fbb.writeString(object.direction);
         final relaysMapJsonOffset = fbb.writeString(object.relaysMapJson);
-        fbb.startTable(9);
+        final notCoveredPubkeysJsonOffset = object.notCoveredPubkeysJson == null
+            ? null
+            : fbb.writeString(object.notCoveredPubkeysJson!);
+        fbb.startTable(11);
         fbb.addInt64(0, object.dbId);
         fbb.addOffset(1, idOffset);
         fbb.addOffset(2, nameOffset);
@@ -1055,6 +1070,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addOffset(5, directionOffset);
         fbb.addOffset(6, relaysMapJsonOffset);
         fbb.addBool(7, object.fallbackToBootstrapRelays);
+        fbb.addOffset(8, notCoveredPubkeysJsonOffset);
+        fbb.addInt64(9, object.createdAt);
         fbb.finish(fbb.endTable());
         return object.dbId;
       },
@@ -1077,6 +1094,14 @@ obx_int.ModelDefinition getObjectBoxModel() {
         ).vTableGet(buffer, rootOffset, 16, '');
         final fallbackToBootstrapRelaysParam = const obx_int.BoolReader()
             .vTableGet(buffer, rootOffset, 18, false);
+        final notCoveredPubkeysJsonParam = const obx_int.StringReader(
+          asciiOptimization: true,
+        ).vTableGetNullable(buffer, rootOffset, 20);
+        final createdAtParam = const obx_int.Int64Reader().vTableGetNullable(
+          buffer,
+          rootOffset,
+          22,
+        );
         final object =
             DbRelaySet(
                 id: idParam,
@@ -1086,6 +1111,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
                 direction: directionParam,
                 relaysMapJson: relaysMapJsonParam,
                 fallbackToBootstrapRelays: fallbackToBootstrapRelaysParam,
+                notCoveredPubkeysJson: notCoveredPubkeysJsonParam,
+                createdAt: createdAtParam,
               )
               ..dbId = const obx_int.Int64Reader().vTableGet(
                 buffer,
@@ -1702,6 +1729,16 @@ class DbRelaySet_ {
   /// See [DbRelaySet.fallbackToBootstrapRelays].
   static final fallbackToBootstrapRelays = obx.QueryBooleanProperty<DbRelaySet>(
     _entities[4].properties[7],
+  );
+
+  /// See [DbRelaySet.notCoveredPubkeysJson].
+  static final notCoveredPubkeysJson = obx.QueryStringProperty<DbRelaySet>(
+    _entities[4].properties[8],
+  );
+
+  /// See [DbRelaySet.createdAt].
+  static final createdAt = obx.QueryIntegerProperty<DbRelaySet>(
+    _entities[4].properties[9],
   );
 }
 

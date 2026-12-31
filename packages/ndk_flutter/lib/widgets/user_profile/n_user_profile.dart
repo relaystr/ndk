@@ -139,7 +139,14 @@ class NUserProfile extends StatelessWidget {
         if (showName)
           Row(
             children: [
-              Text(name, style: Theme.of(context).textTheme.displaySmall),
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.displaySmall,
+                ),
+              ),
               if (showNip05Indicator && nip05 != null)
                 Padding(
                   padding: const EdgeInsets.only(left: 8),

@@ -119,6 +119,37 @@ void main() {
     expect((relays.isStale, relays.checkedAt), (true, null));
   });
 
+  test('an outdated list is not waited for if it is accepted', () async {
+    store.events.add(listOf(bob, 'wss://old.test'));
+    final using = directory();
+    Future<PubkeyRelays> relaysOf(String pubkey) async => (await using.resolve(
+      {pubkey},
+      direction: .inbox,
+      acceptsOutdated: true,
+    )).byPubkey[pubkey]!;
+
+    query
+      ..hold = true
+      ..answers[bob] = listOf(bob, 'wss://new.test', createdAt: 1700000001)
+      ..answers[alice] = listOf(alice, 'wss://a.test');
+    final relays = await relaysOf(bob);
+    expect(relays.declaredUrls, ['wss://old.test']);
+    expect(relays.isStale, isTrue);
+    expect(query.sent, hasLength(1));
+
+    var isFound = false;
+    final missing = relaysOf(alice)..then((_) => isFound = true).ignore();
+    await settle();
+    expect(isFound, isFalse);
+
+    query.releaseAll();
+    expect((await missing).declaredUrls, ['wss://a.test']);
+    await settle();
+    final current = await relaysOf(bob);
+    expect(current.declaredUrls, ['wss://new.test']);
+    expect(current.isStale, isFalse);
+  });
+
   test('an older list from a relay does not replace the cached one', () async {
     final cached = MemoryRelayLists([
       listOf(bob, 'wss://cached.test', createdAt: 1800000000),
@@ -201,7 +232,21 @@ void main() {
     expect(query.sent.map((sent) => sent.pubkeys.length), [2, 2, 2, 1]);
   });
 
-  test('a query lives until its last consumer leaves', () async {
+  test('a lookup that stops waiting keeps what has arrived', () async {
+    query
+      ..hold = true
+      ..answers[bob] = listOf(bob, 'wss://b.test');
+    final leave = Completer<void>();
+    final lookup = bobIn(directory(), cancelled: leave.future);
+    await settle();
+    leave.complete();
+
+    final relays = await lookup;
+    expect(relays.status, RelayListStatus.found);
+    expect(relays.declaredUrls, ['wss://b.test']);
+  });
+
+  test('a query runs on after its lookups stop waiting', () async {
     query.hold = true;
     final subject = directory();
     final leaves = [Completer<void>(), Completer<void>()];
@@ -209,19 +254,34 @@ void main() {
       for (final leave in leaves) bobIn(subject, cancelled: leave.future),
     ];
     await settle();
-
-    leaves[0].complete();
-    expect((await lookups[0]).status, RelayListStatus.unknown);
+    for (final leave in leaves) {
+      leave.complete();
+    }
+    for (final lookup in lookups) {
+      expect((await lookup).status, RelayListStatus.unknown);
+    }
     await settle();
     expect(query.cancelled, 0);
-    leaves[1].complete();
-    await lookups[1];
-    await settle();
-    expect(query.cancelled, 1);
 
-    query.hold = false;
+    query.releaseAll();
+    await settle();
     expect((await bobIn(subject)).status, RelayListStatus.absent);
-    expect(query.sent, hasLength(2), reason: 'cancelling is no failure');
+    expect(query.sent, hasLength(1), reason: 'the late answer is used');
+  });
+
+  test('a query nobody waits for ends at its deadline', () async {
+    query.hold = true;
+    final using = discovery(timeout: const Duration(milliseconds: 50));
+    final leave = Completer<void>();
+    final lookup = bobIn(directory(using: using), cancelled: leave.future);
+    await settle();
+    leave.complete();
+    await lookup;
+    await settle();
+    expect(query.cancelled, 0);
+
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(query.cancelled, 1);
   });
 
   test('a lookup cancelled while the cache loads asks no relay', () async {
@@ -231,7 +291,7 @@ void main() {
     expect(query.sent, isEmpty);
   });
 
-  test('a cancelled lookup takes its waiting queries along', () async {
+  test('the waiting queries of a cancelled lookup still run', () async {
     query.hold = true;
     final leave = Completer<void>();
     final lookup = directory().resolve(
@@ -244,7 +304,30 @@ void main() {
     await lookup;
     await settle();
     expect(query.sent, hasLength(2));
-    expect(query.cancelled, 2);
+
+    query.hold = false;
+    query.releaseAll();
+    await settle();
+    expect(query.sent, hasLength(5));
+    expect(query.cancelled, 0);
+  });
+
+  test('disposing ends all queries and starts no others', () async {
+    query.hold = true;
+    query.answers[alice] = listOf(alice, 'wss://a.test');
+    final using = discovery(batchSize: 1, maxConcurrentQueries: 1);
+    final lookup = using.refresh({alice, bob}, contactLists: false);
+    await settle();
+    expect(query.sent, hasLength(1));
+
+    using.dispose();
+    final found = await lookup.timeout(const Duration(seconds: 1));
+    expect(found.map((event) => event.pubKey), [alice]);
+    await settle();
+    expect(query.cancelled, 1);
+    expect(await using.refresh({carol}, contactLists: false), isEmpty);
+    using.dispose();
+    expect(query.sent, hasLength(1));
   });
 
   test('a lookup ends at its deadline with what has arrived', () async {

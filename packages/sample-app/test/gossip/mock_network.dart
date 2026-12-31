@@ -49,6 +49,16 @@ class MockNetwork {
     ],
   );
 
+  /// A post by Alice that answers the one with the id [to].
+  Nip01Event reply({required String to}) => _signed(
+    alice,
+    'a reply',
+    1700000400,
+    tags: [
+      ['e', to, '', 'root'],
+    ],
+  );
+
   /// Makes Alice's outbox serve [events] too.
   void addToAlicesOutbox(List<Nip01Event> events) => alicesOutbox.textNotes = {
     ...?alicesOutbox.textNotes,
@@ -82,7 +92,16 @@ class MockNetwork {
     ],
   );
 
-  Nip65 _list(KeyPair key, Map<String, ReadWriteMarker> relays) =>
+  /// What the indexer knows about the relays of everybody.
+  late final Map<KeyPair, Nip65> relayLists = {
+    alice: relayList(alice, {alicesOutbox.url: _bothWays}),
+    bob: relayList(bob, {
+      bobsOutbox.url: ReadWriteMarker.writeOnly,
+      bobsInbox.url: ReadWriteMarker.readOnly,
+    }),
+  };
+
+  Nip65 relayList(KeyPair key, Map<String, ReadWriteMarker> relays) =>
       Nip65(pubKey: key.publicKey, relays: relays, createdAt: 1700000000);
 
   Future<void> start() async {
@@ -107,13 +126,7 @@ class MockNetwork {
           kind: 0,
         ),
       },
-      nip65s: {
-        alice: _list(alice, {alicesOutbox.url: _bothWays}),
-        bob: _list(bob, {
-          bobsOutbox.url: ReadWriteMarker.writeOnly,
-          bobsInbox.url: ReadWriteMarker.readOnly,
-        }),
-      },
+      nip65s: relayLists,
     );
   }
 

@@ -26,6 +26,9 @@ class RelaySet {
 
   List<NotCoveredPubKey> notCoveredPubkeys = [];
 
+  /// when it was calculated, in seconds since the epoch, null if unknown
+  int? createdAt;
+
   RelaySet({
     required this.name,
     required this.pubKey,
@@ -34,6 +37,7 @@ class RelaySet {
     this.notCoveredPubkeys = const [],
     required this.direction,
     this.fallbackToBootstrapRelays = true,
+    this.createdAt,
   });
 
   static String buildId(String name, String pubKey) {

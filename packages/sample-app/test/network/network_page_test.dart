@@ -84,7 +84,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chosen for each request'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kept between requests').last);
+    await tester.tap(find.text('Kept for a day').last);
     await tester.pumpAndSettle();
     expect(
       await _store.load(),

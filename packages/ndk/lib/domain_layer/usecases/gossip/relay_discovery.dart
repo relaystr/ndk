@@ -43,9 +43,11 @@ class RelayListAnswer {
 
 /// Refreshes relay lists from a fixed set of discovery relays.
 ///
-/// Lookups that overlap share their queries. A query nobody waits for any more
-/// is cancelled. The time, number and size of queries are bounded, and each
-/// pubkey is only asked for again once its last answer has aged.
+/// Lookups that overlap share their queries. A query runs until it is
+/// complete or its [timeout] is over, also when the lookups that started it no
+/// longer wait: what arrives late is kept for later. The time, number and size
+/// of queries are bounded, and each pubkey is only asked for again once its
+/// last answer has aged.
 class RelayDiscovery {
   final RelayListQuery _query;
   final RelayListStore _store;
@@ -59,7 +61,7 @@ class RelayDiscovery {
   /// how many queries run at once
   final int maxConcurrentQueries;
 
-  /// how long a lookup may take, waiting for other queries included
+  /// how long a query may take, waiting for other queries included
   final Duration timeout;
 
   /// how long a list is used before asking for a newer one
@@ -78,6 +80,7 @@ class RelayDiscovery {
   final Queue<_Batch> _waiting = Queue();
   final LinkedHashMap<_Key, _Check> _checks = LinkedHashMap();
   int _active = 0;
+  bool _isDisposed = false;
 
   /// Creates a discovery that asks [discoveryRelays] and keeps the lists it
   /// finds in [store].
@@ -130,12 +133,15 @@ class RelayDiscovery {
   /// Looks for newer lists of [pubkeys] and returns the events found.
   ///
   /// Pubkeys that were asked for too recently are left out. Ends with what has
-  /// arrived after [timeout], or as soon as [cancelled] completes.
+  /// arrived after [timeout], or as soon as [cancelled] completes. The queries
+  /// go on after [cancelled] until [timeout], and what they find later is
+  /// stored.
   Future<List<Nip01Event>> refresh(
     Set<String> pubkeys, {
     required bool contactLists,
     Future<void>? cancelled,
   }) async {
+    if (_isDisposed) return const [];
     final relays = _discoveryRelays.where(_isAllowed).toSet();
     final due = {
       for (final pubkey in pubkeys)
@@ -144,29 +150,43 @@ class RelayDiscovery {
     if (relays.isEmpty || due.isEmpty) return const [];
 
     final batches = _batchesFor(due, contactLists, relays);
-    final left = Completer<bool>();
-    void leave({required bool timedOut}) {
-      if (!left.isCompleted) left.complete(timedOut);
+    final over = Completer<bool>();
+    void end({required bool timedOut}) {
+      if (!over.isCompleted) over.complete(timedOut);
     }
 
-    final timer = Timer(timeout, () => leave(timedOut: true));
-    cancelled?.then(
-      (_) => leave(timedOut: false),
-      onError: (_, _) => leave(timedOut: false),
+    final timer = Timer(timeout, () => end(timedOut: true));
+    unawaited(
+      Future.wait(batches.map((batch) => batch.done.future))
+          .then((_) => end(timedOut: false)),
     );
-    final timedOut = await Future.any([
-      Future.wait(batches.map((batch) => batch.done.future)).then((_) => false),
-      left.future,
+    final released = over.future.then((timedOut) {
+      timer.cancel();
+      for (final batch in batches) {
+        _release(batch, timedOut: timedOut);
+      }
+    });
+    await Future.any([
+      released,
+      if (cancelled != null) cancelled.then((_) {}, onError: (_, _) {}),
     ]);
-    timer.cancel();
-    for (final batch in batches) {
-      _release(batch, timedOut: timedOut);
-    }
     return [
       for (final batch in batches)
         for (final event in batch.events)
           if (due.contains(event.pubKey)) event,
     ];
+  }
+
+  /// Ends all queries, and with them the lookups that wait for them. No relay
+  /// is asked from now on.
+  void dispose() {
+    _isDisposed = true;
+    _waiting.clear();
+    final batches = _running.values.toSet();
+    _running.clear();
+    for (final batch in batches) {
+      batch.isWaiting ? batch.done.complete() : batch.abandon();
+    }
   }
 
   Set<_Batch> _batchesFor(
@@ -207,7 +227,7 @@ class RelayDiscovery {
     while (_active < maxConcurrentQueries && _waiting.isNotEmpty) {
       _active++;
       unawaited(
-        _run(_waiting.removeFirst()).whenComplete(() {
+        _run(_waiting.removeFirst()..isWaiting = false).whenComplete(() {
           _active--;
           _startWaiting();
         }),
@@ -222,8 +242,8 @@ class RelayDiscovery {
     _forget(batch);
     if (_waiting.remove(batch)) {
       batch.done.complete();
-    } else if (!batch.abandoned.isCompleted) {
-      batch.abandoned.complete(false);
+    } else {
+      batch.abandon();
     }
   }
 
@@ -376,6 +396,7 @@ class _Batch {
   final Completer<void> done = Completer();
   final Completer<bool> abandoned = Completer();
   int consumers = 0;
+  bool isWaiting = true;
   bool timedOut = false;
 
   _Batch({
@@ -386,4 +407,8 @@ class _Batch {
 
   Iterable<_Key> get keys =>
       pubkeys.map((pubkey) => (pubkey: pubkey, contactLists: contactLists));
+
+  void abandon() {
+    if (!abandoned.isCompleted) abandoned.complete(false);
+  }
 }

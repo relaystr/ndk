@@ -46,11 +46,11 @@ void main() {
   Nip65 list(KeyPair key, Map<String, ReadWriteMarker> relays) =>
       Nip65(pubKey: key.publicKey, relays: relays, createdAt: 1700000000);
 
-  Ndk ndkWith(RequestRoutingPolicy? policy) {
+  Ndk ndkWith(RequestRoutingPolicy? policy, {CacheManager? cache}) {
     final ndk = Ndk(
       NdkConfig(
         eventVerifier: Bip340EventVerifier(useIsolate: false),
-        cache: MemCacheManager(),
+        cache: cache ?? MemCacheManager(),
         bootstrapRelays: [bootstrap.url],
         useRequestPipeline: true,
         requestRoutingPolicy: policy,
@@ -98,6 +98,36 @@ void main() {
     authors: [bobKey.publicKey, carolKey.publicKey],
     kinds: [1],
   );
+
+  test('a destroyed Ndk looks for no more relay lists', () async {
+    final silent = MockRelay(name: 'silent');
+    await silent.startServer(delayResponse: const Duration(seconds: 1));
+    addTearDown(silent.stopServer);
+    final gossip = Gossip(
+      allowLocalRelays: true,
+      discoveryRelays: [silent.url],
+    );
+    final ndk = ndkWith(gossip.requestRouting);
+    final response = ndk.requests.query(
+      filter: Filter(
+        authors: [
+          for (var i = 1; i <= 1000; i++) i.toRadixString(16).padLeft(64, '0'),
+        ],
+        kinds: [1],
+      ),
+    );
+    while (silent.receivedRequestIds.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final asked = silent.receivedRequestIds.length;
+
+    await ndk.destroy();
+    await response.future;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(silent.receivedRequestIds, hasLength(asked));
+    expect(silent.connectedClientCount, 0);
+  });
 
   for (final (name, strategy) in <(String, GossipStrategy Function())>[
     ('dynamic', DynamicStrategy.new),
@@ -151,8 +181,65 @@ void main() {
         expect(notes.map((event) => event.content), ['from bob']);
         expect(second.requestedFilters, hasLength(1));
       });
+
+      test('after a restart nothing is waited for', () async {
+        final cache = MemCacheManager();
+        final before = ndkWith(gossip().requestRouting, cache: cache);
+        await before.requests.query(filter: feed).future;
+        await before.destroy();
+
+        final silent = MockRelay(name: 'silent indexer', ignoreRequests: true);
+        await silent.startServer();
+        addTearDown(silent.stopServer);
+        final after = ndkWith(
+          Gossip(
+            allowLocalRelays: true,
+            discoveryRelays: [silent.url],
+            strategy: strategy(),
+          ).requestRouting,
+          cache: cache,
+        );
+        final clock = Stopwatch()..start();
+        final notes = await after.requests
+            .query(filter: feed, cacheRead: false)
+            .future;
+        expect(clock.elapsed, lessThan(const Duration(seconds: 2)));
+        expect(
+          notes.map((event) => event.content),
+          unorderedEquals(['from bob', 'from carol']),
+        );
+      });
     });
   }
+
+  test('saved picks also cover users without a relay list', () async {
+    final cache = MemCacheManager();
+    final dave = Bip340.generatePrivateKey().publicKey;
+    final withDave = Filter(authors: [bobKey.publicKey, dave], kinds: [1]);
+    RequestRoutingPolicy routing(MockRelay discovery) => Gossip(
+      allowLocalRelays: true,
+      discoveryRelays: [discovery.url],
+      strategy: PrecomputedStrategy(),
+    ).requestRouting;
+    final before = ndkWith(routing(indexer), cache: cache);
+    await before.requests.query(filter: withDave).future;
+    await before.destroy();
+
+    final silent = MockRelay(name: 'silent indexer', ignoreRequests: true);
+    await silent.startServer();
+    addTearDown(silent.stopServer);
+    bootstrap.requestedFilters.clear();
+    final after = ndkWith(routing(silent), cache: cache);
+    final clock = Stopwatch()..start();
+    final notes = await after.requests
+        .query(filter: withDave, cacheRead: false)
+        .future;
+    expect(clock.elapsed, lessThan(const Duration(seconds: 2)));
+    expect(notes.map((event) => event.content), ['from bob']);
+    expect(bootstrap.requestedFilters.map((f) => f.single.authors), [
+      [dave],
+    ]);
+  });
 
   test('concurrent requests share one lookup', () async {
     final ndk = ndkWith(
