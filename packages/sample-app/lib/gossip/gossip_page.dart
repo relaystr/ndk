@@ -92,15 +92,18 @@ class _GossipViewState extends State<_GossipView>
   bool _isLoadingReference = false;
   bool _isPlanning = false;
 
-  /// whether the post to respond to was picked on the Read tab
-  bool _isFromReadTab = false;
+  /// the list with the post that is responded to on a screen of its own
+  GossipReadResult? _respondingIn;
+
+  /// The screen with the tabs. Kept while another one covers it, so that it is
+  /// found again as it was left.
+  Widget _root = const SizedBox();
 
   @override
   void initState() {
     super.initState();
     _demo = widget.createDemo();
-    _tabs = TabController(length: 2, vsync: this)
-      ..addListener(() => setState(() {}));
+    _tabs = TabController(length: 2, vsync: this);
   }
 
   @override
@@ -125,26 +128,22 @@ class _GossipViewState extends State<_GossipView>
 
   void _respondTo(Nip01Event event) {
     setState(() {
-      _isFromReadTab = true;
+      _respondingIn = _demo.result;
       _action = event.kind == Nip01Event.kTextNodeKind
           ? GossipDemoAction.reply
           : GossipDemoAction.reaction;
     });
     _demo.choose(event);
-    _tabs.animateTo(1);
   }
 
-  /// Whether the Read tab still shows the post that was picked there.
-  bool get _canReturnToPost =>
-      _isFromReadTab &&
-      _demo.shownPosts.any((post) => post.id == _demo.target?.id);
+  /// Whether a post picked from the list shown is responded to.
+  bool get _isResponding =>
+      _respondingIn != null && identical(_respondingIn, _demo.result);
 
-  void _returnToPost() => _tabs.animateTo(0);
-
-  /// What going back does before it leaves this screen, null for nothing.
-  VoidCallback? get _back => _tabs.index == 0
-      ? (_demo.earlierLists > 0 ? _demo.goBack : null)
-      : (_canReturnToPost ? _returnToPost : null);
+  /// Leaves the screen that covers the root one, null while there is none.
+  VoidCallback? get _back => _isResponding
+      ? () => setState(() => _respondingIn = null)
+      : (_demo.earlierLists > 0 ? _demo.goBack : null);
 
   Future<void> _loadReference() async {
     setState(() {
@@ -155,7 +154,6 @@ class _GossipViewState extends State<_GossipView>
     if (!mounted) return;
     setState(() {
       _isLoadingReference = false;
-      if (found) _isFromReadTab = false;
       _referenceError = found ? null : 'No event found for this reference';
     });
   }
@@ -205,7 +203,37 @@ class _GossipViewState extends State<_GossipView>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _demo,
+    builder: (context, _) {
+      final back = _back;
+      if (back == null) _root = _rootScreen(context);
+      return PopScope(
+        canPop: back == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back?.call();
+        },
+        child: IndexedStack(
+          index: back == null ? 0 : 1,
+          children: [
+            _root,
+            if (back != null)
+              Scaffold(
+                appBar: AppBar(
+                  leading: BackButton(onPressed: back),
+                  title: Text(_isResponding ? 'Respond' : 'Replies'),
+                ),
+                body: _isResponding
+                    ? _page('respond', _publishTab(context))
+                    : _page('read ${_demo.listId}', _readTab(context)),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _rootScreen(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Gossip'),
       actions: [
@@ -223,21 +251,12 @@ class _GossipViewState extends State<_GossipView>
         ],
       ),
     ),
-    body: ListenableBuilder(
-      listenable: _demo,
-      builder: (context, _) => PopScope(
-        canPop: _back == null,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _back?.call();
-        },
-        child: TabBarView(
-          controller: _tabs,
-          children: [
-            _page('read ${_demo.listId}', _readTab(context)),
-            _page('publish', _publishTab(context)),
-          ],
-        ),
-      ),
+    body: TabBarView(
+      controller: _tabs,
+      children: [
+        _page('read ${_demo.listId}', _readTab(context)),
+        _page('publish', _publishTab(context)),
+      ],
     ),
   );
 
@@ -264,81 +283,76 @@ class _GossipViewState extends State<_GossipView>
       );
     }
     return [
-      if (_demo.earlierLists > 0)
-        _backButton(
-          _demo.earlierLists == 1
-              ? 'Back to the feed'
-              : 'Back to the previous replies',
-          _demo.goBack,
+      if (_demo.earlierLists == 0) ...[
+        SegmentedButton<GossipDemoRead>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: GossipDemoRead.posts, label: Text('Posts')),
+            ButtonSegment(
+              value: GossipDemoRead.follows,
+              label: Text('Follows feed'),
+            ),
+            ButtonSegment(
+              value: GossipDemoRead.mentions,
+              label: Text('Mentions'),
+            ),
+          ],
+          selected: {_what},
+          onSelectionChanged: (selected) =>
+              setState(() => _what = selected.single),
         ),
-      SegmentedButton<GossipDemoRead>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: GossipDemoRead.posts, label: Text('Posts')),
-          ButtonSegment(
-            value: GossipDemoRead.follows,
-            label: Text('Follows feed'),
-          ),
-          ButtonSegment(
-            value: GossipDemoRead.mentions,
-            label: Text('Mentions'),
-          ),
-        ],
-        selected: {_what},
-        onSelectionChanged: (selected) =>
-            setState(() => _what = selected.single),
-      ),
-      _explanation(switch (_what) {
-        GossipDemoRead.posts => 'Read from your outboxes.',
-        GossipDemoRead.follows =>
-          'Read from the outboxes of everybody you follow.',
-        GossipDemoRead.mentions => 'Read from your inboxes.',
-      }),
-      const SizedBox(height: 12),
-      SegmentedButton<GossipDemoFilter>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: GossipDemoFilter.all, label: Text('All')),
-          ButtonSegment(
-            value: GossipDemoFilter.roots,
-            label: Text('Root posts'),
-          ),
-          ButtonSegment(
-            value: GossipDemoFilter.replies,
-            label: Text('Replies'),
-          ),
-        ],
-        selected: {_demo.filter},
-        onSelectionChanged: (selected) => _demo.filter = selected.single,
-      ),
-      const SizedBox(height: 16),
-      DropdownButtonFormField<GossipDemoRouting>(
-        initialValue: _demo.routing,
-        isExpanded: true,
-        decoration: const InputDecoration(
-          labelText: 'Relays',
-          border: OutlineInputBorder(),
+        _explanation(switch (_what) {
+          GossipDemoRead.posts => 'Read from your outboxes.',
+          GossipDemoRead.follows =>
+            'Read from the outboxes of everybody you follow.',
+          GossipDemoRead.mentions => 'Read from your inboxes.',
+        }),
+        const SizedBox(height: 12),
+        SegmentedButton<GossipDemoFilter>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: GossipDemoFilter.all, label: Text('All')),
+            ButtonSegment(
+              value: GossipDemoFilter.roots,
+              label: Text('Root posts'),
+            ),
+            ButtonSegment(
+              value: GossipDemoFilter.replies,
+              label: Text('Replies'),
+            ),
+          ],
+          selected: {_demo.filter},
+          onSelectionChanged: (selected) => _demo.filter = selected.single,
         ),
-        items: const [
-          DropdownMenuItem(
-            value: GossipDemoRouting.gossip,
-            child: Text('Gossip'),
+        const SizedBox(height: 16),
+        DropdownButtonFormField<GossipDemoRouting>(
+          initialValue: _demo.routing,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Relays',
+            border: OutlineInputBorder(),
           ),
-          DropdownMenuItem(
-            value: GossipDemoRouting.bootstrapOnly,
-            child: Text('Bootstrap relays only'),
-          ),
-        ],
-        onChanged: (routing) {
-          if (routing != null) _demo.routing = routing;
-        },
-      ),
-      const SizedBox(height: 12),
-      FilledButton.icon(
-        onPressed: result != null && !result.isDone ? null : _read,
-        icon: const Icon(Icons.download),
-        label: const Text('Load'),
-      ),
+          items: const [
+            DropdownMenuItem(
+              value: GossipDemoRouting.gossip,
+              child: Text('Gossip'),
+            ),
+            DropdownMenuItem(
+              value: GossipDemoRouting.bootstrapOnly,
+              child: Text('Bootstrap relays only'),
+            ),
+          ],
+          onChanged: (routing) {
+            if (routing != null) _demo.routing = routing;
+          },
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: result != null && !result.isDone ? null : _read,
+          icon: const Icon(Icons.download),
+          label: const Text('Load'),
+        ),
+      ],
       if (relayList != null)
         RelayListView(relayList: relayList, nameOf: _demo.nameOf),
       if (result != null) ...[
@@ -391,7 +405,6 @@ class _GossipViewState extends State<_GossipView>
       );
     }
     return [
-      if (_canReturnToPost) _backButton('Back to the post', _returnToPost),
       SegmentedButton<GossipDemoAction>(
         showSelectedIcon: false,
         segments: [
@@ -441,27 +454,29 @@ class _GossipViewState extends State<_GossipView>
           )
         else
           const Text('Pick a post on the Read tab, or paste a reference.'),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _reference,
-          decoration: InputDecoration(
-            labelText: target == null ? 'Post' : 'Another post',
-            hintText: 'nevent1… or note1…',
-            errorText: _referenceError,
-            border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              tooltip: 'Find post',
-              onPressed: _isLoadingReference ? null : _loadReference,
-              icon: _isLoadingReference
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.search),
+        if (!_isResponding) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _reference,
+            decoration: InputDecoration(
+              labelText: target == null ? 'Post' : 'Another post',
+              hintText: 'nevent1… or note1…',
+              errorText: _referenceError,
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                tooltip: 'Find post',
+                onPressed: _isLoadingReference ? null : _loadReference,
+                icon: _isLoadingReference
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.search),
+              ),
             ),
+            onSubmitted: (_) => _loadReference(),
           ),
-          onSubmitted: (_) => _loadReference(),
-        ),
+        ],
       ],
       const SizedBox(height: 12),
       TextField(
@@ -513,15 +528,6 @@ class _GossipViewState extends State<_GossipView>
         ),
     ];
   }
-
-  Widget _backButton(String label, VoidCallback onPressed) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton.icon(
-      onPressed: onPressed,
-      icon: const Icon(Icons.arrow_back),
-      label: Text(label),
-    ),
-  );
 
   List<Widget> _loginPrompt(String reason) => [
     Text(reason),

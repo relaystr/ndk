@@ -146,6 +146,10 @@ void main() {
 
       await demo.readReplies(network.bobsNote);
       expect(demo.filter, GossipDemoFilter.all);
+
+      demo.filter = GossipDemoFilter.replies;
+      await demo.readReplies(network.bobsNote);
+      expect(demo.filter, GossipDemoFilter.all);
     });
 
     test('returns to the lists that replies were opened from', () async {

@@ -98,6 +98,20 @@ void main() {
       await until(find.text('Tagged: Bob'));
       expect(find.textContaining('reaches the inboxes of'), findsNothing);
 
+      final relays = find.descendant(
+        of: find.byType(ReadRelaysView),
+        matching: find.byIcon(Icons.check_circle),
+      );
+      final relayCount = find.descendant(
+        of: find.byType(ExpansionTile),
+        matching: find.textContaining(RegExp(r'^\d+ relays?$')),
+      );
+      expect(relays, findsNothing);
+      await tap(relayCount);
+      await until(relays);
+      await tap(relayCount);
+      expect(relays, findsNothing);
+
       await tap(find.text('Root posts'));
       expect(find.text('hello bob'), findsNothing);
       expect(find.text('Showing 0 of 1 loaded posts.'), findsOneWidget);
@@ -121,31 +135,40 @@ void main() {
       await tester.pump();
       final position = tester.getTopLeft(find.text('hello from bob'));
       for (final goBack in [
-        () => tap(find.text('Back to the post')),
+        () => tap(find.byType(BackButton)),
         () => tester.binding.handlePopRoute(),
       ]) {
         await tap(find.text('Respond'));
-        await until(find.text('Back to the post'));
+        await until(find.widgetWithText(AppBar, 'Respond'));
+        expect(find.byType(TabBar), findsNothing);
+        expect(find.text('Another post'), findsNothing);
         await goBack();
-        await until(find.text('Respond'));
+        await until(find.byType(TabBar));
         await tester.pump(const Duration(seconds: 1));
-        expect(find.text('Back to the post'), findsNothing);
+        expect(find.byType(BackButton), findsNothing);
         expect(tester.getTopLeft(find.text('hello from bob')), position);
       }
       for (final goBack in [
-        () => tap(find.text('Back to the feed')),
+        () => tap(find.byType(BackButton)),
         () => tester.binding.handlePopRoute(),
       ]) {
         await tap(find.text('Find replies'));
-        await until(find.text('Back to the feed'));
+        await until(find.widgetWithText(AppBar, 'Replies'));
+        expect(find.byType(TabBar), findsNothing);
+        expect(find.text('Follows feed'), findsNothing);
+        expect(find.text('Load'), findsNothing);
         await goBack();
-        await until(find.text('Find replies'));
+        await until(find.byType(TabBar));
         await tester.pump(const Duration(seconds: 1));
-        expect(find.text('Back to the feed'), findsNothing);
+        expect(find.byType(BackButton), findsNothing);
         expect(tester.getTopLeft(find.text('hello from bob')), position);
       }
       tester.view.physicalSize = const Size(360, 1600);
       await tester.pump();
+      await tap(find.widgetWithText(Tab, 'Publish'));
+      expect(find.byType(TabBar), findsOneWidget);
+      expect(find.text('Another post'), findsOneWidget);
+      await tap(find.widgetWithText(Tab, 'Read'));
 
       await tap(find.text('Respond'));
       await until(find.text('A reply reaches the inboxes of'));
@@ -171,6 +194,7 @@ void main() {
 
       appNdk.accounts.logout();
       await until(find.text('Log in'));
+      expect(find.byType(TabBar), findsOneWidget);
       expect(find.text('Show relays'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());

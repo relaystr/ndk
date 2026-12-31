@@ -155,7 +155,8 @@ class RelayListView extends StatelessWidget {
   );
 }
 
-/// Which relays a request was sent to, for whom, and how they answered.
+/// How a request went. The relays it was sent to, for whom, and how they
+/// answered are only shown once tapped.
 class ReadRelaysView extends StatelessWidget {
   const ReadRelaysView({
     super.key,
@@ -177,7 +178,6 @@ class ReadRelaysView extends StatelessWidget {
     return GossipSection(
       title: result.title,
       subtitle: [
-        counted(relays.length, 'relay', 'relays'),
         if (people > 0)
           'answers for ${result.answeredPeople.length} of '
               '${counted(people, 'person', 'people')}',
@@ -200,8 +200,18 @@ class ReadRelaysView extends StatelessWidget {
               lead: 'Without a relay list: ',
             ),
         ],
-        for (final MapEntry(key: url, value: users) in relays)
-          _relay(context, url, users),
+        if (relays.isNotEmpty)
+          ExpansionTile(
+            key: const PageStorageKey('read relays'),
+            title: Text(counted(relays.length, 'relay', 'relays')),
+            dense: true,
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            children: [
+              for (final MapEntry(key: url, value: users) in relays)
+                _relay(context, url, users),
+            ],
+          ),
       ],
     );
   }

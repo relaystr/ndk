@@ -358,7 +358,7 @@ class GossipDemo extends ChangeNotifier {
 
   /// Looks for replies to [note] in the inboxes of its author.
   ///
-  /// [goBack] returns to what is shown now.
+  /// Shows all of them. [goBack] returns to what is shown now.
   Future<void> readReplies(Nip01Event note) {
     if (result case final shown?) {
       _earlier.add((
@@ -369,7 +369,7 @@ class GossipDemo extends ChangeNotifier {
       ));
       _listId = ++_lastListId;
     }
-    if (_filter == GossipDemoFilter.roots) _filter = GossipDemoFilter.all;
+    _filter = GossipDemoFilter.all;
     return _run(
       _begin('Replies to a post'),
       () async => Filter(
