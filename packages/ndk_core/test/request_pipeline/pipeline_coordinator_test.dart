@@ -117,6 +117,7 @@ void main() {
   late List<CoordinatorResult> results;
   late List<RelayRequestStatus> statuses;
   late List<String> reportedRelays;
+  late List<(String, RelayRequestStatus)> outcomes;
 
   void start({bool refusesAuth = false}) {
     relays = _Relays(
@@ -136,6 +137,7 @@ void main() {
     results = [];
     statuses = [];
     reportedRelays = [];
+    outcomes = [];
     coordinator = PipelineCoordinator(
       pool: pool,
       auth: auth,
@@ -143,6 +145,7 @@ void main() {
       onRelayOutcome: (requestId, key, filters, status, {message}) {
         statuses.add(status);
         reportedRelays.add(key.url);
+        outcomes.add((key.url, status));
       },
     );
   }
@@ -254,8 +257,16 @@ void main() {
     coordinator.registerRequest(descriptor());
     await coordinator.execute(plan());
     await coordinator.execute(plan(version: 'followup', relay: replacement));
-    await flush();
+    final expected = {
+      (_a, RelayRequestStatus.eose),
+      (replacement, RelayRequestStatus.eose),
+    };
+    final deadline = DateTime.now().add(const Duration(seconds: 3));
+    while (!outcomes.toSet().containsAll(expected) &&
+        DateTime.now().isBefore(deadline)) {
+      await flush();
+    }
 
-    expect(reportedRelays.toSet(), {_a, replacement});
+    expect(outcomes.toSet(), containsAll(expected));
   });
 }

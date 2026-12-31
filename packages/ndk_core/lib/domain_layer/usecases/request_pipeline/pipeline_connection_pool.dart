@@ -320,7 +320,9 @@ class PipelineRelayPool {
       return null;
     }
 
-    _recordAttempt(connection, ok: false);
+    if (connection.stats.connectionErrors == 0) {
+      _recordAttempt(connection, ok: false);
+    }
     final reason =
         connection.lastTransportError?.toString() ??
         'no connection within ${timeout.inMilliseconds} ms';

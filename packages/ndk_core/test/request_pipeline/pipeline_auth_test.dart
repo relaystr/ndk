@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:ndk_core/ndk_core.dart';
@@ -13,6 +14,31 @@ class _Accounts implements AuthAccounts {
 
   @override
   Account? getLoggedAccount() => null;
+}
+
+class _SlowSigner extends Bip340EventSigner {
+  final signing = Completer<void>();
+  final release = Completer<void>();
+
+  _SlowSigner(KeyPair keyPair)
+    : super(privateKey: keyPair.privateKey, publicKey: keyPair.publicKey);
+
+  @override
+  Future<Nip01Event> sign(Nip01Event event) async {
+    signing.complete();
+    await release.future;
+    return super.sign(event);
+  }
+}
+
+class _Pauses implements TimeoutPausable {
+  int paused = 0;
+
+  @override
+  void pauseTimeout() => paused++;
+
+  @override
+  void resumeTimeout() => paused--;
 }
 
 void main() {
@@ -67,6 +93,45 @@ void main() {
       ]),
     );
     expect(sentAuths.single.sig, isNotNull);
+  });
+
+  test('the timeout stands still while signing, not for the relay', () async {
+    final signer = _SlowSigner(keyPair);
+    final slow = PipelineAuth(
+      accounts: _Accounts(
+        Account(
+          type: AccountType.privateKey,
+          pubkey: keyPair.publicKey,
+          signer: signer,
+        ),
+      ),
+      openConnection: (key, {source = ConnectionSource.explicit}) async => true,
+      sendAuthEvent: (connectionKey, event) async => sentAuths.add(event),
+      generationOf: (_) => generation,
+    );
+    addTearDown(slow.dispose);
+    final first = _Pauses();
+    final second = _Pauses();
+
+    final accepted = slow.authenticateConnection(key, pausing: first);
+    await Future<void>.delayed(Duration.zero);
+    expect(first.paused, 0);
+
+    slow.handleFrame(key, jsonEncode(['AUTH', 'challenge-1']));
+    await signer.signing.future;
+    expect(first.paused, 1);
+    final joined = slow.authenticateConnection(key, pausing: second);
+    expect(second.paused, 1);
+
+    signer.release.complete();
+    while (sentAuths.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect((first.paused, second.paused), (0, 0));
+
+    slow.handleFrame(key, jsonEncode(['OK', sentAuths.single.id, true, '']));
+    expect(await Future.wait([accepted, joined]), [true, true]);
+    expect((first.paused, second.paused), (0, 0));
   });
 
   test('an AUTH OK with a non-text message still answers', () async {
