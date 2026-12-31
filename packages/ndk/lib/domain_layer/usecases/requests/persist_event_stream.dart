@@ -13,6 +13,11 @@ import '../../repositories/stores/event_store.dart';
 class PersistEventStream {
   static const int _persistedEventIdsMaxSize = 20000;
 
+  /// A cache backed by a database works off one operation at a time, and an
+  /// event takes several. Starting all events at once would hold back the first
+  /// one until nearly every other is saved.
+  static const int _maxConcurrent = 8;
+
   final Stream<Nip01Event> verifiedStreamInput;
   final EventStore eventStore;
 
@@ -27,7 +32,10 @@ class PersistEventStream {
   });
 
   Stream<Nip01Event> call() => verifiedStreamInput
-      .flatMap((event) => Stream.fromFuture(_persistAndFilterVisible(event)))
+      .flatMap(
+        (event) => Stream.fromFuture(_persistAndFilterVisible(event)),
+        maxConcurrent: _maxConcurrent,
+      )
       .whereType<Nip01Event>()
       .shareReplay(maxSize: 1);
 
