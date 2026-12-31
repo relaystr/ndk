@@ -61,6 +61,7 @@ class ConcurrencyCheck {
       'hintedRelays': _sorted(request.hintedRelays),
       'auth': request.auth?.canonical,
       'desiredCoverage': request.desiredCoverage,
+      'timeout': request.timeoutDuration?.inMicroseconds,
       'routingPolicy': policy == null ? null : _idOf(policy),
       'relaySet': _canonicalRelaySet(request.relaySet),
     });

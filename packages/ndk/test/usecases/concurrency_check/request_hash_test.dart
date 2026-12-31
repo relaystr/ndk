@@ -9,11 +9,12 @@ void main() {
     List<Filter> filters, {
     int coverage = 2,
     RelaySet? relaySet,
+    Duration? timeout,
   }) {
     return RequestState(
       NdkRequest.query(
         id,
-        timeoutDuration: null,
+        timeoutDuration: timeout,
         filters: filters,
         desiredCoverage: coverage,
         relaySet: relaySet,
@@ -80,6 +81,19 @@ void main() {
 
       expect(concurrencyCheck.check(first), false);
       expect(concurrencyCheck.check(second), true);
+    });
+
+    test('keeps requests with different timeouts apart', () {
+      final filters = [
+        Filter(authors: ['a']),
+      ];
+      final short = query('1', filters, timeout: const Duration(seconds: 1));
+      final long = query('2', filters, timeout: const Duration(seconds: 30));
+      final again = query('3', filters, timeout: const Duration(seconds: 30));
+
+      expect(concurrencyCheck.check(short), false);
+      expect(concurrencyCheck.check(long), false);
+      expect(concurrencyCheck.check(again), true);
     });
 
     test('keeps different filters apart', () {

@@ -152,9 +152,6 @@ class PipelineRequestRunner {
     // relay REQs or firing the request's timeout callbacks.
     state.cancelTimeout();
 
-    // Match the legacy path: duplicate suppression applies to cache-backed
-    // requests only. The public in-flight map is also used for closeSubscription,
-    // even though the pipeline tracks the actual wire work.
     final replaced =
         request.cacheRead &&
         ConcurrencyCheck(_globalState).check(state, routingPolicy: policy);
@@ -168,7 +165,7 @@ class PipelineRequestRunner {
     final publicStream = state.stream.doOnCancel(() {
       final current = handle;
       if (current != null && !current.isTerminal()) {
-        unawaited(current.cancel());
+        unawaited(current.cancel().catchError(_logCancelError));
       }
     });
 
@@ -286,15 +283,29 @@ class PipelineRequestRunner {
   Future<bool> close(String subId, {String? reason}) async {
     final running = _running[subId];
     if (running == null) return false;
-    await running.handle.cancel();
-    running.abort();
+    try {
+      await running.handle.cancel();
+    } finally {
+      running.abort();
+    }
     return true;
   }
 
   Future<void> closeAll() async {
     final ids = _running.keys.toList();
     for (final id in ids) {
-      await close(id, reason: 'closeAll');
+      try {
+        await close(id, reason: 'closeAll');
+      } catch (error, stackTrace) {
+        _logCancelError(error, stackTrace);
+      }
     }
   }
+
+  static void _logCancelError(Object error, StackTrace stackTrace) =>
+      Logger.log.w(
+        () => 'could not close a pipeline request',
+        error: error,
+        stackTrace: stackTrace,
+      );
 }
