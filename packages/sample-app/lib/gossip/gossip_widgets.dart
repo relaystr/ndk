@@ -483,6 +483,7 @@ class GossipNote extends StatelessWidget {
     required this.event,
     required this.people,
     this.repostedBy,
+    this.parent,
     this.tagged = const {},
     this.isWhole = false,
     this.onOpen,
@@ -494,6 +495,9 @@ class GossipNote extends StatelessWidget {
 
   /// who passed it on
   final String? repostedBy;
+
+  /// shows the post it answers
+  final Widget? parent;
   final Set<String> tagged;
 
   /// whether to show all of its text
@@ -516,6 +520,10 @@ class GossipNote extends StatelessWidget {
           children: [
             if (repostedBy case final pubkey?)
               _RepostedBy(pubkey, people: people),
+            if (parent case final parent?) ...[
+              parent,
+              const SizedBox(height: 8),
+            ],
             PersonLink(event.pubKey, people: people, radius: 18, isBold: true),
             const SizedBox(height: 4),
             PostContent(event.content, isWhole: isWhole),
@@ -541,6 +549,72 @@ class GossipNote extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The post that another one answers, shown within that one.
+class ParentNote extends StatelessWidget {
+  const ParentNote({
+    super.key,
+    required this.event,
+    required this.people,
+    required this.isMissing,
+    required this.onOpen,
+  });
+
+  /// null while or as long as it is not found
+  final Nip01Event? event;
+  final GossipPeople people;
+
+  /// whether it was looked for in vain
+  final bool isMissing;
+  final ValueChanged<Nip01Event> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final event = this.event;
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: event == null ? null : () => onOpen(event),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: scheme.primary, width: 3)),
+          ),
+          child: DefaultTextStyle.merge(
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+            child: event == null
+                ? Text(
+                    isMissing
+                        ? 'The post it replies to was not found'
+                        : 'Loading the post it replies to',
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Text('In reply to '),
+                          Flexible(
+                            child: PersonLink(event.pubKey, people: people),
+                          ),
+                        ],
+                      ),
+                      PostContent(event.content),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Stands in for a reposted note that is not loaded.

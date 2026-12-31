@@ -104,12 +104,24 @@ class _GossipViewState extends State<_GossipView> {
   Widget _feed = const SizedBox();
 
   @override
+  void initState() {
+    super.initState();
+    _demo.addListener(_readIfEmpty);
+    _readIfEmpty();
+  }
+
+  @override
   void dispose() {
     _demo.dispose();
     for (final text in _texts.values) {
       text.dispose();
     }
     super.dispose();
+  }
+
+  /// Reads when the page opens and after a login.
+  void _readIfEmpty() {
+    if (_demo.result == null) _read();
   }
 
   void _read() {
@@ -248,8 +260,10 @@ class _GossipViewState extends State<_GossipView> {
           ),
         ],
         selected: {_what},
-        onSelectionChanged: (selected) =>
-            setState(() => _what = selected.single),
+        onSelectionChanged: (selected) {
+          setState(() => _what = selected.single);
+          _read();
+        },
       ),
       Explanation(switch (_what) {
         GossipDemoRead.posts => 'Read from your outboxes.',
@@ -276,12 +290,6 @@ class _GossipViewState extends State<_GossipView> {
           onSelectionChanged: (selected) => _demo.filter = selected.single,
         ),
       ],
-      const SizedBox(height: 16),
-      FilledButton.icon(
-        onPressed: result != null && !result.isDone ? null : _read,
-        icon: const Icon(Icons.download),
-        label: const Text('Load'),
-      ),
       if (result != null) ..._posts(result, 'No posts found.'),
     ];
   }
@@ -290,6 +298,7 @@ class _GossipViewState extends State<_GossipView> {
     GossipNote(
       event: post,
       people: _people,
+      parent: _parentOf(post),
       tagged: taggedIn(post),
       isWhole: true,
       actions: [
@@ -362,8 +371,21 @@ class _GossipViewState extends State<_GossipView> {
       event: event,
       people: _people,
       repostedBy: isPassedOn ? post.pubKey : null,
+      parent: _parentOf(event),
       tagged: taggedIn(event),
       onOpen: () => _open(event),
+    );
+  }
+
+  /// Shows what [post] answers, unless that is the open post.
+  Widget? _parentOf(Nip01Event post) {
+    final id = parentIn(post)?.id;
+    if (id == null || id == _demo.target?.id) return null;
+    return ParentNote(
+      event: _demo.parentOf(post),
+      people: _people,
+      isMissing: _demo.isParentMissing(post),
+      onOpen: _open,
     );
   }
 

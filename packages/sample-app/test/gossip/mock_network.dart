@@ -49,6 +49,16 @@ class MockNetwork {
     ],
   );
 
+  /// A post by Alice that answers the one with the id [to].
+  Nip01Event reply({required String to}) => _signed(
+    alice,
+    'a reply',
+    1700000400,
+    tags: [
+      ['e', to, '', 'root'],
+    ],
+  );
+
   /// Makes Alice's outbox serve [events] too.
   void addToAlicesOutbox(List<Nip01Event> events) => alicesOutbox.textNotes = {
     ...?alicesOutbox.textNotes,

@@ -54,7 +54,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Load'), findsNothing);
+    expect(find.byType(ReadRelaysView), findsNothing);
     await tester.tap(find.text('Choose pipelines'));
     expect(opened, 1);
     await tester.runAsync(ndk.destroy);
@@ -117,11 +117,16 @@ void main() {
       expect(find.byType(TabBar), findsNothing);
       expect(find.text('Bootstrap relays only'), findsNothing);
 
-      await tap(find.text('Load'));
       await until(find.text('Showing 1 of 2 loaded posts.'));
       expect(find.text('hello bob'), findsNothing);
       await tap(find.text('Conversations'));
       expect(find.text('hello bob'), findsOneWidget);
+      await until(
+        find.descendant(
+          of: find.byType(ParentNote),
+          matching: find.text('hello from bob'),
+        ),
+      );
       await until(
         find.descendant(of: find.byType(TaggedPeople), matching: person('Bob')),
       );
@@ -156,12 +161,12 @@ void main() {
       await until(find.text('hello from bob'));
 
       await tap(find.text('Mentions'));
+      await until(find.text('Posts that mention you'));
       expect(find.text('New threads'), findsNothing);
       expect(find.text('Conversations'), findsNothing);
 
       await tap(find.text('Follows feed'));
       expect(find.text('New threads'), findsOneWidget);
-      await tap(find.text('Load'));
       await until(find.text('hello from bob'));
       await until(person('Bob'));
       expect(find.byType(TaggedPeople), findsNothing);
@@ -194,7 +199,7 @@ void main() {
         await tap(open);
         expect(find.widgetWithText(AppBar, 'Gossip'), findsOneWidget);
         expect(find.byType(FloatingActionButton), findsNothing);
-        expect(find.text('Load'), findsNothing);
+        expect(find.text('Follows feed'), findsNothing);
         expect(find.text('hello from bob'), findsOneWidget);
         expect(find.text('Open post'), findsNothing);
         await goBack();
@@ -208,8 +213,17 @@ void main() {
 
       await tap(find.text('hello from bob'));
       await until(find.text('hello bob'));
+      expect(find.byType(ParentNote), findsNothing);
       await tap(find.text('hello bob'));
-      expect(find.text('hello from bob'), findsNothing);
+      final parent = find.descendant(
+        of: find.byType(ParentNote),
+        matching: find.text('hello from bob'),
+      );
+      expect(parent, findsOneWidget);
+      await tap(parent);
+      expect(find.byType(ParentNote), findsNothing);
+      await tap(find.byType(BackButton));
+      expect(parent, findsOneWidget);
       await tap(find.byType(BackButton));
       expect(find.text('hello from bob'), findsOneWidget);
       expect(find.byType(BackButton), findsOneWidget);
@@ -278,6 +292,8 @@ void main() {
       await until(find.text('Log in'));
       expect(find.byType(BackButton), findsNothing);
       expect(find.byType(FloatingActionButton), findsNothing);
+      network.login(appNdk, network.alicesAccount);
+      await until(find.text('hello from bob'));
 
       await tester.pumpWidget(const SizedBox());
       await appNdk.destroy();

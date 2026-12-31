@@ -108,6 +108,30 @@ void main() {
       expect(demo.shownPosts.single.id, network.mention.id);
     });
 
+    test('loads the post that a reply answers', () async {
+      final demo = demoOf();
+      final lost = network.reply(to: 'f' * 64);
+      network.addToAlicesOutbox([lost]);
+
+      await demo.read(GossipDemoRead.posts, network.alice.publicKey);
+      demo.filter = GossipDemoFilter.conversations;
+      expect(demo.shownPosts, hasLength(2));
+      expect(demo.isParentMissing(lost), isFalse);
+      for (var i = 0; i < 100 && !demo.isParentMissing(lost); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+
+      expect(demo.isParentMissing(lost), isTrue);
+      expect(demo.parentOf(lost), isNull);
+      expect(demo.parentOf(network.mention)?.id, network.bobsNote.id);
+
+      await demo.openPost(network.mention);
+      expect(demo.parentOf(demo.target!)?.id, network.bobsNote.id);
+      expect(demo.audienceOf(demo.target!).rootAuthor, network.bob.publicKey);
+      await demo.openPost(demo.parentOf(demo.target!)!);
+      expect(demo.result!.relays.keys, [network.bobsInbox.url]);
+    });
+
     test('counts people without a relay list', () async {
       final demo = demoOf();
       final stranger = Bip340.generatePrivateKey().publicKey;

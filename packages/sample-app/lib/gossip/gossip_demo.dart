@@ -142,10 +142,14 @@ class GossipDemo extends ChangeNotifier {
   final Set<String> _requestedProfiles = {};
   Timer? _profileTimer;
 
-  final Map<String, Nip01Event?> _originals = {};
-  final Set<String> _requestedOriginals = {};
-  final List<Nip01Event> _wantedOriginals = [];
-  Timer? _originalsTimer;
+  /// notes that others repost or answer by their id, null if not found
+  final Map<String, Nip01Event?> _notes = {};
+  final Set<String> _requestedNotes = {};
+  final Set<String> _checkedReposts = {};
+
+  /// ids of notes to load, with who may have written them
+  final Map<String, Iterable<String>> _wantedNotes = {};
+  Timer? _notesTimer;
 
   final Map<String, ReplyAudience> _audiences = {};
   final Map<String, List<String>> _inboxes = {};
@@ -242,26 +246,43 @@ class GossipDemo extends ChangeNotifier {
   List<String>? inboxesOf(String pubkey) => _inboxes[pubkey];
 
   /// The note that [repost] passes on, null while or as long as it is not found.
-  Nip01Event? originalOf(Nip01Event repost) => _originals[repost.id];
+  Nip01Event? originalOf(Nip01Event repost) => _notes[repostedId(repost)];
 
   /// Whether the note that [repost] passes on was looked for in vain.
-  bool isOriginalMissing(Nip01Event repost) =>
-      _originals.containsKey(repost.id) && _originals[repost.id] == null;
+  bool isOriginalMissing(Nip01Event repost) => _isMissing(repostedId(repost));
 
-  /// Loads the names, and the reposted notes, that the shown posts need.
+  /// The post that [post] answers, null while or as long as it is not found.
+  Nip01Event? parentOf(Nip01Event post) => _notes[parentIn(post)?.id];
+
+  /// Whether the post that [post] answers was looked for in vain.
+  bool isParentMissing(Nip01Event post) => _isMissing(parentIn(post)?.id);
+
+  bool _isMissing(String? id) =>
+      id == null || _notes.containsKey(id) && _notes[id] == null;
+
+  /// Loads the names, and the reposted and answered notes, that the shown posts
+  /// need.
   void _completeShownPosts() {
-    final posts = shownPosts;
-    _wantProfiles({
-      for (final post in posts) ...[
-        ..._peopleOf(post),
-        if (originalOf(post) case final original?) ..._peopleOf(original),
-      ],
-    });
-    for (final post in posts) {
-      if (isRepost(post) && _requestedOriginals.add(post.id)) {
-        unawaited(_loadOriginal(post));
+    final people = <String>{};
+    for (final post in {?target, ...shownPosts}) {
+      people.addAll(_peopleOf(post));
+      final note = isRepost(post) ? originalOf(post) : post;
+      if (note == null) {
+        if (_checkedReposts.add(post.id)) unawaited(_loadOriginal(post));
+        continue;
+      }
+      people.addAll(_peopleOf(note));
+      if (parentIn(note) case (:final id, :final author)?) {
+        if (_notes[id] case final parent?) people.add(parent.pubKey);
+        _wantNote(
+          id,
+          author == null
+              ? [...taggedIn(note).take(_maxTaggedProfiles), note.pubKey]
+              : [author],
+        );
       }
     }
+    _wantProfiles(people);
   }
 
   static Iterable<String> _peopleOf(Nip01Event post) => [
@@ -269,8 +290,7 @@ class GossipDemo extends ChangeNotifier {
     ...taggedIn(post).take(_maxTaggedProfiles),
   ];
 
-  /// Takes the note embedded in [repost], or asks relays for it together with
-  /// others that are missing.
+  /// Takes the note embedded in [repost], or asks relays for it.
   ///
   /// An embedded one is cached, as the routing looks there for who wrote a note
   /// to find the replies to it.
@@ -280,15 +300,19 @@ class GossipDemo extends ChangeNotifier {
       try {
         await _cache.saveEvent(embedded);
       } catch (_) {}
-      _showOriginals({repost.id: embedded});
+      _showNotes({embedded.id: embedded});
       return;
     }
-    if (_disposed) return;
-    _wantedOriginals.add(repost);
-    _originalsTimer ??= Timer(
-      const Duration(milliseconds: 200),
-      _fetchOriginals,
-    );
+    if (repostedId(repost) case final id?) {
+      _wantNote(id, [?repostedAuthor(repost)]);
+    }
+  }
+
+  /// Loads the note with [id] together with others wanted shortly after.
+  void _wantNote(String id, Iterable<String> possibleAuthors) {
+    if (_disposed || _notes.containsKey(id) || !_requestedNotes.add(id)) return;
+    _wantedNotes[id] = possibleAuthors;
+    _notesTimer ??= Timer(const Duration(milliseconds: 200), _fetchNotes);
   }
 
   Future<bool> _isAuthentic(Nip01Event event) async {
@@ -299,31 +323,27 @@ class GossipDemo extends ChangeNotifier {
     }
   }
 
-  Future<void> _fetchOriginals() async {
-    _originalsTimer = null;
-    final reposts = _wantedOriginals.toList();
-    _wantedOriginals.clear();
-    final authors = <String>{};
-    final ids = <String>{};
-    final idsWithoutAuthor = <String>{};
-    for (final repost in reposts) {
-      final id = repostedId(repost);
-      final author = repostedAuthor(repost);
-      if (id == null) continue;
-      if (author != null) authors.add(author);
-      (author == null ? idsWithoutAuthor : ids).add(id);
+  /// Looks for the wanted notes in the outboxes of who may have written them,
+  /// and for the rest on the bootstrap relays.
+  Future<void> _fetchNotes() async {
+    _notesTimer = null;
+    final wanted = {..._wantedNotes};
+    _wantedNotes.clear();
+    final missing = wanted.keys.toSet();
+    void show(List<Nip01Event> notes) {
+      _showNotes({
+        for (final note in notes)
+          if (missing.remove(note.id)) note.id: note,
+      });
     }
-    final found = await Future.wait([
-      if (ids.isNotEmpty) _loadNotes(ids, authors: authors),
-      if (idsWithoutAuthor.isNotEmpty) _loadNotes(idsWithoutAuthor),
-    ]);
-    final notes = {
-      for (final events in found)
-        for (final event in events) event.id: event,
-    };
-    _showOriginals({
-      for (final repost in reposts) repost.id: notes[repostedId(repost)],
-    });
+
+    final authors = {for (final possible in wanted.values) ...possible};
+    if (authors.isNotEmpty) {
+      show(await _loadNotes(missing, authors: authors));
+    }
+    if (_disposed) return;
+    if (missing.isNotEmpty) show(await _loadNotes(missing));
+    _showNotes({for (final id in missing) id: null});
   }
 
   Future<List<Nip01Event>> _loadNotes(
@@ -346,11 +366,13 @@ class GossipDemo extends ChangeNotifier {
     }
   }
 
-  void _showOriginals(Map<String, Nip01Event?> originals) {
-    _originals.addAll(originals);
-    _wantProfiles({
-      for (final original in originals.values.nonNulls) ..._peopleOf(original),
-    });
+  void _showNotes(Map<String, Nip01Event?> notes) {
+    if (_disposed || notes.isEmpty) return;
+    for (final MapEntry(key: id, value: note) in notes.entries) {
+      if (note != null || _notes[id] == null) _notes[id] = note;
+    }
+    _completeShownPosts();
+    if (target case final target?) unawaited(_findRootAuthor(target));
     _notify();
   }
 
@@ -358,7 +380,8 @@ class GossipDemo extends ChangeNotifier {
   Future<void> _findRootAuthor(Nip01Event post) async {
     final audience = audienceOf(post);
     if (!audience.isRootAuthorUnknown) return;
-    final root = await _cache.loadEvent(audience.rootId!);
+    final root =
+        _notes[audience.rootId] ?? await _cache.loadEvent(audience.rootId!);
     if (root == null) return;
     _audiences[post.id] = ReplyAudience.of(post, knownRootAuthor: root.pubKey);
     _wantProfiles([root.pubKey]);
@@ -486,9 +509,10 @@ class GossipDemo extends ChangeNotifier {
   GossipReadResult _begin(GossipReadResult run) {
     result = run;
     _requestedProfiles.removeWhere((pubkey) => !_profiles.containsKey(pubkey));
-    _originals.removeWhere((repostId, original) {
-      final isMissing = original == null;
-      if (isMissing) _requestedOriginals.remove(repostId);
+    _checkedReposts.clear();
+    _notes.removeWhere((id, note) {
+      final isMissing = note == null;
+      if (isMissing) _requestedNotes.remove(id);
       return isMissing;
     });
     _notify();
@@ -556,6 +580,7 @@ class GossipDemo extends ChangeNotifier {
   void choose(Nip01Event event) {
     target = event;
     _wantProfiles(audienceOf(event).people);
+    _completeShownPosts();
     unawaited(_findRootAuthor(event));
     discardPlan();
   }
@@ -679,7 +704,7 @@ class GossipDemo extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _profileTimer?.cancel();
-    _originalsTimer?.cancel();
+    _notesTimer?.cancel();
     unawaited(_accountChanges.cancel());
     super.dispose();
   }

@@ -93,4 +93,56 @@ void main() {
     expect(taggedIn(_post(tags)), [_key(3), _key(2)]);
     expect(taggedIn(_post(tags, kind: 30023)), [_key(3), _key(2)]);
   });
+
+  test('finds the post that is answered', () {
+    final [a, b, c, author] = [
+      for (final digit in ['a', 'b', 'c', 'd']) digit * 64,
+    ];
+    ({String id, String? author})? parentOf(
+      List<List<String>> tags, {
+      int kind = 1,
+    }) => parentIn(
+      Nip01Event(pubKey: author, kind: kind, tags: tags, content: ''),
+    );
+
+    expect(
+      parentOf([
+        ['e', a, '', 'root'],
+        ['e', b, '', 'reply', author],
+        ['e', c, '', 'mention'],
+      ]),
+      (id: b, author: author),
+    );
+    expect(
+      parentOf([
+        ['e', a, '', 'root'],
+        ['e', b, '', 'mention'],
+      ]),
+      (id: a, author: null),
+    );
+    expect(
+      parentOf([
+        ['e', a],
+        ['e', b, '', author],
+      ]),
+      (id: b, author: author),
+    );
+    for (final tags in [
+      <List<String>>[],
+      [
+        ['e'],
+        ['e', 'x'],
+        ['e', a, '', 'mention'],
+        ['q', b],
+      ],
+    ]) {
+      expect(parentOf(tags), isNull);
+    }
+    expect(
+      parentOf([
+        ['e', a],
+      ], kind: 6),
+      isNull,
+    );
+  });
 }
