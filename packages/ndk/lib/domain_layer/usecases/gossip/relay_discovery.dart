@@ -43,9 +43,11 @@ class RelayListAnswer {
 
 /// Refreshes relay lists from a fixed set of discovery relays.
 ///
-/// Lookups that overlap share their queries. A query nobody waits for any more
-/// is cancelled. The time, number and size of queries are bounded, and each
-/// pubkey is only asked for again once its last answer has aged.
+/// Lookups that overlap share their queries. A query runs until it is
+/// complete or its [timeout] is over, also when the lookups that started it no
+/// longer wait: what arrives late is kept for later. The time, number and size
+/// of queries are bounded, and each pubkey is only asked for again once its
+/// last answer has aged.
 class RelayDiscovery {
   final RelayListQuery _query;
   final RelayListStore _store;
@@ -59,7 +61,7 @@ class RelayDiscovery {
   /// how many queries run at once
   final int maxConcurrentQueries;
 
-  /// how long a lookup may take, waiting for other queries included
+  /// how long a query may take, waiting for other queries included
   final Duration timeout;
 
   /// how long a list is used before asking for a newer one
@@ -130,7 +132,9 @@ class RelayDiscovery {
   /// Looks for newer lists of [pubkeys] and returns the events found.
   ///
   /// Pubkeys that were asked for too recently are left out. Ends with what has
-  /// arrived after [timeout], or as soon as [cancelled] completes.
+  /// arrived after [timeout], or as soon as [cancelled] completes. The queries
+  /// go on after [cancelled] until [timeout], and what they find later is
+  /// stored.
   Future<List<Nip01Event>> refresh(
     Set<String> pubkeys, {
     required bool contactLists,
@@ -144,24 +148,26 @@ class RelayDiscovery {
     if (relays.isEmpty || due.isEmpty) return const [];
 
     final batches = _batchesFor(due, contactLists, relays);
-    final left = Completer<bool>();
-    void leave({required bool timedOut}) {
-      if (!left.isCompleted) left.complete(timedOut);
+    final over = Completer<bool>();
+    void end({required bool timedOut}) {
+      if (!over.isCompleted) over.complete(timedOut);
     }
 
-    final timer = Timer(timeout, () => leave(timedOut: true));
-    cancelled?.then(
-      (_) => leave(timedOut: false),
-      onError: (_, _) => leave(timedOut: false),
+    final timer = Timer(timeout, () => end(timedOut: true));
+    unawaited(
+      Future.wait(batches.map((batch) => batch.done.future))
+          .then((_) => end(timedOut: false)),
     );
-    final timedOut = await Future.any([
-      Future.wait(batches.map((batch) => batch.done.future)).then((_) => false),
-      left.future,
+    final released = over.future.then((timedOut) {
+      timer.cancel();
+      for (final batch in batches) {
+        _release(batch, timedOut: timedOut);
+      }
+    });
+    await Future.any([
+      released,
+      if (cancelled != null) cancelled.then((_) {}, onError: (_, _) {}),
     ]);
-    timer.cancel();
-    for (final batch in batches) {
-      _release(batch, timedOut: timedOut);
-    }
     return [
       for (final batch in batches)
         for (final event in batch.events)

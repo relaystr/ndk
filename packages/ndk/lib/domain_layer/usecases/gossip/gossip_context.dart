@@ -121,7 +121,7 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   final Set<String> _discoveryRelays;
   final Map<String, Map<String, ReadWriteMarker>> _configuredRelays;
   final bool _useContactLists;
-  final Duration _lookupTimeout;
+  final Duration _discoveryTimeout;
   final bool Function(String relayUrl)? _isAllowed;
   final bool _allowLocalRelays;
   final Set<String> _configuredUrls;
@@ -132,14 +132,19 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   RelayDirectory directory = const _EmptyDirectory();
 
   /// Creates a context without an NDK instance.
+  ///
+  /// [discoveryTimeout] bounds the queries for relay lists, which may go on
+  /// after a lookup stopped waiting for them.
   AttachableGossipContext({
     required Iterable<String> discoveryRelays,
     required this._configuredRelays,
     required this._useContactLists,
-    required this._lookupTimeout,
+    required Duration lookupTimeout,
     required this._isAllowed,
     this._allowLocalRelays = false,
-  }) : _discoveryRelays = _normalized(discoveryRelays),
+    Duration? discoveryTimeout,
+  }) : _discoveryTimeout = discoveryTimeout ?? lookupTimeout,
+       _discoveryRelays = _normalized(discoveryRelays),
        _configuredUrls = _normalized(
          _configuredRelays.values.expand((relays) => relays.keys),
        );
@@ -164,7 +169,7 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
         store: services.relayLists,
         discoveryRelays: _discoveryRelays,
         isAllowed: isAllowed,
-        timeout: _lookupTimeout,
+        timeout: _discoveryTimeout,
       ),
       configured: _configuredRelays,
       isAllowed: isAllowed,

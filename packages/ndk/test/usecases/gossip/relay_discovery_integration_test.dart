@@ -61,7 +61,10 @@ void main() {
         await bootstrap.stopServer();
       });
 
-      GossipRelayDirectory directory(List<String> discoveryRelays) {
+      GossipRelayDirectory directory(
+        List<String> discoveryRelays, {
+        Duration timeout = const Duration(seconds: 3),
+      }) {
         final store = EventStoreRelayLists(cache);
         return GossipRelayDirectory(
           store: store,
@@ -69,7 +72,7 @@ void main() {
             query: RequestsRelayListQuery(ndk.requests),
             store: store,
             discoveryRelays: discoveryRelays,
-            timeout: const Duration(seconds: 3),
+            timeout: timeout,
           ),
         );
       }
@@ -110,7 +113,7 @@ void main() {
         expect(result.byPubkey[stranger]!.status, RelayListStatus.unknown);
       });
 
-      test('cancelling closes the subscription on the relay', () async {
+      test('cancelling closes the subscription at the deadline', () async {
         final received = <Object?>[];
         final server = await HttpServer.bind('localhost', 0);
         addTearDown(() => server.close(force: true));
@@ -120,12 +123,15 @@ void main() {
           );
         });
         final leave = Completer<void>();
-        final lookup = directory([
-          'ws://localhost:${server.port}',
-        ]).resolve({bob.publicKey}, direction: .inbox, cancelled: leave.future);
+        final lookup = directory(
+          ['ws://localhost:${server.port}'],
+          timeout: const Duration(milliseconds: 500),
+        ).resolve({bob.publicKey}, direction: .inbox, cancelled: leave.future);
         await _until(() => received.contains('REQ'));
         leave.complete();
         expect((await lookup).isComplete, isFalse);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(received, isNot(contains('CLOSE')));
         await _until(() => received.contains('CLOSE'));
       });
 
