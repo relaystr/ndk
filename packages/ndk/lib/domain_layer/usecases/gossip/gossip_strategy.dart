@@ -18,8 +18,11 @@ class ReadDemand {
   /// from how many relays to read each of the [pubkeys]
   final int coverage;
 
-  /// how many relays may be used
+  /// how many relays may be used, besides the [usedRelays]
   final int maxRelays;
+
+  /// relays the request uses already, by normalized url
+  final Set<String> usedRelays;
 
   /// whether a relay, given its normalized url, may be used for a pubkey
   final bool Function(String pubkey, String relayUrl) accepts;
@@ -39,6 +42,7 @@ class ReadDemand {
     required this.accepts,
     required this.ended,
     this.failedRelay,
+    this.usedRelays = const {},
   });
 }
 
@@ -117,11 +121,11 @@ class PrecomputedStrategy extends GossipStrategy {
             pubkey: pick.relays,
     };
     final others = demand.pubkeys.difference(kept.keys.toSet());
-    final cover = _cover(context, demand, {
-      ...kept,
-      if (others.isNotEmpty) ...await _declaredRelays(context, demand, others),
-    });
-    _remember(demand, others, cover);
+    final declared = others.isEmpty
+        ? const <String, Iterable<String>>{}
+        : await _declaredRelays(context, demand, others);
+    final cover = _cover(context, demand, {...kept, ...declared});
+    _remember(demand, declared, cover);
     return cover;
   }
 
@@ -140,22 +144,33 @@ class PrecomputedStrategy extends GossipStrategy {
         );
   }
 
-  void _remember(ReadDemand demand, Set<String> pubkeys, RelayCover cover) {
+  void _remember(
+    ReadDemand demand,
+    Map<String, Iterable<String>> declared,
+    RelayCover cover,
+  ) {
     final relaysOf = <String, Set<String>>{};
     for (final MapEntry(key: url, value: assigned)
         in cover.assignments.entries) {
-      for (final pubkey in assigned.intersection(pubkeys)) {
+      for (final pubkey in assigned.where(declared.containsKey)) {
         relaysOf.putIfAbsent(pubkey, () => {}).add(url);
       }
     }
     for (final MapEntry(key: pubkey, value: relays) in relaysOf.entries) {
       final key = (demand.direction, pubkey);
       final previous = demand.failedRelay == null ? null : _picks.remove(key);
+      final candidates = declared[pubkey]?.toSet().length ?? 0;
+      final isCut =
+          relays.length < demand.coverage && relays.length < candidates;
       _picks
         ..remove(key)
         ..[key] = _Pick(
           {...?previous?.relays, ...relays}..remove(demand.failedRelay),
-          coverage: previous == null ? demand.coverage : previous.coverage,
+          coverage: isCut
+              ? relays.length
+              : previous == null
+              ? demand.coverage
+              : previous.coverage,
           at: DateTime.now(),
         );
     }
@@ -201,4 +216,5 @@ RelayCover _cover(
   coverage: demand.coverage,
   health: context.relayHealth,
   maxRelays: demand.maxRelays,
+  free: demand.usedRelays,
 );

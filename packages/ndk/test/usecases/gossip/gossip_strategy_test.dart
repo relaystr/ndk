@@ -167,6 +167,29 @@ void main() {
       expect(await pick(strategy, network(refused: {_a})), [_b]);
     });
 
+    test('a pick the limit cut short is made anew', () async {
+      const d = 'wss://d.test';
+      final context = MemoryGossip(
+        lists: [
+          _writes(alice, [_a, _b]),
+          _writes(bob, [_c, d]),
+        ],
+      );
+      final strategy = PrecomputedStrategy();
+      final limited = await strategy.assign(
+        context,
+        _demand({alice, bob}, coverage: 2, maxRelays: 3),
+      );
+      expect(limited.assignments, hasLength(3));
+      expect(
+        (await strategy.assign(
+          context,
+          _demand({bob}, coverage: 2),
+        )).assignments.keys,
+        unorderedEquals([_c, d]),
+      );
+    });
+
     test('a replacement stays in place of the relay that failed', () async {
       final context = network();
       final strategy = PrecomputedStrategy();

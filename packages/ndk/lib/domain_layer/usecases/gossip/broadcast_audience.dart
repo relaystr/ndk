@@ -108,9 +108,9 @@ class AudienceResolver {
       isGossipKind(event.kind) &&
       !event.tags.any((tag) => tag.firstOrNull == groupTag);
 
-  Iterable<String>? _namedRecipients(Nip01Event event) {
+  List<String>? _namedRecipients(Nip01Event event) {
     try {
-      return _recipientsOf?.call(event);
+      return _recipientsOf?.call(event)?.toList();
     } catch (error, stackTrace) {
       Logger.log.w(
         () => 'could not resolve the recipients of ${event.id}',

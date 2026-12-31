@@ -206,6 +206,7 @@ class _RequestRouting {
             0,
             _policy.maxRelays - {..._used, ...assignments.keys}.length,
           ),
+          usedRelays: {..._used, ...assignments.keys},
           accepts: (pubkey, url) =>
               _canCarry(request, url) &&
               !_failed.contains(url) &&

@@ -29,15 +29,18 @@ class RelayCover {
 /// [health] is keyed by normalized url.
 ///
 /// To replace a failed relay, pass only the pubkeys it leaves uncovered and
-/// [exclude] what was already tried. At most [maxRelays] are picked.
+/// [exclude] what was already tried. At most [maxRelays] are picked, not
+/// counting those in [free], which are in use already.
 RelayCover coverPubkeys(
   Map<String, Iterable<String>> candidates, {
   required int coverage,
   Map<String, RelayHealth> health = const {},
   Set<String> exclude = const {},
   int? maxRelays,
+  Set<String> free = const {},
 }) {
   final ranking = _Ranking(health);
+  final inUse = _normalized(free);
   final pubkeysOf = _byRelay(candidates, _normalized(exclude));
   final missing = {for (final pubkey in candidates.keys) pubkey: coverage}
     ..removeWhere((_, count) => count <= 0);
@@ -61,18 +64,20 @@ RelayCover coverPubkeys(
       );
 
   final assignments = <String, Set<String>>{};
-  while (queue.isNotEmpty &&
-      missing.isNotEmpty &&
-      (maxRelays == null || assignments.length < maxRelays)) {
+  var counted = 0;
+  while (queue.isNotEmpty && missing.isNotEmpty) {
     final best = queue.removeFirst();
     final count = useful[best.url] ?? 0;
     if (count == 0) continue;
+    final isFree = inUse.contains(best.url);
+    if (!isFree && maxRelays != null && counted >= maxRelays) continue;
     if (count < best.count) {
       queue.add((url: best.url, count: count));
       continue;
     }
     final assigned = {...?pubkeysOf[best.url]?.where(missing.containsKey)};
     assignments[best.url] = assigned;
+    if (!isFree) counted++;
     for (final pubkey in assigned) {
       final left = (missing[pubkey] ?? 1) - 1;
       if (left > 0) {
