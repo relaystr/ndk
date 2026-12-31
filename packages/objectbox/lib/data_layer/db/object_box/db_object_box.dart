@@ -714,7 +714,23 @@ class DbObjectBox extends WalletsRepo implements CacheManager {
   @override
   Future<List<Metadata?>> loadMetadatas(List<String> pubKeys) async {
     await dbRdy;
-    return Future.wait(pubKeys.map(loadMetadata));
+    if (pubKeys.isEmpty) return [];
+    final events = await loadEvents(
+      pubKeys: pubKeys.toSet().toList(),
+      kinds: [Metadata.kKind],
+    );
+    final newest = <String, Nip01Event>{};
+    for (final event in events) {
+      newest.putIfAbsent(event.pubKey, () => event);
+    }
+    final refreshed = Nip01Event.secondsSinceEpoch();
+    return [
+      for (final pubKey in pubKeys)
+        if (newest[pubKey] case final event?)
+          Metadata.fromEvent(event)..refreshedTimestamp = refreshed
+        else
+          null,
+    ];
   }
 
   @override
