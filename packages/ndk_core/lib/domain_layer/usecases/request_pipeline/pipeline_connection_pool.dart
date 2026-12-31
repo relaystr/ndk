@@ -657,7 +657,7 @@ class PipelineRelayPool {
     if (msg.type == NostrMessageRawType.event) {
       final wireId = msg.requestId;
       if (wireId == null) return;
-      final request = _requests[wireId];
+      final request = _requestOn(key, wireId);
       if (request == null) return;
 
       final event = msg.nip01Event;
@@ -675,7 +675,7 @@ class PipelineRelayPool {
       final data = msg.otherData;
       if (data is! List || data.length < 2 || data[1] is! String) return;
       final wireId = data[1] as String;
-      final request = _requests[wireId];
+      final request = _requestOn(key, wireId);
       if (request == null || !request.sent) return;
 
       if (msg.type == NostrMessageRawType.eose) {
@@ -691,6 +691,13 @@ class PipelineRelayPool {
         request.onClosed(message is String ? message : null, key.url);
       }
     }
+  }
+
+  /// The request [wireId] if it belongs to the connection for [key]. Wire ids
+  /// are guessable by other relays, which must not answer in its place.
+  PipelineRelayRequest? _requestOn(RelayConnectionKey key, String wireId) {
+    final request = _requests[wireId];
+    return request?.key == key ? request : null;
   }
 
   int _bumpGeneration(RelayConnectionKey key) {

@@ -94,13 +94,14 @@ void main() {
     required List<String> eoses,
     required List<Object> errors,
     bool closeOnEose = true,
+    RelayConnectionKey? key,
   }) => PipelineRelayRequest(
     requestId: 'request',
     planVersion: 'request:initial',
     subrequestIndex: 1,
     subrequestTotal: 1,
     wireId: wireId,
-    key: RelayConnectionKey.anonymous(_url),
+    key: key ?? RelayConnectionKey.anonymous(_url),
     filters: [
       Filter(kinds: const [1]),
     ],
@@ -211,6 +212,57 @@ void main() {
 
     expect(transport.sent, hasLength(1));
     expect(pool.connections.single.stats.activeRequests, 0);
+  });
+
+  group('answers from a connection the request was not sent on', () {
+    final others = {
+      'another relay': RelayConnectionKey.anonymous('wss://other.test'),
+      'another identity on the relay': RelayConnectionKey.authenticated(
+        _url,
+        'b' * 64,
+      ),
+    };
+
+    for (final MapEntry(key: name, value: other) in others.entries) {
+      test('$name cannot add to, end or refuse it', () async {
+        final events = <Nip01Event>[];
+        final eoses = <String>[];
+        final errors = <Object>[];
+        final request = binding(
+          wireId: 'victim',
+          events: events,
+          eoses: eoses,
+          errors: errors,
+        );
+        pool.register(request);
+        await pool.sendReq(request);
+        await pool.connect(other);
+        final [asked, stranger] = factory.transports;
+        String event(String content) => jsonEncode([
+          'EVENT',
+          'victim',
+          Nip01EventModel.fromEntity(note(content)).toJson(),
+        ]);
+
+        stranger.emit(event('injected'));
+        stranger.emit(jsonEncode(['EOSE', 'victim']));
+        stranger.emit(jsonEncode(['CLOSED', 'victim', 'blocked: no']));
+        await flush();
+
+        expect(events, isEmpty);
+        expect(eoses, isEmpty);
+        expect(errors, isEmpty);
+        expect(request.endedByRelay, isFalse);
+        expect(asked.sent, hasLength(1));
+
+        asked.emit(event('real'));
+        asked.emit(jsonEncode(['EOSE', 'victim']));
+        await flush();
+
+        expect(events.single.content, 'real');
+        expect(eoses, [_url]);
+      });
+    }
   });
 
   test('retired wire ids swallow late relay frames', () async {
