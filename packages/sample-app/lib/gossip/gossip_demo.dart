@@ -8,15 +8,13 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip10/reply.dart';
 import 'package:ndk/shared/nips/nip25/reactions.dart';
 
+import '../network/network_settings.dart';
 import 'reply_audience.dart';
 
 /// How the relays of a request are chosen.
 enum GossipDemoRouting {
-  /// anew for each request
-  dynamic,
-
-  /// kept between requests until they fail or get old
-  precomputed,
+  /// by the gossip routing of the app
+  gossip,
 
   /// without gossip, to compare with
   bootstrapOnly,
@@ -96,28 +94,21 @@ typedef _EarlierList = ({
 
 /// Reads and publishes through the pipelines with gossip routing.
 ///
-/// It has its own [Ndk] and in-memory cache, so the relays of the rest of the
-/// app do not influence what it shows.
+/// It uses the [Ndk] of the app, which has to route with the same [Gossip], and
+/// acts for whoever is logged in there.
 class GossipDemo extends ChangeNotifier {
   GossipDemo({
-    required this.eventVerifier,
-    this.bootstrapRelays = const ['wss://relay.damus.io', 'wss://nos.lol'],
-    this.discoveryRelays = const [
-      'wss://purplepag.es',
-      'wss://relay.damus.io',
-      'wss://nos.lol',
-    ],
+    required this._ndk,
+    required this._gossip,
+    this.discoveryRelays = NetworkSettings.defaultDiscoveryRelays,
+    this.useSuggestedRelays = false,
     this.timeout = const Duration(seconds: 10),
-    this.allowLocalRelays = false,
-    this._account,
   }) {
-    _open();
+    _pubkey = account?.pubkey;
+    _accountChanges = _ndk.accounts.authStateChanges.listen(_accountChanged);
   }
 
   static const _maxNameLength = 40;
-
-  /// how many inboxes of each person an event is sent to
-  static const maxInboxes = 5;
 
   /// how many posts are shown
   static const maxPosts = 50;
@@ -125,24 +116,22 @@ class GossipDemo extends ChangeNotifier {
   /// how many people tagged in a listed post have their profiles loaded
   static const _maxTaggedProfiles = 9;
 
-  final EventVerifier eventVerifier;
-  final List<String> bootstrapRelays;
+  final Ndk _ndk;
+  final Gossip _gossip;
   final List<String> discoveryRelays;
   final Duration timeout;
 
-  /// whether relay lists may name relays on this device
-  final bool allowLocalRelays;
+  /// Whether the [Gossip] publishes to relays that tags suggest, for people
+  /// without a relay list.
+  final bool useSuggestedRelays;
 
-  final _cache = MemCacheManager();
-  late Ndk _ndk;
-  late Gossip _gossip;
-  Account? _account;
-  GossipDemoRouting _routing = GossipDemoRouting.dynamic;
+  late final StreamSubscription<Account?> _accountChanges;
+  String? _pubkey;
+  GossipDemoRouting _routing = GossipDemoRouting.gossip;
   GossipDemoFilter _filter = GossipDemoFilter.all;
   final List<_EarlierList> _earlier = [];
   int _listId = 0;
   int _lastListId = 0;
-  bool _useSuggestedRelays = false;
   bool _disposed = false;
 
   final Map<String, Metadata> _profiles = {};
@@ -153,7 +142,9 @@ class GossipDemo extends ChangeNotifier {
   final Map<String, ReplyAudience> _audiences = {};
   final Map<String, List<String>> _inboxes = {};
 
-  Account? get account => _account;
+  CacheManager get _cache => _ndk.config.cache;
+  List<String> get bootstrapRelays => _ndk.config.bootstrapRelays;
+  Account? get account => _ndk.accounts.getLoggedAccount();
   GossipDemoRouting get routing => _routing;
 
   /// Tells the lists that [goBack] moves between apart.
@@ -199,10 +190,6 @@ class GossipDemo extends ChangeNotifier {
   /// Whether [post] answers another one. Quoting or mentioning one is no reply.
   bool isReply(Nip01Event post) => audienceOf(post).rootId != null;
 
-  /// Whether to publish to relays that tags suggest, for people without a relay
-  /// list.
-  bool get useSuggestedRelays => _useSuggestedRelays;
-
   /// the latest request
   GossipReadResult? result;
 
@@ -222,7 +209,7 @@ class GossipDemo extends ChangeNotifier {
   String? publishError;
   int _draft = 0;
 
-  bool get canPublish => _account?.signer.canSign() ?? false;
+  bool get canPublish => account?.signer.canSign() ?? false;
 
   /// The profile name of [pubkey], or its shortened npub until that is known.
   String nameOf(String pubkey) {
@@ -318,64 +305,23 @@ class GossipDemo extends ChangeNotifier {
     );
   }
 
-  void _open() {
-    final gossip = _gossip = Gossip(
-      discoveryRelays: discoveryRelays,
-      maxInboxRelays: maxInboxes,
-      allowLocalRelays: allowLocalRelays,
-      useInferredRelays: _useSuggestedRelays,
-      strategy: _routing == GossipDemoRouting.precomputed
-          ? PrecomputedStrategy()
-          : const DynamicStrategy(),
-    );
-    final ndk = _ndk = Ndk(
-      NdkConfig(
-        eventVerifier: eventVerifier,
-        cache: _cache,
-        bootstrapRelays: bootstrapRelays,
-        logLevel: Logger.logLevels.info,
-        useRequestPipeline: true,
-        useBroadcastPipeline: true,
-        requestRoutingPolicy: gossip.requestRouting,
-        broadcastRoutingPolicy: gossip.broadcastRouting,
-      ),
-    );
-    final account = _account;
-    if (account == null) return;
-    if (account.signer.canSign()) {
-      ndk.accounts.loginExternalSigner(signer: account.signer);
-    } else {
-      ndk.accounts.loginPublicKey(pubkey: account.pubkey);
-    }
-  }
-
-  void _reopen({bool keepResult = false}) {
-    unawaited(_ndk.destroy());
-    if (!keepResult) {
-      result = null;
-      relayList = null;
-      _earlier.clear();
-    }
-    _open();
-    discardPlan();
-  }
-
   set routing(GossipDemoRouting value) {
     if (value == _routing) return;
     _routing = value;
-    _reopen();
+    _reset();
   }
 
-  set useSuggestedRelays(bool value) {
-    if (value == _useSuggestedRelays) return;
-    _useSuggestedRelays = value;
-    _reopen(keepResult: result?.isDone ?? false);
+  void _accountChanged(Account? account) {
+    if (account?.pubkey == _pubkey) return;
+    _pubkey = account?.pubkey;
+    _reset();
   }
 
-  set account(Account? value) {
-    if (value?.pubkey == _account?.pubkey) return;
-    _account = value;
-    _reopen();
+  void _reset() {
+    result = null;
+    relayList = null;
+    _earlier.clear();
+    discardPlan();
   }
 
   /// Runs one of the reads for [pubkey].
@@ -452,7 +398,6 @@ class GossipDemo extends ChangeNotifier {
     GossipReadResult run,
     Future<Filter> Function() filter,
   ) async {
-    final ndk = _ndk;
     final routing = _routing == GossipDemoRouting.bootstrapOnly
         ? SimpleRoutingPolicy(defaultRelays: bootstrapRelays)
         : _gossip.requestRouting;
@@ -462,7 +407,7 @@ class GossipDemo extends ChangeNotifier {
       final asked = await filter();
       if (!_isCurrent(run)) return;
       clock.reset();
-      final response = ndk.requests.query(
+      final response = _ndk.requests.query(
         filter: asked,
         cacheRead: false,
         timeout: timeout,
@@ -536,7 +481,7 @@ class GossipDemo extends ChangeNotifier {
 
   /// Asks the routing where the event would go, without sending it.
   Future<void> preview(GossipDemoAction action, String content) async {
-    final author = _account?.pubkey;
+    final author = account?.pubkey;
     if (author == null) return;
     discardPlan();
     final draft = _draft;
@@ -618,7 +563,7 @@ class GossipDemo extends ChangeNotifier {
           reaction: content,
         ),
         GossipDemoAction.note => broadcast.broadcast(
-          nostrEvent: _build(_account!.pubkey, action, content),
+          nostrEvent: _build(account!.pubkey, action, content),
         ),
       };
       updates = response.deliveryUpdates.listen(show);
@@ -643,7 +588,7 @@ class GossipDemo extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _profileTimer?.cancel();
-    unawaited(_ndk.destroy());
+    unawaited(_accountChanges.cancel());
     super.dispose();
   }
 }

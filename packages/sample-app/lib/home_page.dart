@@ -246,6 +246,12 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 8),
           _NavCard(
+            icon: Icons.settings_ethernet,
+            title: 'Engine or pipelines',
+            onTap: () => context.push('/network'),
+          ),
+          const SizedBox(height: 8),
+          _NavCard(
             icon: Icons.forum,
             title: 'DM',
             trailing: loggedPubkey != null && dmLiveState.unreadCount > 0

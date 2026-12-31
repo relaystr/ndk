@@ -1,8 +1,11 @@
+// The gossip API is what this sets up, and may still change.
+// ignore_for_file: experimental_member_use
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_core/shared/nips/nip01/key_pair.dart';
 import 'package:ndk_demo/gossip/gossip_demo.dart';
+import 'package:ndk_demo/network/network_settings.dart';
 
 import '../../../ndk/test/mocks/mock_relay.dart';
 
@@ -103,13 +106,44 @@ class MockNetwork {
       relay.stopServer(),
   ]);
 
-  GossipDemo demo([Account? account]) => GossipDemo(
-    eventVerifier: Bip340EventVerifier(useIsolate: false),
-    bootstrapRelays: [bootstrap.url],
+  /// An `Ndk` set up like the one of the app, and the gossip it routes with.
+  (Ndk, Gossip) app({
+    Account? account,
+    NetworkSettings settings = const NetworkSettings(),
+  }) {
+    final gossip = settings
+        .copyWith(usePipelines: true)
+        .createGossip(discoveryRelays: [indexer.url], allowLocalRelays: true)!;
+    final ndk = Ndk(
+      NdkConfig(
+        eventVerifier: Bip340EventVerifier(useIsolate: false),
+        cache: MemCacheManager(),
+        bootstrapRelays: [bootstrap.url],
+        useRequestPipeline: true,
+        useBroadcastPipeline: true,
+        requestRoutingPolicy: gossip.requestRouting,
+        broadcastRoutingPolicy: gossip.broadcastRouting,
+        retryRoutedBroadcasts: true,
+      ),
+    );
+    if (account != null) login(ndk, account);
+    return (ndk, gossip);
+  }
+
+  void login(Ndk ndk, Account account) => account.signer.canSign()
+      ? ndk.accounts.loginExternalSigner(signer: account.signer)
+      : ndk.accounts.loginPublicKey(pubkey: account.pubkey);
+
+  GossipDemo demo(
+    Ndk ndk,
+    Gossip gossip, {
+    NetworkSettings settings = const NetworkSettings(),
+  }) => GossipDemo(
+    ndk: ndk,
+    gossip: gossip,
     discoveryRelays: [indexer.url],
+    useSuggestedRelays: settings.useSuggestedRelays,
     timeout: const Duration(seconds: 3),
-    allowLocalRelays: true,
-    account: account,
   );
 
   Account get alicesAccount => Account(

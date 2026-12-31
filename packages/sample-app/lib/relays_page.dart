@@ -2,8 +2,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:ndk_core/data_layer/repositories/nostr_transport/websocket_client_nostr_transport.dart';
 import 'package:ndk/entities.dart';
+import 'package:ndk_core/ndk_core.dart' show cleanRelayUrl;
 import 'package:ndk_demo/l10n/app_localizations_context.dart';
 
 import 'main.dart';
@@ -142,7 +142,8 @@ class _RelaysPageState extends State<RelaysPage>
       forceRefresh: forceRefresh,
     );
 
-    if (list != null) {
+    // the pipelines connect to a relay once something is asked for or sent
+    if (list != null && gossip == null) {
       for (final url in list.relays.keys) {
         await ndk.relays.connectRelay(
           dirtyUrl: url,
@@ -247,23 +248,23 @@ class _RelaysPageState extends State<RelaysPage>
         }
 
         final entry = entries[index - 1];
-        final transport =
-            ndk.relays.getRelayConnectivity(entry.key)?.relayTransport
-                as WebSocketClientNostrTransport?;
-        final stateColor = transport != null
-            ? transport.isConnecting()
-                  ? Colors.orange
-                  : transport.isOpen()
-                  ? Colors.green
-                  : Colors.red
-            : Colors.grey;
-        final stateLabel = transport != null
-            ? transport.isConnecting()
-                  ? l10n.relayStateConnecting
-                  : transport.isOpen()
-                  ? l10n.relayStateOnline
-                  : l10n.relayStateOffline
-            : l10n.relayStateUnknown;
+        final relayUrl = cleanRelayUrl(entry.key);
+        final transports = [
+          for (final connection in ndk.connectivity.connections)
+            if (connection.url == relayUrl) ?connection.relayTransport,
+        ];
+        final (stateColor, stateLabel) = switch (transports) {
+          [] => (Colors.grey, l10n.relayStateUnknown),
+          _ when transports.any((transport) => transport.isOpen()) => (
+            Colors.green,
+            l10n.relayStateOnline,
+          ),
+          _ when transports.any((transport) => transport.isConnecting()) => (
+            Colors.orange,
+            l10n.relayStateConnecting,
+          ),
+          _ => (Colors.red, l10n.relayStateOffline),
+        };
 
         return _buildRelayCard(
           context,

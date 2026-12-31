@@ -10,25 +10,78 @@ import 'gossip_widgets.dart';
 import 'reply_audience.dart';
 
 /// Shows how gossip routing reads from outboxes and delivers to inboxes.
-class GossipPage extends StatefulWidget {
-  const GossipPage({super.key, required this.ndkFlutter, this.createDemo});
+class GossipPage extends StatelessWidget {
+  const GossipPage({
+    super.key,
+    required this.ndkFlutter,
+    required this.createDemo,
+    required this.onSettings,
+  });
 
-  /// the accounts of the app
   final NdkFlutter ndkFlutter;
 
-  /// replaces the default relays, for tests
-  final GossipDemo Function(Account? account)? createDemo;
+  /// Creates what this shows, null while the app does not route with gossip.
+  final GossipDemo Function()? createDemo;
+
+  /// opens the settings that turn gossip on
+  final VoidCallback onSettings;
 
   @override
-  State<GossipPage> createState() => _GossipPageState();
+  Widget build(BuildContext context) => switch (createDemo) {
+    final createDemo? => _GossipView(
+      ndkFlutter: ndkFlutter,
+      createDemo: createDemo,
+      onSettings: onSettings,
+    ),
+    null => Scaffold(
+      appBar: AppBar(title: const Text('Gossip')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'The app runs on the engine. Gossip routing needs the '
+                  'pipelines.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: onSettings,
+                  icon: const Icon(Icons.settings),
+                  label: const Text('Choose pipelines'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  };
 }
 
-class _GossipPageState extends State<GossipPage>
+class _GossipView extends StatefulWidget {
+  const _GossipView({
+    required this.ndkFlutter,
+    required this.createDemo,
+    required this.onSettings,
+  });
+
+  final NdkFlutter ndkFlutter;
+  final GossipDemo Function() createDemo;
+  final VoidCallback onSettings;
+
+  @override
+  State<_GossipView> createState() => _GossipViewState();
+}
+
+class _GossipViewState extends State<_GossipView>
     with SingleTickerProviderStateMixin {
-  late final Accounts _accounts = widget.ndkFlutter.ndk.accounts;
   late final GossipDemo _demo;
   late final TabController _tabs;
-  late final StreamSubscription<Account?> _accountChanges;
   final _reference = TextEditingController();
   final _content = TextEditingController(text: 'Hello from the NDK demo');
   final _reaction = TextEditingController(text: '🤙');
@@ -45,23 +98,13 @@ class _GossipPageState extends State<GossipPage>
   @override
   void initState() {
     super.initState();
-    final account = _accounts.getLoggedAccount();
-    _demo =
-        widget.createDemo?.call(account) ??
-        GossipDemo(
-          eventVerifier: widget.ndkFlutter.ndk.config.eventVerifier,
-          account: account,
-        );
+    _demo = widget.createDemo();
     _tabs = TabController(length: 2, vsync: this)
       ..addListener(() => setState(() {}));
-    _accountChanges = _accounts.authStateChanges.listen(
-      (account) => _demo.account = account,
-    );
   }
 
   @override
   void dispose() {
-    _accountChanges.cancel();
     _tabs.dispose();
     _demo.dispose();
     _reference.dispose();
@@ -165,6 +208,13 @@ class _GossipPageState extends State<GossipPage>
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Gossip'),
+      actions: [
+        IconButton(
+          tooltip: 'Engine or pipelines',
+          onPressed: widget.onSettings,
+          icon: const Icon(Icons.settings),
+        ),
+      ],
       bottom: TabBar(
         controller: _tabs,
         tabs: const [
@@ -271,12 +321,8 @@ class _GossipPageState extends State<GossipPage>
         ),
         items: const [
           DropdownMenuItem(
-            value: GossipDemoRouting.dynamic,
-            child: Text('Gossip, chosen for each request'),
-          ),
-          DropdownMenuItem(
-            value: GossipDemoRouting.precomputed,
-            child: Text('Gossip, kept between requests'),
+            value: GossipDemoRouting.gossip,
+            child: Text('Gossip'),
           ),
           DropdownMenuItem(
             value: GossipDemoRouting.bootstrapOnly,
@@ -428,19 +474,6 @@ class _GossipPageState extends State<GossipPage>
         ),
         onChanged: (_) => _demo.discardPlan(),
       ),
-      if (_action == GossipDemoAction.reply)
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Try relays that tags suggest'),
-          subtitle: const Text(
-            'Only for people without a relay list. '
-            'This is useInferredRelays of Gossip.',
-          ),
-          value: _demo.useSuggestedRelays,
-          onChanged: _demo.isPublishing
-              ? null
-              : (value) => _demo.useSuggestedRelays = value,
-        ),
       const SizedBox(height: 12),
       Wrap(
         spacing: 8,

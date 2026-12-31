@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ndk/entities.dart';
 import 'package:ndk/ndk.dart';
 
+import '../network/network_settings.dart';
 import 'gossip_demo.dart';
 import 'reply_audience.dart';
 
@@ -694,8 +695,8 @@ class ReplyAudienceView extends StatelessWidget {
           : CommaList(
               inboxes.map(shortRelay),
               lead: '$name · $role · ',
-              trail: inboxes.length > GossipDemo.maxInboxes
-                  ? ' (${GossipDemo.maxInboxes} of these are used)'
+              trail: inboxes.length > NetworkSettings.maxInboxes
+                  ? ' (${NetworkSettings.maxInboxes} of these are used)'
                   : '',
             ),
       isProblem: hasNone,

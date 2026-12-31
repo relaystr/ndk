@@ -29,6 +29,33 @@ void main() {
     expect(find.text('n1, n2, n3, n4, n5, n6 show less'), findsOneWidget);
   });
 
+  testWidgets('asks for the pipelines while the engine is used', (
+    tester,
+  ) async {
+    final ndk = Ndk(
+      NdkConfig(
+        eventVerifier: Bip340EventVerifier(useIsolate: false),
+        cache: MemCacheManager(),
+        bootstrapRelays: const [],
+      ),
+    );
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GossipPage(
+          ndkFlutter: NdkFlutter(ndk: ndk),
+          createDemo: null,
+          onSettings: () => opened++,
+        ),
+      ),
+    );
+
+    expect(find.text('Load'), findsNothing);
+    await tester.tap(find.text('Choose pipelines'));
+    expect(opened, 1);
+    await tester.runAsync(ndk.destroy);
+  });
+
   testWidgets('walks from a post to a published reply', (tester) async {
     tester.view.physicalSize = const Size(360, 1600);
     tester.view.devicePixelRatio = 1;
@@ -38,17 +65,7 @@ void main() {
     await tester.runAsync(() async {
       final network = MockNetwork();
       await network.start();
-      final appNdk = Ndk(
-        NdkConfig(
-          eventVerifier: Bip340EventVerifier(useIsolate: false),
-          cache: MemCacheManager(),
-          bootstrapRelays: [network.bootstrap.url],
-        ),
-      );
-      appNdk.accounts.loginPrivateKey(
-        pubkey: network.alice.publicKey,
-        privkey: network.alice.privateKey!,
-      );
+      final (appNdk, gossip) = network.app(account: network.alicesAccount);
 
       Future<void> until(Finder finder) async {
         for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
@@ -70,7 +87,8 @@ void main() {
         MaterialApp(
           home: GossipPage(
             ndkFlutter: NdkFlutter(ndk: appNdk),
-            createDemo: network.demo,
+            createDemo: () => network.demo(appNdk, gossip),
+            onSettings: () {},
           ),
         ),
       );

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_demo/gossip/gossip_demo.dart';
+import 'package:ndk_demo/network/network_settings.dart';
 
 import 'mock_network.dart';
 
@@ -17,18 +18,26 @@ void main() {
       addTearDown(network.stop);
     });
 
-    GossipDemo demoOf([Account? account]) {
-      final demo = network.demo(account);
+    late Ndk ndk;
+
+    GossipDemo demoOf([
+      Account? account,
+      NetworkSettings settings = const NetworkSettings(),
+    ]) {
+      final (appNdk, gossip) = network.app(
+        account: account,
+        settings: settings,
+      );
+      ndk = appNdk;
+      addTearDown(appNdk.destroy);
+      final demo = network.demo(appNdk, gossip, settings: settings);
       addTearDown(demo.dispose);
       return demo;
     }
 
-    for (final routing in [
-      GossipDemoRouting.dynamic,
-      GossipDemoRouting.precomputed,
-    ]) {
-      test('reads posts from outboxes, ${routing.name}', () async {
-        final demo = demoOf()..routing = routing;
+    for (final keepRelays in [false, true]) {
+      test('reads posts from outboxes, keepRelays: $keepRelays', () async {
+        final demo = demoOf(null, NetworkSettings(keepRelays: keepRelays));
 
         await demo.read(GossipDemoRead.posts, network.bob.publicKey);
 
@@ -171,7 +180,7 @@ void main() {
       expect(demo.earlierLists, 0);
 
       await demo.readReplies(network.bobsNote);
-      demo.routing = GossipDemoRouting.precomputed;
+      demo.routing = GossipDemoRouting.bootstrapOnly;
       expect(demo.earlierLists, 0);
       expect(demo.result, isNull);
     });
@@ -238,35 +247,63 @@ void main() {
     });
 
     test('tries suggested relays only when asked to', () async {
-      final demo = demoOf(network.alicesAccount);
       final carol = Bip340.generatePrivateKey().publicKey;
       final suggested = network.bootstrap.url;
-      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
-      demo.choose(
-        Nip01Event(
-          pubKey: network.bob.publicKey,
-          kind: 1,
-          tags: [
-            ['p', carol, suggested],
-          ],
-          content: 'hello carol',
-        ),
+      Future<BroadcastDelivery> previewWith(NetworkSettings settings) async {
+        final demo = demoOf(network.alicesAccount, settings)
+          ..choose(
+            Nip01Event(
+              pubKey: network.bob.publicKey,
+              kind: 1,
+              tags: [
+                ['p', carol, suggested],
+              ],
+              content: 'hello carol',
+            ),
+          );
+        await demo.preview(GossipDemoAction.reply, 'hi');
+        return demo.delivery!;
+      }
+
+      Iterable<String> targets(BroadcastDelivery delivery) =>
+          delivery.targets.map((target) => target.target.relayUrl);
+
+      final without = await previewWith(const NetworkSettings());
+      expect(targets(without), isNot(contains(suggested)));
+      expect(without.unresolvedRecipients, {carol});
+
+      final tried = await previewWith(
+        const NetworkSettings(useSuggestedRelays: true),
       );
-      Iterable<String> targets() =>
-          demo.delivery!.targets.map((target) => target.target.relayUrl);
+      expect(targets(tried), contains(suggested));
+      expect(tried.recipients[carol]!.isReached, isFalse);
+    });
 
-      await demo.preview(GossipDemoAction.reply, 'hi');
-      expect(targets(), isNot(contains(suggested)));
-      expect(demo.delivery!.unresolvedRecipients, {carol});
+    test('follows the account of the app and leaves its Ndk open', () async {
+      final demo = demoOf(network.alicesAccount);
+      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
+      await demo.preview(GossipDemoAction.note, 'hi');
+      expect(demo.delivery, isNotNull);
 
-      demo.useSuggestedRelays = true;
+      ndk.accounts.logout();
+      await pumpEventQueue();
+      expect(demo.account, isNull);
+      expect(demo.result, isNull);
       expect(demo.delivery, isNull);
-      expect(demo.result!.events, hasLength(1));
-      expect(demo.target, isNotNull);
 
-      await demo.preview(GossipDemoAction.reply, 'hi');
-      expect(targets(), contains(suggested));
-      expect(demo.delivery!.recipients[carol]!.isReached, isFalse);
+      final other = network.demo(
+        ndk,
+        const NetworkSettings(usePipelines: true).createGossip()!,
+      )..dispose();
+      expect(other.account, isNull);
+      final events = await ndk.requests
+          .query(
+            filter: Filter(ids: [network.bobsNote.id]),
+            explicitRelays: [network.bobsOutbox.url],
+            cacheRead: false,
+          )
+          .future;
+      expect(events.single.id, network.bobsNote.id);
     });
 
     test('reads from everybody followed', () async {
