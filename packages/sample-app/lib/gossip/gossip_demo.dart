@@ -15,18 +15,29 @@ import 'reposted.dart';
 /// What is read.
 enum GossipDemoRead { follows, posts, mentions }
 
-/// Which of the loaded posts are shown. Reposts count as root posts.
-enum GossipDemoFilter { all, roots, replies }
+/// Which of the loaded posts are shown: those that start a thread, reposts
+/// included, or those that answer another one.
+enum GossipDemoFilter { threads, conversations }
 
 /// What is published.
 enum GossipDemoAction { reply, reaction, note }
 
 /// One request and the relays it was sent to.
 class GossipReadResult {
-  GossipReadResult(this.title);
+  GossipReadResult(
+    this.title, {
+    this.wanted = 'posts',
+    this.isFiltered = false,
+  });
 
   /// what was asked for
   final String title;
+
+  /// what the relays were searched for
+  final String wanted;
+
+  /// whether only the posts that pass [GossipDemo.filter] are shown
+  final bool isFiltered;
 
   /// users asked for on each relay, empty when the request names none
   final Map<String, Set<String>> relays = {};
@@ -77,12 +88,7 @@ class GossipReadResult {
 }
 
 /// What was shown before one of its posts was opened.
-typedef _EarlierList = ({
-  GossipReadResult? result,
-  Nip01Event? target,
-  GossipDemoFilter filter,
-  int id,
-});
+typedef _EarlierList = ({GossipReadResult? result, Nip01Event? target, int id});
 
 /// Reads and publishes through the pipelines with gossip routing.
 ///
@@ -107,6 +113,10 @@ class GossipDemo extends ChangeNotifier {
 
   static const _feedKinds = [Nip01Event.kTextNodeKind, Repost.kKind];
 
+  /// How many inboxes of one person are searched. All that events are sent to,
+  /// as other applications may have used only some of them.
+  static const _inboxCoverage = NetworkSettings.maxInboxes;
+
   /// how many people tagged in a listed post have their profiles loaded
   static const _maxTaggedProfiles = 9;
 
@@ -121,7 +131,7 @@ class GossipDemo extends ChangeNotifier {
 
   late final StreamSubscription<Account?> _accountChanges;
   String? _pubkey;
-  GossipDemoFilter _filter = GossipDemoFilter.all;
+  GossipDemoFilter _filter = GossipDemoFilter.threads;
   final List<_EarlierList> _earlier = [];
   int _listId = 0;
   int _lastListId = 0;
@@ -155,7 +165,6 @@ class GossipDemo extends ChangeNotifier {
     if (_earlier.isEmpty) return;
     final earlier = _earlier.removeLast();
     result = earlier.result;
-    _filter = earlier.filter;
     _listId = earlier.id;
     _completeShownPosts();
     if (earlier.target case final target?) {
@@ -175,15 +184,14 @@ class GossipDemo extends ChangeNotifier {
     _notify();
   }
 
-  /// The loaded posts that pass the [filter], newest first, at most [maxPosts].
+  /// The loaded posts, newest first, at most [maxPosts]. Of posts by the account
+  /// or the people it follows only those that pass the [filter].
   List<Nip01Event> get shownPosts => [
     ...?result?.events
         .where(
-          (post) => switch (_filter) {
-            GossipDemoFilter.all => true,
-            GossipDemoFilter.roots => !isReply(post),
-            GossipDemoFilter.replies => isReply(post),
-          },
+          (post) =>
+              !result!.isFiltered ||
+              isReply(post) == (_filter == GossipDemoFilter.conversations),
         )
         .take(maxPosts),
   ];
@@ -263,9 +271,15 @@ class GossipDemo extends ChangeNotifier {
 
   /// Takes the note embedded in [repost], or asks relays for it together with
   /// others that are missing.
+  ///
+  /// An embedded one is cached, as the routing looks there for who wrote a note
+  /// to find the replies to it.
   Future<void> _loadOriginal(Nip01Event repost) async {
     final embedded = embeddedIn(repost);
     if (embedded != null && await _isAuthentic(embedded)) {
+      try {
+        await _cache.saveEvent(embedded);
+      } catch (_) {}
       _showOriginals({repost.id: embedded});
       return;
     }
@@ -423,19 +437,24 @@ class GossipDemo extends ChangeNotifier {
   Future<void> read(GossipDemoRead what, String pubkey) async {
     _earlier.clear();
     target = null;
-    final run = _begin(switch (what) {
-      GossipDemoRead.follows => 'Latest posts of the people you follow',
-      GossipDemoRead.posts => 'Your posts',
-      GossipDemoRead.mentions => 'Posts that mention you',
-    });
-    await _run(run, () async {
+    final isMentions = what == GossipDemoRead.mentions;
+    final run = _begin(
+      GossipReadResult(
+        switch (what) {
+          GossipDemoRead.follows => 'Latest posts of the people you follow',
+          GossipDemoRead.posts => 'Your posts',
+          GossipDemoRead.mentions => 'Posts that mention you',
+        },
+        wanted: isMentions ? 'mentions' : 'posts',
+        isFiltered: !isMentions,
+      ),
+    );
+    await _run(run, coverage: isMentions ? _inboxCoverage : null, () async {
       if (what != GossipDemoRead.follows) {
         return Filter(
-          kinds: what == GossipDemoRead.posts
-              ? _feedKinds
-              : const [Nip01Event.kTextNodeKind],
+          kinds: _feedKinds,
           authors: what == GossipDemoRead.posts ? [pubkey] : null,
-          pTags: what == GossipDemoRead.mentions ? [pubkey] : null,
+          pTags: isMentions ? [pubkey] : null,
           limit: 30,
         );
       }
@@ -450,17 +469,12 @@ class GossipDemo extends ChangeNotifier {
   ///
   /// Shows all of them. [goBack] returns to what is shown now.
   Future<void> openPost(Nip01Event post) {
-    _earlier.add((
-      result: result,
-      target: target,
-      filter: _filter,
-      id: _listId,
-    ));
+    _earlier.add((result: result, target: target, id: _listId));
     _listId = ++_lastListId;
-    _filter = GossipDemoFilter.all;
     choose(post);
     return _run(
-      _begin('Replies'),
+      _begin(GossipReadResult('Replies', wanted: 'replies')),
+      coverage: _inboxCoverage,
       () async => Filter(
         kinds: const [Nip01Event.kTextNodeKind],
         eTags: [post.id],
@@ -469,8 +483,8 @@ class GossipDemo extends ChangeNotifier {
     );
   }
 
-  GossipReadResult _begin(String title) {
-    final run = result = GossipReadResult(title);
+  GossipReadResult _begin(GossipReadResult run) {
+    result = run;
     _requestedProfiles.removeWhere((pubkey) => !_profiles.containsKey(pubkey));
     _originals.removeWhere((repostId, original) {
       final isMissing = original == null;
@@ -489,8 +503,9 @@ class GossipDemo extends ChangeNotifier {
 
   Future<void> _run(
     GossipReadResult run,
-    Future<Filter> Function() filter,
-  ) async {
+    Future<Filter> Function() filter, {
+    int? coverage,
+  }) async {
     final clock = Stopwatch()..start();
     StreamSubscription<Map<String, RelayRequestOutcome>>? outcomes;
     try {
@@ -501,6 +516,7 @@ class GossipDemo extends ChangeNotifier {
         filter: asked,
         cacheRead: false,
         timeout: timeout,
+        desiredCoverage: coverage,
         routingPolicy: _ObservedRouting(_gossip.requestRouting, (plan) {
           run._add(plan);
           _wantProfiles(run.people);

@@ -157,7 +157,12 @@ class ReadRelaysView extends StatelessWidget {
         if (relays.isNotEmpty)
           ExpansionTile(
             key: const PageStorageKey('read relays'),
-            title: Text(counted(relays.length, 'relay', 'relays')),
+            leading: const Icon(Icons.manage_search),
+            title: Text(
+              '${result.isDone ? 'Searched' : 'Searching'} '
+              '${counted(relays.length, 'relay', 'relays')} '
+              'for ${result.wanted}',
+            ),
             dense: true,
             tilePadding: EdgeInsets.zero,
             shape: const Border(),

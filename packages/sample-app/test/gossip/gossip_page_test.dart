@@ -118,7 +118,10 @@ void main() {
       expect(find.text('Bootstrap relays only'), findsNothing);
 
       await tap(find.text('Load'));
-      await until(find.text('hello bob'));
+      await until(find.text('Showing 1 of 2 loaded posts.'));
+      expect(find.text('hello bob'), findsNothing);
+      await tap(find.text('Conversations'));
+      expect(find.text('hello bob'), findsOneWidget);
       await until(
         find.descendant(of: find.byType(TaggedPeople), matching: person('Bob')),
       );
@@ -137,7 +140,9 @@ void main() {
       );
       final relayCount = find.descendant(
         of: find.byType(ExpansionTile),
-        matching: find.textContaining(RegExp(r'^\d+ relays?$')),
+        matching: find.textContaining(
+          RegExp(r'^Searched \d+ relays? for posts$'),
+        ),
       );
       expect(relays, findsNothing);
       await tap(relayCount);
@@ -145,15 +150,17 @@ void main() {
       await tap(relayCount);
       expect(relays, findsNothing);
 
-      await tap(find.text('Root posts'));
+      await tap(find.text('New threads'));
       expect(find.text('hello bob'), findsNothing);
-      expect(find.text('Showing 1 of 2 loaded posts.'), findsOneWidget);
       await until(find.text('reposted'));
       await until(find.text('hello from bob'));
-      await tap(find.text('All'));
-      expect(find.text('hello bob'), findsOneWidget);
+
+      await tap(find.text('Mentions'));
+      expect(find.text('New threads'), findsNothing);
+      expect(find.text('Conversations'), findsNothing);
 
       await tap(find.text('Follows feed'));
+      expect(find.text('New threads'), findsOneWidget);
       await tap(find.text('Load'));
       await until(find.text('hello from bob'));
       await until(person('Bob'));
@@ -208,10 +215,24 @@ void main() {
       expect(find.byType(BackButton), findsOneWidget);
 
       expect(find.byType(TextField), findsNothing);
+      await until(find.text('Searched 1 relay for replies'));
       await tap(find.text('React'));
+      expect(find.text('Your reaction'), findsOneWidget);
       expect(find.text('A reaction reaches the inboxes of'), findsOneWidget);
       await tap(find.text('Reply'));
       await until(find.text('A reply reaches the inboxes of'));
+      final form = find.ancestor(
+        of: find.text('Your reply'),
+        matching: find.byType(Card),
+      );
+      expect(
+        find.descendant(of: form, matching: find.byType(TextField)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: form, matching: find.byType(ReadRelaysView)),
+        findsNothing,
+      );
       await until(
         find.text('Bob · author · ${shortRelay(network.bobsInbox.url)}'),
       );

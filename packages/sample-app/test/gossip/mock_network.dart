@@ -82,7 +82,16 @@ class MockNetwork {
     ],
   );
 
-  Nip65 _list(KeyPair key, Map<String, ReadWriteMarker> relays) =>
+  /// What the indexer knows about the relays of everybody.
+  late final Map<KeyPair, Nip65> relayLists = {
+    alice: relayList(alice, {alicesOutbox.url: _bothWays}),
+    bob: relayList(bob, {
+      bobsOutbox.url: ReadWriteMarker.writeOnly,
+      bobsInbox.url: ReadWriteMarker.readOnly,
+    }),
+  };
+
+  Nip65 relayList(KeyPair key, Map<String, ReadWriteMarker> relays) =>
       Nip65(pubKey: key.publicKey, relays: relays, createdAt: 1700000000);
 
   Future<void> start() async {
@@ -107,13 +116,7 @@ class MockNetwork {
           kind: 0,
         ),
       },
-      nip65s: {
-        alice: _list(alice, {alicesOutbox.url: _bothWays}),
-        bob: _list(bob, {
-          bobsOutbox.url: ReadWriteMarker.writeOnly,
-          bobsInbox.url: ReadWriteMarker.readOnly,
-        }),
-      },
+      nip65s: relayLists,
     );
   }
 

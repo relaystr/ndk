@@ -255,25 +255,27 @@ class _GossipViewState extends State<_GossipView> {
         GossipDemoRead.posts => 'Read from your outboxes.',
         GossipDemoRead.follows =>
           'Read from the outboxes of everybody you follow.',
-        GossipDemoRead.mentions => 'Read from your inboxes.',
+        GossipDemoRead.mentions =>
+          'Everything that mentions you, read from your inboxes.',
       }),
-      const SizedBox(height: 12),
-      SegmentedButton<GossipDemoFilter>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: GossipDemoFilter.all, label: Text('All')),
-          ButtonSegment(
-            value: GossipDemoFilter.roots,
-            label: Text('Root posts'),
-          ),
-          ButtonSegment(
-            value: GossipDemoFilter.replies,
-            label: Text('Replies'),
-          ),
-        ],
-        selected: {_demo.filter},
-        onSelectionChanged: (selected) => _demo.filter = selected.single,
-      ),
+      if (_what != GossipDemoRead.mentions) ...[
+        const SizedBox(height: 12),
+        SegmentedButton<GossipDemoFilter>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+              value: GossipDemoFilter.threads,
+              label: Text('New threads'),
+            ),
+            ButtonSegment(
+              value: GossipDemoFilter.conversations,
+              label: Text('Conversations'),
+            ),
+          ],
+          selected: {_demo.filter},
+          onSelectionChanged: (selected) => _demo.filter = selected.single,
+        ),
+      ],
       const SizedBox(height: 16),
       FilledButton.icon(
         onPressed: result != null && !result.isDone ? null : _read,
@@ -302,7 +304,25 @@ class _GossipViewState extends State<_GossipView> {
           ),
       ],
     ),
-    if (_response case final action?) _composer(action),
+    if (_response case final action?)
+      Card.outlined(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                action == GossipDemoAction.reply
+                    ? 'Your reply'
+                    : 'Your reaction',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              _composer(action),
+            ],
+          ),
+        ),
+      ),
     if (_demo.result case final result?) ..._posts(result, 'No replies found.'),
   ];
 

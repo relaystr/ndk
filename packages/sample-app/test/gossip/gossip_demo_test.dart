@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ndk/entities.dart' show ReadWriteMarker;
 import 'package:ndk/ndk.dart';
 import 'package:ndk_core/shared/nips/nip01/bip340.dart';
 import 'package:ndk_demo/gossip/gossip_demo.dart';
@@ -69,6 +70,44 @@ void main() {
       ]);
     });
 
+    test('searches all inboxes for mentions and replies', () async {
+      final bob = network.bob;
+      final inboxes = [
+        network.bobsInbox.url,
+        network.alicesOutbox.url,
+        network.bootstrap.url,
+        network.indexer.url,
+      ];
+      network.relayLists[bob] = network.relayList(bob, {
+        network.bobsOutbox.url: ReadWriteMarker.writeOnly,
+        for (final url in inboxes) url: ReadWriteMarker.readOnly,
+      });
+      final demo = demoOf();
+
+      await demo.read(GossipDemoRead.mentions, bob.publicKey);
+      expect(demo.result!.relays.keys, unorderedEquals(inboxes));
+
+      await demo.read(GossipDemoRead.posts, bob.publicKey);
+      await demo.openPost(demo.shownPosts.single);
+      expect(demo.result!.relays.keys, unorderedEquals(inboxes));
+      expect(demo.shownPosts.single.id, network.mention.id);
+    });
+
+    test('searches the inboxes of a reposted author for replies', () async {
+      final repost = network.repost(
+        embedded: Nip01EventModel.fromEntity(network.bobsNote).toJsonString(),
+      );
+      network.addToAlicesOutbox([repost]);
+      final demo = demoOf();
+      await demo.read(GossipDemoRead.posts, network.alice.publicKey);
+      await pumpEventQueue();
+
+      await demo.openPost(demo.originalOf(repost)!);
+
+      expect(demo.result!.relays.keys, [network.bobsInbox.url]);
+      expect(demo.shownPosts.single.id, network.mention.id);
+    });
+
     test('counts people without a relay list', () async {
       final demo = demoOf();
       final stranger = Bip340.generatePrivateKey().publicKey;
@@ -115,35 +154,42 @@ void main() {
       expect(audience.tagged, isEmpty);
     });
 
-    test('shows root posts or replies only', () async {
-      final demo = demoOf();
-      final bob = network.bob.publicKey;
+    test('shows new threads or conversations', () async {
+      final demo = demoOf()..filter = GossipDemoFilter.conversations;
 
-      await demo.read(GossipDemoRead.mentions, bob);
-      final loaded = demo.result!.events;
-      expect(demo.shownPosts, loaded);
-      expect(loaded.map((post) => post.id), [network.mention.id]);
-
-      demo.filter = GossipDemoFilter.roots;
-      expect(demo.shownPosts, isEmpty);
-      demo.filter = GossipDemoFilter.replies;
-      expect(demo.shownPosts, loaded);
-
-      await demo.read(GossipDemoRead.posts, bob);
+      await demo.read(GossipDemoRead.posts, network.bob.publicKey);
       expect(demo.result!.events, hasLength(1));
       expect(demo.shownPosts, isEmpty);
-      demo.filter = GossipDemoFilter.roots;
+      demo.filter = GossipDemoFilter.threads;
       expect(demo.shownPosts.single.id, network.bobsNote.id);
 
       await demo.openPost(network.bobsNote);
-      expect(demo.filter, GossipDemoFilter.all);
-
-      demo.filter = GossipDemoFilter.replies;
-      await demo.openPost(network.bobsNote);
-      expect(demo.filter, GossipDemoFilter.all);
+      expect(demo.shownPosts.map((post) => post.id), [network.mention.id]);
+      demo.goBack();
+      expect(demo.shownPosts.single.id, network.bobsNote.id);
     });
 
-    test('shows reposts as root posts with the note they pass on', () async {
+    test('shows everything that mentions somebody', () async {
+      final repost = network.repost(
+        embedded: Nip01EventModel.fromEntity(network.bobsNote).toJsonString(),
+      );
+      network.bobsInbox.textNotes = {
+        ...?network.bobsInbox.textNotes,
+        Bip340.generatePrivateKey(): repost,
+      };
+      final demo = demoOf();
+
+      for (final filter in GossipDemoFilter.values) {
+        demo.filter = filter;
+        await demo.read(GossipDemoRead.mentions, network.bob.publicKey);
+        expect(demo.shownPosts.map((post) => post.id), [
+          repost.id,
+          network.mention.id,
+        ]);
+      }
+    });
+
+    test('shows reposts as new threads with the note they pass on', () async {
       final note = Nip01EventModel.fromEntity(network.bobsNote);
       final forged = {...note.toJson(), 'content': 'never said'};
       final embedding = network.repost(embedded: note.toJsonString());
@@ -159,7 +205,7 @@ void main() {
       );
       final reposts = [broken, naming, forging, embedding];
       network.addToAlicesOutbox(reposts);
-      final demo = demoOf()..filter = GossipDemoFilter.roots;
+      final demo = demoOf()..filter = GossipDemoFilter.threads;
 
       await demo.read(GossipDemoRead.posts, network.alice.publicKey);
       expect(demo.result!.events, hasLength(5));
@@ -172,14 +218,14 @@ void main() {
       for (final repost in [naming, forging, embedding]) {
         expect(demo.originalOf(repost)?.content, network.bobsNote.content);
       }
-      demo.filter = GossipDemoFilter.replies;
+      demo.filter = GossipDemoFilter.conversations;
       expect(demo.shownPosts.map((post) => post.id), [network.mention.id]);
     });
 
     test('returns to the lists that posts were opened from', () async {
       final demo = demoOf();
       await demo.read(GossipDemoRead.posts, network.bob.publicKey);
-      demo.filter = GossipDemoFilter.roots;
+      demo.filter = GossipDemoFilter.threads;
       final feed = demo.result;
       final feedId = demo.listId;
 
@@ -199,7 +245,7 @@ void main() {
       expect(demo.result, same(feed));
       expect(demo.listId, feedId);
       expect(demo.target, isNull);
-      expect(demo.filter, GossipDemoFilter.roots);
+      expect(demo.filter, GossipDemoFilter.threads);
       demo.goBack();
       expect(demo.result, same(feed));
 
