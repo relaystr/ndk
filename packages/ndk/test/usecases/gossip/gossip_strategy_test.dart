@@ -510,6 +510,34 @@ void main() {
       expect(saved(), same(before));
     });
 
+    test('are saved with a later request if saving failed', () async {
+      final interval = PrecomputedStrategy.saveInterval;
+      addTearDown(() => PrecomputedStrategy.saveInterval = interval);
+      final failing = _CountingStore(store)..isBroken = true;
+      final context = restarted(
+        _CurrentDirectory({
+          alice: [_a],
+        }),
+      )..relaySets = failing;
+      final strategy = PrecomputedStrategy();
+      Future<void> request() async {
+        await strategy.assign(context, _demand({alice}));
+        await pumpEventQueue();
+      }
+
+      await request();
+      failing.isBroken = false;
+      await request();
+      expect(failing.saves, 1);
+      expect(store.relaySets, isEmpty);
+
+      PrecomputedStrategy.saveInterval = Duration.zero;
+      await request();
+      expect(saved().relaysMap.keys, [_a]);
+      await request();
+      expect(failing.saves, 2);
+    });
+
     test('that cannot be loaded or saved are done without', () async {
       final cover = await PrecomputedStrategy().assign(
         restarted(
@@ -610,6 +638,7 @@ class _CountingStore implements RelaySetStore {
   final RelaySetStore _store;
   int loads = 0;
   int saves = 0;
+  bool isBroken = false;
 
   _CountingStore(this._store);
 
@@ -622,6 +651,7 @@ class _CountingStore implements RelaySetStore {
   @override
   Future<void> saveRelaySet(RelaySet relaySet) {
     saves++;
+    if (isBroken) return Future.error(StateError('disk is full'));
     return _store.saveRelaySet(relaySet);
   }
 

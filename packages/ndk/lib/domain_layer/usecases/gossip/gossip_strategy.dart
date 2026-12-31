@@ -112,7 +112,10 @@ class PrecomputedStrategy extends GossipStrategy {
 
   static const _outdatedListMaxAge = Duration(minutes: 10);
   static const _absenceMaxAge = Duration(minutes: 5);
-  static const _saveInterval = Duration(seconds: 10);
+
+  /// how long to wait between two saves, also after one that failed
+  @visibleForTesting
+  static Duration saveInterval = const Duration(seconds: 10);
 
   /// Creates a strategy that picks relays when they are first needed.
   PrecomputedStrategy({
@@ -350,7 +353,7 @@ class PrecomputedStrategy extends GossipStrategy {
     final store = context.relaySets;
     if (!isPersistent ||
         store == null ||
-        _isWithin(_savedAt[direction], _saveInterval) ||
+        _isWithin(_savedAt[direction], saveInterval) ||
         !_unsaved.remove(direction)) {
       return;
     }
@@ -366,6 +369,7 @@ class PrecomputedStrategy extends GossipStrategy {
     try {
       await store.saveRelaySet(_toRelaySet(context, direction));
     } catch (error, stackTrace) {
+      _unsaved.add(direction);
       Logger.log.w(
         () => 'could not save the relays picked',
         error: error,

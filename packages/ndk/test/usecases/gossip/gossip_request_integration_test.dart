@@ -99,6 +99,36 @@ void main() {
     kinds: [1],
   );
 
+  test('a destroyed Ndk looks for no more relay lists', () async {
+    final silent = MockRelay(name: 'silent');
+    await silent.startServer(delayResponse: const Duration(seconds: 1));
+    addTearDown(silent.stopServer);
+    final gossip = Gossip(
+      allowLocalRelays: true,
+      discoveryRelays: [silent.url],
+    );
+    final ndk = ndkWith(gossip.requestRouting);
+    final response = ndk.requests.query(
+      filter: Filter(
+        authors: [
+          for (var i = 1; i <= 1000; i++) i.toRadixString(16).padLeft(64, '0'),
+        ],
+        kinds: [1],
+      ),
+    );
+    while (silent.receivedRequestIds.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final asked = silent.receivedRequestIds.length;
+
+    await ndk.destroy();
+    await response.future;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(silent.receivedRequestIds, hasLength(asked));
+    expect(silent.connectedClientCount, 0);
+  });
+
   for (final (name, strategy) in <(String, GossipStrategy Function())>[
     ('dynamic', DynamicStrategy.new),
     ('precomputed', PrecomputedStrategy.new),

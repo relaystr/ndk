@@ -80,6 +80,7 @@ class RelayDiscovery {
   final Queue<_Batch> _waiting = Queue();
   final LinkedHashMap<_Key, _Check> _checks = LinkedHashMap();
   int _active = 0;
+  bool _isDisposed = false;
 
   /// Creates a discovery that asks [discoveryRelays] and keeps the lists it
   /// finds in [store].
@@ -140,6 +141,7 @@ class RelayDiscovery {
     required bool contactLists,
     Future<void>? cancelled,
   }) async {
+    if (_isDisposed) return const [];
     final relays = _discoveryRelays.where(_isAllowed).toSet();
     final due = {
       for (final pubkey in pubkeys)
@@ -173,6 +175,18 @@ class RelayDiscovery {
         for (final event in batch.events)
           if (due.contains(event.pubKey)) event,
     ];
+  }
+
+  /// Ends all queries, and with them the lookups that wait for them. No relay
+  /// is asked from now on.
+  void dispose() {
+    _isDisposed = true;
+    _waiting.clear();
+    final batches = _running.values.toSet();
+    _running.clear();
+    for (final batch in batches) {
+      batch.isWaiting ? batch.done.complete() : batch.abandon();
+    }
   }
 
   Set<_Batch> _batchesFor(
@@ -213,7 +227,7 @@ class RelayDiscovery {
     while (_active < maxConcurrentQueries && _waiting.isNotEmpty) {
       _active++;
       unawaited(
-        _run(_waiting.removeFirst()).whenComplete(() {
+        _run(_waiting.removeFirst()..isWaiting = false).whenComplete(() {
           _active--;
           _startWaiting();
         }),
@@ -228,8 +242,8 @@ class RelayDiscovery {
     _forget(batch);
     if (_waiting.remove(batch)) {
       batch.done.complete();
-    } else if (!batch.abandoned.isCompleted) {
-      batch.abandoned.complete(false);
+    } else {
+      batch.abandon();
     }
   }
 
@@ -382,6 +396,7 @@ class _Batch {
   final Completer<void> done = Completer();
   final Completer<bool> abandoned = Completer();
   int consumers = 0;
+  bool isWaiting = true;
   bool timedOut = false;
 
   _Batch({
@@ -392,4 +407,8 @@ class _Batch {
 
   Iterable<_Key> get keys =>
       pubkeys.map((pubkey) => (pubkey: pubkey, contactLists: contactLists));
+
+  void abandon() {
+    if (!abandoned.isCompleted) abandoned.complete(false);
+  }
 }

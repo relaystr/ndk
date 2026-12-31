@@ -312,6 +312,24 @@ void main() {
     expect(query.cancelled, 0);
   });
 
+  test('disposing ends all queries and starts no others', () async {
+    query.hold = true;
+    query.answers[alice] = listOf(alice, 'wss://a.test');
+    final using = discovery(batchSize: 1, maxConcurrentQueries: 1);
+    final lookup = using.refresh({alice, bob}, contactLists: false);
+    await settle();
+    expect(query.sent, hasLength(1));
+
+    using.dispose();
+    final found = await lookup.timeout(const Duration(seconds: 1));
+    expect(found.map((event) => event.pubKey), [alice]);
+    await settle();
+    expect(query.cancelled, 1);
+    expect(await using.refresh({carol}, contactLists: false), isEmpty);
+    using.dispose();
+    expect(query.sent, hasLength(1));
+  });
+
   test('a lookup ends at its deadline with what has arrived', () async {
     query
       ..hold = true

@@ -510,6 +510,10 @@ class Initialization {
   }
 
   Future<void> dispose() async {
+    for (final MapEntry(key: context, value: services)
+        in _attachedGossip.entries) {
+      context.stopDiscovery(services);
+    }
     _broadcastPipeline?.dispose();
     await Future.wait([
       pendingBroadcastDelivery.stop(),

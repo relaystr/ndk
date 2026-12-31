@@ -127,6 +127,7 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   final Set<String> _configuredUrls;
   Set<String> _fallbackRelays = const {};
   GossipServices? _services;
+  RelayDiscovery? _discovery;
 
   @override
   RelayDirectory directory = const _EmptyDirectory();
@@ -162,24 +163,33 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
     }
     _services = services;
     _fallbackRelays = _normalized(services.fallbackRelays);
+    final discovery = _discovery = RelayDiscovery(
+      query: services.relayListQuery,
+      store: services.relayLists,
+      discoveryRelays: _discoveryRelays,
+      isAllowed: isAllowed,
+      timeout: _discoveryTimeout,
+    );
     directory = GossipRelayDirectory(
       store: services.relayLists,
-      discovery: RelayDiscovery(
-        query: services.relayListQuery,
-        store: services.relayLists,
-        discoveryRelays: _discoveryRelays,
-        isAllowed: isAllowed,
-        timeout: _discoveryTimeout,
-      ),
+      discovery: discovery,
       configured: _configuredRelays,
       isAllowed: isAllowed,
       useContactLists: _useContactLists,
     );
   }
 
+  /// Stops asking relays for lists if [services] are the ones attached. The
+  /// known lists stay in use.
+  void stopDiscovery(GossipServices services) {
+    if (identical(_services, services)) _discovery?.dispose();
+  }
+
   /// Forgets [services] if they are the ones attached.
   void detach(GossipServices services) {
     if (!identical(_services, services)) return;
+    _discovery?.dispose();
+    _discovery = null;
     _services = null;
     _fallbackRelays = const {};
     directory = const _EmptyDirectory();
