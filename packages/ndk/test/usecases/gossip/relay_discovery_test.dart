@@ -119,6 +119,37 @@ void main() {
     expect((relays.isStale, relays.checkedAt), (true, null));
   });
 
+  test('an outdated list is not waited for if it is accepted', () async {
+    store.events.add(listOf(bob, 'wss://old.test'));
+    final using = directory();
+    Future<PubkeyRelays> relaysOf(String pubkey) async => (await using.resolve(
+      {pubkey},
+      direction: .inbox,
+      acceptsOutdated: true,
+    )).byPubkey[pubkey]!;
+
+    query
+      ..hold = true
+      ..answers[bob] = listOf(bob, 'wss://new.test', createdAt: 1700000001)
+      ..answers[alice] = listOf(alice, 'wss://a.test');
+    final relays = await relaysOf(bob);
+    expect(relays.declaredUrls, ['wss://old.test']);
+    expect(relays.isStale, isTrue);
+    expect(query.sent, hasLength(1));
+
+    var isFound = false;
+    final missing = relaysOf(alice)..then((_) => isFound = true).ignore();
+    await settle();
+    expect(isFound, isFalse);
+
+    query.releaseAll();
+    expect((await missing).declaredUrls, ['wss://a.test']);
+    await settle();
+    final current = await relaysOf(bob);
+    expect(current.declaredUrls, ['wss://new.test']);
+    expect(current.isStale, isFalse);
+  });
+
   test('an older list from a relay does not replace the cached one', () async {
     final cached = MemoryRelayLists([
       listOf(bob, 'wss://cached.test', createdAt: 1800000000),

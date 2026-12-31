@@ -548,6 +548,7 @@ class Initialization {
         relayLists: EventStoreRelayLists(_ndkConfig.cache),
         relayListQuery: RequestsRelayListQuery(requests),
         knownEvents: EventStoreKnownEvents(_ndkConfig.cache),
+        relaySets: _ndkConfig.cache,
         fallbackRelays: _ndkConfig.bootstrapRelays,
         isAllowed: _isRelayPermitted,
         relayHealth: () => _pipelineRelayPool?.relayHealth ?? const {},

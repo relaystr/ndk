@@ -5,6 +5,7 @@ import 'package:ndk_core/domain_layer/entities/relay_health.dart';
 import 'package:ndk_core/shared/logger/logger.dart';
 
 import '../../../shared/helpers/event_reference.dart';
+import '../../repositories/stores/relay_set_store.dart';
 import 'gossip_relay_directory.dart';
 import 'local_relay.dart';
 import 'relay_associations.dart';
@@ -70,6 +71,12 @@ abstract interface class GossipContext {
 
   /// What was recently observed about relays, by normalized url.
   Map<String, RelayHealth> get relayHealth;
+
+  /// Where relays that were picked are kept, null if they cannot be.
+  RelaySetStore? get relaySets;
+
+  /// whether the application names the relays of [pubkey] itself
+  bool isConfigured(String pubkey);
 }
 
 /// What an NDK instance provides so that gossip can route for it.
@@ -82,6 +89,9 @@ class GossipServices {
 
   /// events other events refer to
   final KnownEvents knownEvents;
+
+  /// where relays that were picked are kept
+  final RelaySetStore relaySets;
 
   /// where to go when nobody declared a relay
   final Iterable<String> fallbackRelays;
@@ -97,6 +107,7 @@ class GossipServices {
     required this.relayLists,
     required this.relayListQuery,
     required this.knownEvents,
+    required this.relaySets,
     required this.fallbackRelays,
     required this.isAllowed,
     required this.relayHealth,
@@ -199,6 +210,12 @@ class AttachableGossipContext implements GossipContext, KnownEvents {
   Map<String, RelayHealth> get relayHealth =>
       _services?.relayHealth() ?? const {};
 
+  @override
+  RelaySetStore? get relaySets => _services?.relaySets;
+
+  @override
+  bool isConfigured(String pubkey) => _configuredRelays.containsKey(pubkey);
+
   static Set<String> _normalized(Iterable<String> urls) =>
       urls.map(usableRelayUrl).nonNulls.toSet();
 }
@@ -212,6 +229,7 @@ class _EmptyDirectory implements RelayDirectory {
     required RelayDirection direction,
     Iterable<RelayHint> hints = const [],
     Future<void>? cancelled,
+    bool acceptsOutdated = false,
   }) async {
     Logger.log.w(
       () =>
