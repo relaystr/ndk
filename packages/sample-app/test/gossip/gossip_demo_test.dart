@@ -432,6 +432,21 @@ void main() {
       expect('${demo.result!.error}', contains('No follow list'));
     });
 
+    test('tells when no relay took what was published', () async {
+      final demo = demoOf(network.alicesAccount)..choose(network.bobsNote);
+      Future<bool> publish() => demo.publish(GossipDemoAction.reply, 'hi');
+      for (final relay in [network.alicesOutbox, network.bobsInbox]) {
+        relay
+          ..rejectFirstEventPublishes = 1
+          ..rejectEventMessage = 'invalid: event too large';
+      }
+
+      expect(await publish(), isFalse);
+      expect(demo.isPublishing, isFalse);
+      network.bobsInbox.rejectFirstEventPublishes = 1;
+      expect(await publish(), isTrue);
+    });
+
     for (final action in [GossipDemoAction.reply, GossipDemoAction.reaction]) {
       test('shows where a ${action.name} goes, then sends it', () async {
         final demo = demoOf(network.alicesAccount)..choose(network.bobsNote);
@@ -447,7 +462,7 @@ void main() {
         expect(network.bobsInbox.receivedEvents, isEmpty);
         expect(network.alicesOutbox.receivedEvents, isEmpty);
 
-        await demo.publish(action, '+');
+        expect(await demo.publish(action, '+'), isTrue);
         expect(demo.publishError, isNull);
         expect(demo.isPreview, isFalse);
         expect(demo.isPublishing, isFalse);

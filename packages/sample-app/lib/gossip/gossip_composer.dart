@@ -83,8 +83,7 @@ class _GossipComposerState extends State<GossipComposer> {
         _demo.isPreview &&
         !_demo.isPublishing;
     if (!(confirmed ?? false) || !isStill) return;
-    await _demo.publish(_action, content);
-    if (_demo.publishError == null) widget.onPublished(content);
+    if (await _demo.publish(_action, content)) widget.onPublished(content);
   }
 
   @override

@@ -256,7 +256,7 @@ void main() {
       await until(find.text('Where it would go'));
       expect(network.bobsInbox.receivedEvents, isEmpty);
 
-      Future<void> publish() async {
+      Future<void> publish({String leaves = ''}) async {
         final received = network.bobsInbox.receivedEvents.length;
         await tap(find.widgetWithText(FilledButton, 'Publish'));
         await until(find.text('Publish this?'));
@@ -267,7 +267,7 @@ void main() {
         await settle();
         expect(
           tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          isEmpty,
+          leaves,
         );
       }
 
@@ -282,8 +282,14 @@ void main() {
       expect(find.text('Where it went'), findsNothing);
       await tester.enterText(find.byType(TextField), 'hello all');
       await settle();
+      network.alicesOutbox
+        ..rejectFirstEventPublishes = 1
+        ..rejectEventMessage = 'invalid: event too large';
       await tap(find.text('Show relays'));
       await until(find.text('Nobody else is notified.'));
+      await publish(leaves: 'hello all');
+      await tap(find.text('Show relays'));
+      await until(find.text('Where it would go'));
       await publish();
       await tester.binding.handlePopRoute();
       await settle();

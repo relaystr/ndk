@@ -652,8 +652,10 @@ class GossipDemo extends ChangeNotifier {
       );
 
   /// Signs and publishes, and keeps [delivery] up to date.
-  Future<void> publish(GossipDemoAction action, String content) async {
-    if (!canPublish || isPublishing) return;
+  ///
+  /// Returns false if that failed or every relay refused the event.
+  Future<bool> publish(GossipDemoAction action, String content) async {
+    if (!canPublish || isPublishing) return false;
     final draft = _draft;
     isPublishing = true;
     publishError = null;
@@ -684,9 +686,13 @@ class GossipDemo extends ChangeNotifier {
       };
       updates = response.deliveryUpdates.listen(show);
       await response.broadcastDoneFuture;
-      if (await response.deliveryDone case final last?) show(last);
+      final last = await response.deliveryDone;
+      if (last == null) return true;
+      show(last);
+      return last.targets.isEmpty || !last.targets.every(_isRefused);
     } catch (error) {
       if (isCurrent()) publishError = '$error';
+      return false;
     } finally {
       await updates?.cancel();
       if (!_disposed) {
@@ -695,6 +701,12 @@ class GossipDemo extends ChangeNotifier {
       }
     }
   }
+
+  static bool _isRefused(BroadcastTargetDelivery target) =>
+      switch (target.outcome?.status) {
+        RelayPublishStatus.rejected || RelayPublishStatus.authRefused => true,
+        _ => false,
+      };
 
   void _notify() {
     if (!_disposed) notifyListeners();
