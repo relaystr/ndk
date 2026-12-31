@@ -92,7 +92,7 @@ class Gossip {
     int maxRecipients = 50,
     int maxInboxRelays = 5,
     int maxBroadcastRelays = 50,
-    int maxRequestRelays = 50,
+    int maxRequestRelays = 200,
     Duration lookupTimeout = const Duration(seconds: 4),
     bool useInferredRelays = false,
   }) {

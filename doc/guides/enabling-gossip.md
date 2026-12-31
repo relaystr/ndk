@@ -183,7 +183,7 @@ subscriptions when they use the same policy.
 | `maxRecipients` | 50 | recipients of one broadcast |
 | `maxInboxRelays` | 5 | inboxes used of each recipient |
 | `maxBroadcastRelays` | 50 | relays of one broadcast |
-| `maxRequestRelays` | 50 | relays of one request, bootstrap relays not counted |
+| `maxRequestRelays` | 200 | relays of one request, bootstrap relays not counted |
 | `lookupTimeout` | 4 seconds | how long to look for relay lists, at most half of the operation's timeout |
 
 For example, to notify the people tagged in an event kind NDK does not know:

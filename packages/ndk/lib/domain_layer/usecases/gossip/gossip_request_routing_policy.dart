@@ -36,7 +36,7 @@ class GossipRequestRoutingPolicy extends RequestRoutingPolicy {
   GossipRequestRoutingPolicy({
     required this.context,
     this.strategy = const DynamicStrategy(),
-    this.maxRelays = 50,
+    this.maxRelays = 200,
     this.lookupTimeout = const Duration(seconds: 4),
   });
 
