@@ -4,6 +4,7 @@ import 'package:ndk/ndk.dart';
 
 import '../network/network_settings.dart';
 import 'gossip_demo.dart';
+import 'post_content.dart';
 import 'reply_audience.dart';
 
 String shortRelay(String url) =>
@@ -554,7 +555,7 @@ class GossipNote extends StatelessWidget {
           ],
           PersonName(nameOf(event.pubKey), bold: true),
           const SizedBox(height: 4),
-          Text(event.content, maxLines: 5, overflow: TextOverflow.ellipsis),
+          PostContent(event.content),
           if (details case final details?) ...[
             const Divider(height: 20),
             details,
