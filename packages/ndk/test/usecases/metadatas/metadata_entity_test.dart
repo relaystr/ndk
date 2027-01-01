@@ -154,6 +154,20 @@ void main() {
       expect(content['display_name'], 'John Doe');
     });
 
+    test('toEvent keeps updatedAt 0', () {
+      final metadata = Metadata(pubKey: 'testPubKey', updatedAt: 0);
+
+      expect(metadata.toEvent().createdAt, 0);
+    });
+
+    test('toEvent dates the event now without updatedAt', () {
+      final before = Nip01Event.secondsSinceEpoch();
+      final event = Metadata(pubKey: 'testPubKey').toEvent();
+      final after = Nip01Event.secondsSinceEpoch();
+
+      expect(event.createdAt, inInclusiveRange(before, after));
+    });
+
     test('cleanNip05', () {
       expect(Metadata(nip05: '_@example.com').cleanNip05, '@example.com');
       expect(

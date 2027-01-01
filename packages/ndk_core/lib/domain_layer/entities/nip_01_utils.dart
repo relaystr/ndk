@@ -10,24 +10,16 @@ import 'nip_01_event.dart';
 
 class Nip01Utils {
   /// create event and calculate id \
+  /// [createdAt] is the current time when omitted \
   /// [returns] event with calculated id
   static Nip01Event createEventCalculateId({
     required String pubKey,
     required int kind,
     required List<List<String>> tags,
     required String content,
-    int createdAt = 0,
+    int? createdAt,
   }) {
-    final id = calculateEventIdSync(
-      pubKey: pubKey,
-      createdAt: createdAt,
-      kind: kind,
-      tags: tags,
-      content: content,
-    );
-
     final event = Nip01Event(
-      id: id,
       pubKey: pubKey,
       kind: kind,
       tags: tags,
